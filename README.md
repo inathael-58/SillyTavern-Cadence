@@ -6,8 +6,9 @@
 
 ---
 
-## ความสามารถในเฟส 1 (v0.1.0)
+## ความสามารถปัจจุบัน (v0.2.0 — เฟส 1 + เฟส 2)
 
+### เฟส 1 — Core Engine & Beat Mode
 - **Cache-First 3 Zones (`Thin-Core.json`):** วางส่วนคงที่ไว้โซน A บนสุดก่อน World Info และส่งเฉพาะส่วนที่เปลี่ยนรายเทิร์นลงโซน C หลังประวัติแชท
 - **Safe Auto-Yield:** หากแชทสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะพรอมต์
 - **Core Prompt 80% + Thai-Native Craft:** เน้นอิสระโครงสร้างย่อหน้า ไม่ยึดสูตรตายตัว ขยายฉากแนวตั้งโดยไม่โรลแทน `{{user}}`
@@ -18,6 +19,17 @@
 - **Beat Mode 5 สถานะบนปุ่มลอย:** `Auto` · `Hold Beat` · `Ready` *(One-shot ดีดกลับ Auto หลังจบ 1 เทิร์น)* · `Drive` · `Lust` — เปลี่ยนได้ใน 2 แตะ พร้อมส่งสัญญาณเชื่อม Ouroboros
 - **World Grounding, แท็กการ์ดมาตรฐาน 8 คำ และ Opposition Seed:** กรอกเองได้ฟรี 100% ติด/ถอดแท็กการ์ดเชื่อม Memory Hub และแยกความลึกฝ่ายตรงข้าม (`ตื้น` / `กลาง` / `ลึก`) ไม่หลุดสปอยล์ลงโซน A
 - **ส่งออกไฟล์พรีเซตรายค่ายได้ทันที:** กดส่งออก `Thin-Core.json` หรือรุ่นปรับ Sampling สำหรับทั้ง 5 ค่ายได้จากหน้าตั้งค่า
+
+### เฟส 2 — Composable `<hud>` & Zero-Flash Streaming
+- **4 โมดูลถอดประกอบ:**
+  - **A. Scene:** `loc`, `time`, `cast` *(แยก Active / Ambient)*, `pos`
+  - **B. Vibe:** `outfit`, `mood`, `dist`, `note`
+  - **C. RPG:** `hp`, `mp` *(หลอดพลัง + Delta)*, `st`, `hand`, `inv` *(Delta `+`/`-`)*, `gold`
+  - **D. Custom:** เพิ่มช่องเองได้สูงสุด 3 ช่อง (`bar` / `counter` / `list` / `text`)
+- **Extension-Folded State:** พับค่าสะสมจากข้อความที่ 1 ถึงปัจจุบันตรงตามไทม์ไลน์จริง 100% — กด Swipe, Edit, ลบ หรือย้อนแชท ค่าสถานะไม่เพี้ยน
+- **3-Layer Zero-Flash Mask:** ซ่อนแท็ก `<hud>` และแท็กค้างท้ายสตรีม (`<h`, `<hu`, `<hud`) บนหน้าจอทันทีโดยไม่แตะข้อความต้นฉบับ (กด Edit ยังแก้ค่าได้) และกวาด `<hud>` ออกจากประวัติแชททุกข้อความก่อนส่ง API เพื่อรักษา Prompt Cache ให้เต็มร้อย
+- **Auto-Yield สำหรับบอทที่มีเอนจินในตัว:** หลบทางอัตโนมัติเมื่อตรวจเจอบอทอย่าง *Nine Bells*, *Twin Rosary* หรือ *TavernHelper / MVU*
+- **หน้าต่าง Bottom Sheet `#cad_hud`:** แตะปุ่มลอยเพื่อเปิดดูสถานะหน้าฉาก + แถบเปลี่ยน Beat Mode ทันที (กดค้างปุ่มลอยเพื่อข้ามไปหน้าตั้งค่าหลัก)
 
 ---
 
@@ -35,13 +47,12 @@
 
 ## คำสั่ง Slash Commands
 
-- `/cad` — เปิดแผงควบคุม Cadence
-- `/cad-hud` — เปิดแท็บ HUD ของ Cadence
+- `/cad` — เปิดแผงควบคุมหลัก Cadence
+- `/cad-hud` — เปิดหน้าต่าง Bottom Sheet HUD หน้าฉาก
 - `/cad-debug` — รันรายงานตรวจปัญหาบนจอ (หรือกดปุ่ม **ตรวจปัญหา** ใน Extensions → Cadence)
 
 ---
 
 ## แผนเฟสถัดไป
 
-- **เฟส 2:** ระบบ `<hud>` 4 โมดูลถอดประกอบ (`Scene`, `Vibe`, `RPG`, `Custom`), Fold Engine ตรงไทม์ไลน์เวลา Swipe/Edit และ Zero-Flash Streaming Mask
 - **เฟส 3:** Pre-Flight Profiler + Local Coverage Meter, AI Opposition Generator (3×3), Anti-Rut Detector 6 กฎเกณฑ์ไทย และสะพานเชื่อมเต็มรูปแบบกับ Ouroboros / Slop Guard
