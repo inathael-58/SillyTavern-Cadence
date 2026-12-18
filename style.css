@@ -8,7 +8,7 @@
 }
 
 /* Override ST theme tokens inside opaque information panels once palette computes */
-html.cad-pal :is(#cad_settings, #cad_overlay .cad-sheet) {
+html.cad-pal :is(#cad_settings, #cad_overlay .cad-sheet, #cad_hud .cad-hud-sheet) {
     --SmartThemeBlurTintColor: var(--cad-p-surface);
     --SmartThemeBodyColor: var(--cad-p-fg);
     --SmartThemeQuoteColor: var(--cad-p-accent-text);
@@ -18,20 +18,21 @@ html.cad-pal :is(#cad_settings, #cad_overlay .cad-sheet) {
 }
 
 /* Inputs follow palette surface2 instead of ST's grey film */
-html.cad-pal :where(#cad_settings, #cad_overlay) :is(.text_pole, textarea, select, input:is([type="text"], [type="search"], [type="number"], [type="url"], [type="email"], [type="password"], :not([type]))) {
+html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, textarea, select, input:is([type="text"], [type="search"], [type="number"], [type="url"], [type="email"], [type="password"], :not([type]))) {
     background-color: var(--cad-p-surface2);
     color: var(--cad-p-fg);
     border-color: var(--cad-p-line);
 }
 
-html.cad-pal :where(#cad_settings, #cad_overlay) :is(.text_pole, textarea, input)::placeholder {
+html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, textarea, input)::placeholder {
     color: var(--cad-p-muted);
     opacity: 1;
 }
 
 /* Shared semantic variables for panels */
 #cad_settings,
-#cad_overlay {
+#cad_overlay,
+#cad_hud {
     --cad-surface: var(--cad-p-surface, var(--SmartThemeBlurTintColor));
     --cad-surface2: var(--cad-p-surface2, var(--SmartThemeBlurTintColor));
     --cad-fg: var(--cad-p-fg, var(--SmartThemeBodyColor));
@@ -47,8 +48,15 @@ html.cad-pal :where(#cad_settings, #cad_overlay) :is(.text_pole, textarea, input
 }
 
 #cad_settings *,
-#cad_overlay * {
+#cad_overlay *,
+#cad_hud * {
     box-sizing: border-box;
+}
+
+/* Zero-Flash Layer 1: instant CSS hide for <hud> elements and masked nodes in chat */
+#chat .mes_text hud,
+#chat .mes_text .cad-hud-masked {
+    display: none !important;
 }
 
 .cad-hidden {
@@ -715,16 +723,218 @@ html.cad-pal :where(#cad_settings, #cad_overlay) :is(.text_pole, textarea, input
     top: auto;
 }
 
+/* ───────────────────────── Bottom Sheet (#cad_hud) ───────────────────────── */
+/* Full-screen fixed container sized in vh/dvh (never 100% or bottom:0, never transform) */
+#cad_hud {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    z-index: 10035;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.cad-hud-sheet {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 640px;
+    min-height: 60vh;
+    min-height: 60dvh;
+    max-height: 78vh;
+    max-height: 78dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--cad-surface);
+    color: var(--cad-fg);
+    border: 1px solid var(--cad-line);
+    border-bottom: 0;
+    border-radius: var(--cad-r-card) var(--cad-r-card) 0 0; /* slop-ok: bottom sheet top corners */
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.cad-sheet-handle {
+    width: 40px;
+    height: 4px;
+    margin: 8px auto 2px;
+    border-radius: var(--cad-r-pill);
+    background: var(--cad-line);
+    flex: none;
+}
+
+.cad-hud-header {
+    padding-top: 6px;
+}
+
+.cad-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+/* HUD metric cards */
+.cad-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.cad-kv {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.88em;
+    line-height: 1.4;
+    min-width: 0;
+}
+
+.cad-k {
+    flex: 0 0 76px;
+    color: var(--cad-muted);
+    font-weight: 600;
+}
+
+.cad-v {
+    flex: 1 1 0;
+    min-width: 0;
+    color: var(--cad-fg);
+    overflow-wrap: anywhere;
+}
+
+.cad-chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.cad-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--cad-r-pill);
+    border: 1px solid var(--cad-line);
+    background: var(--cad-surface);
+    color: var(--cad-fg);
+    font-size: 0.85em;
+}
+
+.cad-chip-dim {
+    color: var(--cad-muted);
+    border-style: dashed;
+}
+
+.cad-chip-accent {
+    background: var(--cad-accent);
+    border-color: var(--cad-accent);
+    color: var(--cad-on-accent);
+    font-weight: 600;
+}
+
+.cad-chip-removed {
+    border-color: var(--cad-danger);
+    color: var(--cad-danger);
+    text-decoration: line-through;
+}
+
+/* Progress bars (HP / MP / Custom bar) */
+.cad-bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+
+.cad-bar-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.86em;
+}
+
+.cad-bar-label {
+    font-weight: 700;
+    color: var(--cad-fg);
+}
+
+.cad-bar-val {
+    font-variant-numeric: tabular-nums;
+    color: var(--cad-fg);
+}
+
+.cad-bar-track {
+    width: 100%;
+    height: 8px;
+    border-radius: var(--cad-r-pill);
+    background: var(--cad-surface);
+    border: 1px solid var(--cad-line);
+    overflow: hidden;
+}
+
+.cad-bar-fill {
+    height: 100%;
+    border-radius: var(--cad-r-pill);
+    background: var(--cad-accent);
+}
+
+.cad-delta {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: var(--cad-r-tag);
+    font-size: 0.82em;
+    font-weight: 700;
+    border: 1px solid var(--cad-line);
+}
+
+.cad-delta-pos {
+    border-color: var(--cad-ok);
+    color: var(--cad-ok);
+}
+
+.cad-delta-neg {
+    border-color: var(--cad-danger);
+    color: var(--cad-danger);
+}
+
+/* Custom HUD field editor rows */
+.cad-custom-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: var(--cad-r-ctl);
+    border: 1px solid var(--cad-line);
+    background: var(--cad-surface);
+}
+
+.cad-cf-key,
+.cad-cf-label {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    margin: 0;
+    border-radius: var(--cad-r-ctl);
+}
+
 /* Reduced Motion */
-body.reduced-motion :is(#cad_overlay, #cad_settings, #cad_launcher),
-body.reduced-motion :is(#cad_overlay, #cad_settings, #cad_launcher) * {
+body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher),
+body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher) * {
     animation: none !important;
     transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(#cad_overlay, #cad_settings, #cad_launcher),
-    :is(#cad_overlay, #cad_settings, #cad_launcher) * {
+    :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher),
+    :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher) * {
         animation: none !important;
         transition: none !important;
     }

@@ -1,6 +1,7 @@
 /**
- * SillyTavern-Cadence — Phase 1 Runtime Entrypoint
- * Type A: Thin-Core.json sentinel composer + 3-Tier Cascade + Model Adapter + Beat Mode.
+ * SillyTavern-Cadence — Runtime Entrypoint (Phase 1 + Phase 2 HUD)
+ * Type A: Thin-Core.json sentinel composer + 3-Tier Cascade + Model Adapter + Beat Mode
+ *       + Composable <hud> Fold Engine + 3-Layer Zero-Flash Mask + Bottom Sheet #cad_hud.
  * Uses SillyTavern.getContext() only (no internal ST module imports).
  */
 
@@ -15,6 +16,7 @@ import {
     sanitizeChatMeta,
     resolveEffectiveConfig,
     resolveWorldData,
+    resolveEffectiveHud,
     beatModeSignal,
     nextBeatModeAfterReply,
     composeZoneA,
@@ -22,12 +24,29 @@ import {
     applyCadenceToPromptMessages,
 } from './lib.js';
 import {
+    HUD_STREAM_MASK_RE,
+    HUD_FINAL_HIDE_RE,
+    foldChatHudState,
+    formatCurrentSceneState,
+    detectBuiltinHudEngine,
+} from './hud.js';
+import {
     initLauncher,
     renderLauncher,
     updateLauncher,
     resetLauncherPos,
 } from './launcher.js';
-import { initUI, mountSettings, openOverlay, closeOverlay, isOverlayOpen, refreshUI } from './ui.js';
+import {
+    initUI,
+    mountSettings,
+    openOverlay,
+    closeOverlay,
+    isOverlayOpen,
+    openHudSheet,
+    closeHudSheet,
+    isHudSheetOpen,
+    refreshUI,
+} from './ui.js';
 
 const MODULE = 'cadence';
 const LOG = '[Cadence]';
@@ -37,6 +56,7 @@ const FILES = [
     'index.js',
     'lib.js',
     'prompts.js',
+    'hud.js',
     'launcher.js',
     'ui.js',
     'style.css',
@@ -48,6 +68,8 @@ const FILES = [
 const ctx = () => globalThis.SillyTavern?.getContext?.() ?? {};
 
 let genQuiet = false;
+let isGenerating = false;
+let streamObserver = null;
 let remoteVersion = null;
 let lastTrace = {
     ts: 0,
@@ -58,6 +80,9 @@ let lastTrace = {
     isFlash: false,
     thaiGuard: 'light',
     beatMode: 'auto',
+    hudBundle: 'off',
+    hudAutoYielded: false,
+    strippedHudCount: 0,
     zoneAChars: 0,
     zoneCChars: 0,
     dryRun: false,
@@ -193,7 +218,18 @@ function getCurrentResolved() {
     });
     const world = resolveWorldData(botEntry, chatMeta);
     const beatMode = getBeatMode();
-    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode };
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+    const builtinEngine = detectBuiltinHudEngine({ char: bot.char, chat });
+    const hud = resolveEffectiveHud({
+        settings: s,
+        botEntry,
+        chatMeta,
+        resolved,
+        builtinEngine,
+    });
+    const hudState = foldChatHudState(chat, hud.schema);
+
+    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState };
 }
 
 function getOppositionSeed() {
@@ -205,6 +241,160 @@ function getOppositionSeed() {
         depth: world.opposition.depth,
         seed,
     };
+}
+
+// ───────────────────────── 3-Layer Zero-Flash DOM Masking ─────────────────────────
+
+/**
+ * Non-destructively masks <hud>...</hud> (and EOF partial <h / <hu / <hud during streaming)
+ * inside a rendered .mes_text element without ever mutating ctx().chat[i].mes.
+ */
+function maskHudInElement(mesTextEl, { streaming = false } = {}) {
+    if (!mesTextEl) return;
+
+    // 1. Hide custom <hud> DOM elements if Markdown/DOMPurify kept them as tags
+    mesTextEl.querySelectorAll('hud').forEach(node => {
+        node.classList.add('cad-hud-masked');
+    });
+
+    // 2. Hide fenced code blocks wrapping <hud>
+    mesTextEl.querySelectorAll('pre').forEach(pre => {
+        if (/<hud\b/i.test(pre.textContent || '')) {
+            pre.classList.add('cad-hud-masked');
+        }
+    });
+
+    // Fast exit if no remaining text contains <hud or streaming EOF partial tag
+    const fullText = mesTextEl.textContent || '';
+    const hasHud = /<hud\b/i.test(fullText);
+    const hasPartialEof = streaming && /<h(?:u(?:d)?)?$/i.test(fullText);
+    if (!hasHud && !hasPartialEof) return;
+
+    // 3. Handle multi-paragraph escaped <hud>...</hud> blocks across direct children
+    const children = [...mesTextEl.children];
+    if (children.length) {
+        let insideHud = false;
+        for (const child of children) {
+            if (child.classList.contains('cad-hud-masked')) continue;
+            const t = child.textContent || '';
+            if (!insideHud) {
+                if (/<hud\b/i.test(t)) {
+                    const closesHere = /<\/hud>/i.test(t);
+                    maskTextNodesInSubtree(child, streaming);
+                    if (!child.textContent.trim()) child.classList.add('cad-hud-masked');
+                    if (!closesHere) insideHud = true;
+                } else if (streaming && /<h(?:u(?:d)?)?$/i.test(t)) {
+                    maskTextNodesInSubtree(child, true);
+                    if (!child.textContent.trim()) child.classList.add('cad-hud-masked');
+                }
+            } else {
+                const closesHere = /<\/hud>/i.test(t);
+                if (closesHere) {
+                    // Strip everything up to and including </hud> in this closing block
+                    const stripped = t.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '').trim();
+                    if (!stripped) {
+                        child.classList.add('cad-hud-masked');
+                    } else {
+                        child.textContent = stripped;
+                    }
+                    insideHud = false;
+                } else {
+                    child.classList.add('cad-hud-masked');
+                }
+            }
+        }
+        return;
+    }
+
+    // Fallback: flat text nodes directly inside .mes_text
+    maskTextNodesInSubtree(mesTextEl, streaming);
+}
+
+function maskTextNodesInSubtree(root, streaming) {
+    // Fast path: if the entire block's text is purely a <hud> block (with optional fences), hide the whole block.
+    const whole = (root.textContent || '').trim();
+    const reFull = streaming ? HUD_STREAM_MASK_RE : HUD_FINAL_HIDE_RE;
+    reFull.lastIndex = 0;
+    if (whole && !whole.replace(reFull, '').trim()) {
+        if (root.classList) root.classList.add('cad-hud-masked');
+        return;
+    }
+
+    // Stateful walk across text nodes and <br> elements (ST's markdown renderer turns \n into <br>)
+    let inHud = false;
+    const nodes = [...root.childNodes];
+    for (const node of nodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+            const val = node.nodeValue || '';
+            if (!inHud) {
+                if (/<hud\b/i.test(val)) {
+                    const closesHere = /<\/hud>/i.test(val);
+                    reFull.lastIndex = 0;
+                    node.nodeValue = val.replace(reFull, '');
+                    if (!closesHere) inHud = true;
+                } else if (streaming && /<h(?:u(?:d)?)?$/i.test(val)) {
+                    reFull.lastIndex = 0;
+                    node.nodeValue = val.replace(reFull, '');
+                }
+            } else if (/<\/hud>/i.test(val)) {
+                node.nodeValue = val.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '');
+                inHud = false;
+            } else {
+                node.nodeValue = '';
+            }
+        } else if (node.nodeType === Node.ELEMENT_NODE) {
+            if (inHud) {
+                const t = node.textContent || '';
+                if (/<\/hud>/i.test(t)) {
+                    const rest = t.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '').trim();
+                    if (!rest) node.classList.add('cad-hud-masked');
+                    else node.textContent = rest;
+                    inHud = false;
+                } else {
+                    node.classList.add('cad-hud-masked');
+                }
+            } else {
+                maskTextNodesInSubtree(node, streaming);
+            }
+        }
+    }
+}
+
+function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
+    const chatRoot = document.getElementById('chat');
+    if (!chatRoot) return;
+    if (onlyLast) {
+        const all = chatRoot.querySelectorAll('.mes:not([is_user="true"]) .mes_text');
+        const last = all[all.length - 1];
+        if (last) maskHudInElement(last, { streaming });
+        return;
+    }
+    chatRoot.querySelectorAll('.mes:not([is_user="true"]) .mes_text').forEach(el => {
+        maskHudInElement(el, { streaming });
+    });
+}
+
+function startStreamMaskObserver() {
+    stopStreamMaskObserver();
+    const chatRoot = document.getElementById('chat');
+    if (!chatRoot) return;
+    let scheduled = false;
+    streamObserver = new MutationObserver(() => {
+        if (scheduled || !isGenerating) return;
+        scheduled = true;
+        queueMicrotask(() => {
+            scheduled = false;
+            maskVisibleChatMessages({ streaming: true, onlyLast: true });
+        });
+    });
+    streamObserver.observe(chatRoot, { childList: true, subtree: true, characterData: true });
+}
+
+function stopStreamMaskObserver() {
+    if (streamObserver) {
+        streamObserver.disconnect();
+        streamObserver = null;
+    }
 }
 
 // ───────────────────────── ST Card Tags bridge (Memory Hub compatible) ─────────────────────────
@@ -263,7 +453,6 @@ async function toggleBotCardTag(tagName) {
         saveSettings();
     }
 
-    // Mirror onto card attributes in background (keeps user's other tags intact)
     const gone = new Set(remove.map(lc));
     const nextNames = [
         ...existing.filter(t => !gone.has(lc(t))),
@@ -310,32 +499,37 @@ function onChatCompletionPromptReady(data) {
         }
         if (!Array.isArray(data?.chat)) return;
 
-        const { resolved, world, beatMode, modelName } = getCurrentResolved();
+        const { resolved, world, beatMode, modelName, hud, hudState } = getCurrentResolved();
         const zoneA = composeZoneA(resolved, {
             grounding: world.grounding,
             opposition: world.opposition,
             thinkingHygiene: s.thinkingHygiene,
+            hudSchema: hud.schema,
         });
-        const zoneC = composeZoneC(resolved, { beatMode });
+        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
+        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock });
 
-        const res = applyCadenceToPromptMessages(data.chat, { zoneA, zoneC });
+        const res = applyCadenceToPromptMessages(data.chat, { zoneA, zoneC, stripHud: true });
 
         lastTrace = {
             ts: Date.now(),
             status: res.applied ? 'applied' : 'yielded',
             reason: res.applied
-                ? `ทำงานปกติ (Zone A ${res.zoneAChars} อักษร · Zone C ${res.zoneCChars} อักษร)`
+                ? `ทำงานปกติ (Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''})`
                 : 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
             model: modelName,
             adapter: resolved.effective.activeAdapter,
             isFlash: resolved.effective.useFlashPatch,
             thaiGuard: resolved.effective.activeThaiGuard,
             beatMode,
+            hudBundle: hud.schema.bundle,
+            hudAutoYielded: hud.autoYielded,
+            strippedHudCount: res.strippedHudCount || 0,
             zoneAChars: res.zoneAChars || 0,
             zoneCChars: res.zoneCChars || 0,
             dryRun: isDry,
         };
-        diagnostics?.diag(`prompt ${lastTrace.status}${isDry ? ' (dry)' : ''} model=${modelName || '-'} adapter=${lastTrace.adapter || 'none'} beat=${beatMode}`);
+        diagnostics?.diag(`prompt ${lastTrace.status}${isDry ? ' (dry)' : ''} model=${modelName || '-'} adapter=${lastTrace.adapter || 'none'} hud=${hud.schema.bundle} stripped=${res.strippedHudCount || 0} beat=${beatMode}`);
         if (!isDry) refreshUI();
     } catch (err) {
         diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
@@ -344,13 +538,25 @@ function onChatCompletionPromptReady(data) {
 
 function onMessageReceived() {
     if (genQuiet) return;
+    isGenerating = false;
+    stopStreamMaskObserver();
+    maskVisibleChatMessages({ streaming: false });
+
     // One-shot Ready bounces back to Auto after a real reply finishes.
     const current = getBeatMode();
     const next = nextBeatModeAfterReply(current);
     if (next !== current) {
         setBeatMode(next, { silent: true });
         diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
+    } else {
+        refreshUI();
     }
+}
+
+function onChatTimelineChanged() {
+    maskVisibleChatMessages({ streaming: false });
+    updateLauncher();
+    refreshUI();
 }
 
 // ───────────────────────── version check & cache-busting reload ─────────────────────────
@@ -429,9 +635,9 @@ function registerCommands() {
         }));
         SlashCommandParser.addCommandObject(SlashCommand.fromProps({
             name: 'cad-hud',
-            helpString: 'เปิดหน้า HUD ของ Cadence',
+            helpString: 'เปิดหน้าต่าง HUD หน้าฉากของ Cadence',
             returns: 'nothing',
-            callback: () => { openOverlay('hud'); return ''; },
+            callback: () => { openHudSheet(); return ''; },
         }));
     } catch (err) {
         console.warn(LOG, 'registerCommands', err);
@@ -448,7 +654,6 @@ function init() {
         console.warn(LOG, 'theme palette', err);
     }
 
-    // Ensure settings are sanitized on startup
     const c = ctx();
     const store = c.extensionSettings || (c.extensionSettings = {});
     store[MODULE] = sanitizeSettings(store[MODULE]);
@@ -463,8 +668,8 @@ function init() {
         overlay: () => document.getElementById('cad_overlay'),
         frame: () => document.querySelector('#cad_overlay .cad-sheet'),
         state: () => {
-            const { resolved, beatMode, modelName } = getCurrentResolved();
-            return `enabled=${getSettings().enabled} trace=${lastTrace.status} model=${modelName || '-'} adapter=${resolved.effective.activeAdapter || 'none'}${resolved.effective.useFlashPatch ? '+flash' : ''} guard=${resolved.effective.activeThaiGuard} beat=${beatMode}`;
+            const { resolved, beatMode, modelName, hud, hudState } = getCurrentResolved();
+            return `enabled=${getSettings().enabled} trace=${lastTrace.status} model=${modelName || '-'} adapter=${resolved.effective.activeAdapter || 'none'}${resolved.effective.useFlashPatch ? '+flash' : ''} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount}`;
         },
     });
 
@@ -494,11 +699,20 @@ function init() {
     initLauncher({
         settings: getSettings,
         save: saveSettings,
-        open: () => openOverlay(),
+        open: () => {
+            // Tap launcher: open #cad_hud Bottom Sheet when HUD is enabled, else open full overlay
+            const { hud } = getCurrentResolved();
+            if (hud.schema.enabled) openHudSheet();
+            else openOverlay();
+        },
+        openLongPress: () => openOverlay(),
         beatMode: getBeatMode,
         title: () => {
+            const { hud } = getCurrentResolved();
             const def = BEAT_MODES.find(m => m.id === getBeatMode()) || BEAT_MODES[0];
-            return `Cadence · ${def.label}`;
+            return hud.schema.enabled
+                ? `Cadence · ${def.label} (แตะเปิด HUD · กดค้างเปิดแผงหลัก)`
+                : `Cadence · ${def.label}`;
         },
     });
 
@@ -506,17 +720,39 @@ function init() {
     mountWandMenu();
     renderLauncher();
     registerCommands();
+    maskVisibleChatMessages({ streaming: false });
 
     const { eventSource, eventTypes: E } = ctx();
     if (eventSource && E) {
         if (E.GENERATION_STARTED) {
-            eventSource.on(E.GENERATION_STARTED, type => { genQuiet = type === 'quiet'; });
+            eventSource.on(E.GENERATION_STARTED, type => {
+                genQuiet = type === 'quiet';
+                if (!genQuiet) {
+                    isGenerating = true;
+                    startStreamMaskObserver();
+                }
+            });
+        }
+        if (E.STREAM_TOKEN_RECEIVED) {
+            eventSource.on(E.STREAM_TOKEN_RECEIVED, () => {
+                if (!genQuiet) maskVisibleChatMessages({ streaming: true, onlyLast: true });
+            });
         }
         if (E.GENERATION_ENDED) {
-            eventSource.on(E.GENERATION_ENDED, () => { genQuiet = false; });
+            eventSource.on(E.GENERATION_ENDED, () => {
+                genQuiet = false;
+                isGenerating = false;
+                stopStreamMaskObserver();
+                maskVisibleChatMessages({ streaming: false });
+            });
         }
         if (E.GENERATION_STOPPED) {
-            eventSource.on(E.GENERATION_STOPPED, () => { genQuiet = false; });
+            eventSource.on(E.GENERATION_STOPPED, () => {
+                genQuiet = false;
+                isGenerating = false;
+                stopStreamMaskObserver();
+                maskVisibleChatMessages({ streaming: false });
+            });
         }
         if (E.CHAT_COMPLETION_PROMPT_READY) {
             // Normal .on() — never makeLast so As you command stays last
@@ -525,9 +761,17 @@ function init() {
         if (E.MESSAGE_RECEIVED) {
             eventSource.on(E.MESSAGE_RECEIVED, onMessageReceived);
         }
+        for (const evName of ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED']) {
+            if (E[evName]) {
+                eventSource.on(E[evName], onChatTimelineChanged);
+            }
+        }
         if (E.CHAT_CHANGED) {
             eventSource.on(E.CHAT_CHANGED, () => {
                 genQuiet = false;
+                isGenerating = false;
+                stopStreamMaskObserver();
+                maskVisibleChatMessages({ streaming: false });
                 updateLauncher();
                 refreshUI();
                 checkVersion();
@@ -539,12 +783,18 @@ function init() {
         version: VERSION,
         open: openOverlay,
         close: closeOverlay,
+        openHud: openHudSheet,
+        closeHud: closeHudSheet,
+        isHudOpen: isHudSheetOpen,
         getBeatMode,
         setBeatMode,
         getBeatSignal: () => beatModeSignal(getBeatMode()),
         getOppositionSeed,
+        getHudState: () => getCurrentResolved().hudState,
+        getHudSchema: () => getCurrentResolved().hud.schema,
         getEffectiveConfig: () => getCurrentResolved().resolved,
         lastTrace: () => ({ ...lastTrace }),
+        maskChatNow: () => maskVisibleChatMessages({ streaming: false }),
         reload: reloadWithFreshFiles,
         diag: () => diagnostics?.run(),
     };

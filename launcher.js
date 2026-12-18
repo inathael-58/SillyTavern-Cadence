@@ -162,6 +162,14 @@ export function renderLauncher() {
         moved = false;
         skipClick = false;
         clearTimeout(longPressTimer);
+        if (typeof host.openLongPress === 'function') {
+            longPressTimer = setTimeout(() => {
+                if (!start || moved) return;
+                start = null;
+                skipClick = true;
+                host.openLongPress();
+            }, 480);
+        }
         try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
 

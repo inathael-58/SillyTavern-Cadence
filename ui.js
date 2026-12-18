@@ -1,5 +1,6 @@
 /**
- * Cadence — Settings drawer (#cad_settings) and full-screen mobile overlay (#cad_overlay).
+ * Cadence — Settings drawer (#cad_settings), full-screen mobile overlay (#cad_overlay),
+ * and Phase 2 Bottom Sheet (#cad_hud).
  * Follows phone-safe WebKit rules, One Visual System, and One Label per Intent.
  */
 
@@ -14,17 +15,28 @@ import {
     importConfigBundle,
     sanitizeBotEntry,
     sanitizeChatMeta,
+    sanitizeHudCustom,
 } from './lib.js';
+import { formatCurrentSceneState, CUSTOM_FIELD_TYPES } from './hud.js';
 import { PROVIDER_SAMPLING, buildProviderPreset } from './prompts.js';
 import { LAUNCH_SIZE } from './launcher.js';
 
 const SETTINGS_ID = 'cad_settings';
 const OVERLAY_ID = 'cad_overlay';
+const HUD_SHEET_ID = 'cad_hud';
+
+const CUSTOM_TYPE_LABELS = Object.freeze({
+    bar: 'หลอดค่า (cur/max)',
+    counter: 'ตัวเลข (+ / -)',
+    list: 'รายการ (+ / -)',
+    text: 'ข้อความสั้น',
+});
 
 /** @type {any} */
 let H = null;
 
 let openedAt = 0;
+let hudOpenedAt = 0;
 let activeTab = 'rhythm';
 let activeScope = 'chat'; // 'chat' | 'bot' | 'global'
 let showPromptPreview = false;
@@ -54,13 +66,10 @@ function downloadJson(fileName, dataObj) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ───────────────────────── Settings Drawer (#cad_settings) ─────────────────────────
-
 function renderSelectOptions(def, { includeInherit = false, inheritedLabel = '' } = {}) {
     const items = [];
     if (includeInherit) {
         const suffix = inheritedLabel ? ` (${inheritedLabel})` : '';
-        // Keep option text compact for WebKit; detailed source is shown in hint/pill
         items.push(`<option value="${INHERIT}">ตามชั้นบน${suffix.length <= 12 ? esc(suffix) : ''}</option>`);
     }
     for (const opt of def.options) {
@@ -74,6 +83,8 @@ function optionLabel(key, value) {
     if (!def) return String(value ?? '');
     return def.options.find(o => o.value === value)?.label || String(value ?? '');
 }
+
+// ───────────────────────── Settings Drawer (#cad_settings) ─────────────────────────
 
 export function mountSettings() {
     const container = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
@@ -112,6 +123,9 @@ export function mountSettings() {
                     <div class="cad-actions-row">
                         <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_open_panel_btn">
                             <i class="fa-solid fa-sliders"></i> เปิดแผง Cadence
+                        </button>
+                        <button type="button" class="menu_button cad-btn" id="cad_open_hud_btn">
+                            <i class="fa-solid fa-gauge"></i> หน้าต่าง HUD
                         </button>
                     </div>
 
@@ -188,15 +202,19 @@ export function mountSettings() {
 
     container.appendChild(root);
 
-    // Mount shared on-screen diagnostics button right into the drawer
     const diagHost = root.querySelector('#cad_diag_host');
     H.diagnostics?.mount(diagHost, diagHost);
 
-    // Wire drawer events
     root.querySelector('#cad_open_panel_btn')?.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
         openOverlay();
+    });
+
+    root.querySelector('#cad_open_hud_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        openHudSheet();
     });
 
     root.querySelector('#cad_set_enabled')?.addEventListener('change', e => {
@@ -296,7 +314,7 @@ export function refreshSettingsDrawer() {
     const root = document.getElementById(SETTINGS_ID);
     if (!root || !H) return;
 
-    const { s, resolved, modelName, beatMode } = H.getCurrentResolved();
+    const { s, resolved, modelName, beatMode, hud } = H.getCurrentResolved();
     const trace = H.getLastTrace();
 
     const setChecked = (id, v) => { const el = root.querySelector(id); if (el) el.checked = Boolean(v); };
@@ -328,11 +346,15 @@ export function refreshSettingsDrawer() {
             ? `${resolved.effective.activeAdapter.toUpperCase()}${resolved.effective.useFlashPatch ? ' + Flash' : ''}`
             : 'ปิด Adapter';
         const beatDef = BEAT_MODES.find(m => m.id === beatMode) || BEAT_MODES[0];
+        const hudText = hud.autoYielded
+            ? `หลบทาง (${hud.autoYieldReason})`
+            : optionLabel('hudBundle', hud.schema.bundle);
 
         statusEl.innerHTML = `
             <div class="cad-status-top">
                 <span class="cad-pill ${badgeClass}">${esc(statusText)}</span>
                 <span class="cad-pill cad-pill-muted">${esc(beatDef.label)}</span>
+                <span class="cad-pill cad-pill-muted">HUD: ${esc(hudText)}</span>
             </div>
             <div class="cad-status-meta">
                 <span>โมเดล: <b>${esc(modelName || 'ยังไม่เชื่อมต่อ')}</b></span>
@@ -340,6 +362,291 @@ export function refreshSettingsDrawer() {
             </div>
             <div class="cad-status-note">${esc(trace.reason)}</div>
         `;
+    }
+}
+
+// ───────────────────────── Shared Quick Beat Bar & HUD Cards ─────────────────────────
+
+function renderBeatBarInto(el, beatMode) {
+    if (!el) return;
+    el.innerHTML = BEAT_MODES.map(m => `
+        <button type="button" class="cad-beat-chip ${beatMode === m.id ? 'is-active' : ''}" data-cad-beat="${esc(m.id)}" title="${esc(m.title)}">
+            <i class="fa-solid ${esc(m.icon)}" aria-hidden="true"></i>
+            <span>${esc(m.label)}</span>
+        </button>
+    `).join('');
+    el.querySelectorAll('[data-cad-beat]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            H.setBeatMode(btn.getAttribute('data-cad-beat'));
+        });
+    });
+}
+
+function formatDeltaBadge(delta) {
+    if (!delta) return '';
+    const cls = delta > 0 ? 'cad-delta-pos' : 'cad-delta-neg';
+    const sign = delta > 0 ? `+${delta}` : String(delta);
+    return `<span class="cad-delta ${cls}">${esc(sign)}</span>`;
+}
+
+function renderBarRow(label, metric, deltaOverride) {
+    if (!metric) return '';
+    const pct = Math.max(0, Math.min(100, Math.round((metric.current / Math.max(1, metric.max)) * 100)));
+    const delta = deltaOverride ?? metric.delta ?? 0;
+    return `
+        <div class="cad-bar-row">
+            <div class="cad-bar-head">
+                <span class="cad-bar-label">${esc(label)}</span>
+                <span class="cad-bar-val">${esc(metric.current)} / ${esc(metric.max)} ${formatDeltaBadge(delta)}</span>
+            </div>
+            <div class="cad-bar-track"><div class="cad-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+    `;
+}
+
+function renderHudCardsHtml(hud, hudState) {
+    const cards = [];
+
+    if (hud.autoYielded) {
+        cards.push(`
+            <div class="cad-card cad-card-warn">
+                <i class="fa-solid fa-shield-halved"></i>
+                <div>
+                    <div><b>HUD หลบทางอัตโนมัติ</b></div>
+                    <div class="cad-hint">ตรวจพบระบบในตัวของบอท (${esc(hud.autoYieldReason)}) — ปิดการส่งแท็ก &lt;hud&gt; เพื่อไม่ให้ชนกัน สามารถบังคับเปิดได้ในแท็บ HUD ของแผงหลัก</div>
+                </div>
+            </div>
+        `);
+        return cards.join('');
+    }
+
+    if (!hud.schema.enabled) {
+        return `
+            <div class="cad-empty">
+                <i class="fa-solid fa-gauge"></i>
+                <p><b>ยังไม่ได้เปิดโมดูล HUD สำหรับแชทนี้</b></p>
+                <p class="cad-hint">แตะ <b>แก้ไข</b> เพื่อเลือกชุด HUD (ฉากทั่วไป / โรแมนซ์ / RPG / กำหนดเอง)</p>
+            </div>
+        `;
+    }
+
+    if (!hudState.hasData) {
+        return `
+            <div class="cad-empty">
+                <i class="fa-solid fa-hourglass-half"></i>
+                <p><b>พร้อมรับข้อมูล HUD (${esc(optionLabel('hudBundle', hud.schema.bundle))})</b></p>
+                <p class="cad-hint">ยังไม่มีแท็ก &lt;hud&gt; ในแชทนี้ — ส่งข้อความถัดไปแล้ว Cadence จะดึงสถานะมาแสดงตรงนี้อัตโนมัติ (คีย์ที่เปิด: ${esc(hud.schema.keys.join(', '))})</p>
+            </div>
+        `;
+    }
+
+    const { scene, vibe, rpg, custom, lastDiff } = hudState;
+
+    if (hud.schema.modules.includes('scene')) {
+        const castActive = scene.cast.active.map(n => `<span class="cad-chip">${esc(n)}</span>`).join('');
+        const castAmbient = scene.cast.ambient.map(n => `<span class="cad-chip cad-chip-dim">${esc(n)}</span>`).join('');
+        cards.push(`
+            <div class="cad-card">
+                <div class="cad-card-title"><i class="fa-solid fa-location-dot"></i> ฉากปัจจุบัน (Scene)</div>
+                <div class="cad-kv-list">
+                    ${scene.loc ? `<div class="cad-kv"><span class="cad-k">สถานที่</span><span class="cad-v">${esc(scene.loc)}</span></div>` : ''}
+                    ${scene.time ? `<div class="cad-kv"><span class="cad-k">เวลา</span><span class="cad-v">${esc(scene.time)}</span></div>` : ''}
+                    ${scene.pos ? `<div class="cad-kv"><span class="cad-k">ท่าทาง</span><span class="cad-v">${esc(scene.pos)}</span></div>` : ''}
+                    ${(castActive || castAmbient) ? `<div class="cad-kv"><span class="cad-k">ตัวละคร</span><span class="cad-v cad-chip-wrap">${castActive}${castAmbient}</span></div>` : ''}
+                </div>
+            </div>
+        `);
+    }
+
+    if (hud.schema.modules.includes('vibe')) {
+        const hasVibe = vibe.outfit || vibe.mood || vibe.dist || vibe.note;
+        if (hasVibe) {
+            cards.push(`
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-heart"></i> บรรยากาศ (Vibe)</div>
+                    <div class="cad-kv-list">
+                        ${vibe.outfit ? `<div class="cad-kv"><span class="cad-k">การแต่งกาย</span><span class="cad-v">${esc(vibe.outfit)}</span></div>` : ''}
+                        ${vibe.mood ? `<div class="cad-kv"><span class="cad-k">อารมณ์</span><span class="cad-v">${esc(vibe.mood)}</span></div>` : ''}
+                        ${vibe.dist ? `<div class="cad-kv"><span class="cad-k">ระยะห่าง</span><span class="cad-v">${esc(vibe.dist)}</span></div>` : ''}
+                        ${vibe.note ? `<div class="cad-kv"><span class="cad-k">จุดจำ</span><span class="cad-v">${esc(vibe.note)}</span></div>` : ''}
+                    </div>
+                </div>
+            `);
+        }
+    }
+
+    if (hud.schema.modules.includes('rpg')) {
+        const hasRpg = rpg.hp || rpg.mp || rpg.st.length || rpg.hand || rpg.inv.length || rpg.gold;
+        if (hasRpg) {
+            const addedSet = new Set((lastDiff.invAdded || []).map(x => x.toLowerCase()));
+            const invHtml = rpg.inv.map(item => {
+                const isNew = addedSet.has(item.toLowerCase());
+                return `<span class="cad-chip ${isNew ? 'cad-chip-accent' : ''}">${esc(item)}</span>`;
+            }).join('');
+            const removedHtml = (lastDiff.invRemoved || [])
+                .map(item => `<span class="cad-chip cad-chip-removed">-${esc(item)}</span>`)
+                .join('');
+            const stHtml = rpg.st.map(s => `<span class="cad-chip">${esc(s)}</span>`).join('');
+
+            cards.push(`
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-shield"></i> สถานะและไอเทม (RPG)</div>
+                    ${renderBarRow('HP', rpg.hp, lastDiff.hpDelta)}
+                    ${renderBarRow('MP', rpg.mp, lastDiff.mpDelta)}
+                    <div class="cad-kv-list">
+                        ${rpg.gold ? `<div class="cad-kv"><span class="cad-k">เงิน</span><span class="cad-v">${esc(rpg.gold.value)}${rpg.gold.unit ? ' ' + esc(rpg.gold.unit) : ''} ${formatDeltaBadge(lastDiff.goldDelta)}</span></div>` : ''}
+                        ${rpg.hand ? `<div class="cad-kv"><span class="cad-k">ในมือ</span><span class="cad-v">${esc(rpg.hand)}</span></div>` : ''}
+                        ${stHtml ? `<div class="cad-kv"><span class="cad-k">สถานะ</span><span class="cad-v cad-chip-wrap">${stHtml}</span></div>` : ''}
+                        ${(invHtml || removedHtml) ? `<div class="cad-kv"><span class="cad-k">กระเป๋า</span><span class="cad-v cad-chip-wrap">${invHtml}${removedHtml}</span></div>` : ''}
+                    </div>
+                </div>
+            `);
+        }
+    }
+
+    if (hud.schema.customFields.length) {
+        const customRows = [];
+        for (const f of hud.schema.customFields) {
+            const val = custom[f.key];
+            if (!val) continue;
+            if (f.type === 'bar') {
+                customRows.push(renderBarRow(f.label, val, lastDiff.customDeltas?.[f.key]));
+            } else if (f.type === 'counter') {
+                customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v">${esc(val.value)}${val.unit ? ' ' + esc(val.unit) : ''} ${formatDeltaBadge(lastDiff.customDeltas?.[f.key])}</span></div>`);
+            } else if (f.type === 'list' && val.items?.length) {
+                const chips = val.items.map(i => `<span class="cad-chip">${esc(i)}</span>`).join('');
+                customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v cad-chip-wrap">${chips}</span></div>`);
+            } else if (f.type === 'text' && val.text) {
+                customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v">${esc(val.text)}</span></div>`);
+            }
+        }
+        if (customRows.length) {
+            cards.push(`
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-sliders"></i> ค่ากำหนดเอง</div>
+                    <div class="cad-kv-list">${customRows.join('')}</div>
+                </div>
+            `);
+        }
+    }
+
+    cards.push(`<small class="cad-hint">อัปเดตล่าสุดจากข้อความที่ #${hudState.lastMessageIndex + 1} (สะสม ${hudState.updatesCount} รอบ · อิงตามไทม์ไลน์จริงเวลา Swipe/Edit)</small>`);
+    return `<div class="cad-stack">${cards.join('')}</div>`;
+}
+
+// ───────────────────────── Bottom Sheet (#cad_hud) ─────────────────────────
+
+function ensureHudSheetElement() {
+    let el = document.getElementById(HUD_SHEET_ID);
+    if (el) return el;
+
+    el = document.createElement('div');
+    el.id = HUD_SHEET_ID;
+    el.className = 'cad-hud-layer cad-hidden';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Cadence HUD');
+    el.innerHTML = `
+        <div class="cad-backdrop" data-cad-hud-backdrop></div>
+        <div class="cad-hud-sheet">
+            <div class="cad-sheet-handle" aria-hidden="true"></div>
+            <header class="cad-header cad-hud-header">
+                <div class="cad-title-wrap">
+                    <i class="fa-solid fa-gauge cad-brand-icon" aria-hidden="true"></i>
+                    <div class="cad-title-col">
+                        <div class="cad-title">HUD หน้าฉาก</div>
+                        <div class="cad-subtitle" id="cad_hud_sub"></div>
+                    </div>
+                </div>
+                <div class="cad-header-actions">
+                    <button type="button" class="cad-icon-btn" id="cad_hud_edit_btn" aria-label="แก้ไข">
+                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                        <span>แก้ไข</span>
+                    </button>
+                    <button type="button" class="cad-icon-btn" id="cad_hud_close_btn" aria-label="ปิด">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        <span>ปิด</span>
+                    </button>
+                </div>
+            </header>
+
+            <section class="cad-beat-bar" id="cad_hud_beat_bar" aria-label="Beat Mode"></section>
+
+            <main class="cad-content" id="cad_hud_body"></main>
+        </div>
+    `;
+
+    el.addEventListener('touchstart', () => {}, { passive: true });
+
+    el.querySelector('[data-cad-hud-backdrop]')?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (Date.now() - hudOpenedAt < 450) return;
+        closeHudSheet();
+    });
+
+    el.querySelector('#cad_hud_close_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeHudSheet();
+    });
+
+    el.querySelector('#cad_hud_edit_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeHudSheet();
+        openOverlay('hud');
+    });
+
+    document.body.appendChild(el);
+    return el;
+}
+
+export function isHudSheetOpen() {
+    const el = document.getElementById(HUD_SHEET_ID);
+    return Boolean(el && !el.classList.contains('cad-hidden'));
+}
+
+export function openHudSheet() {
+    try {
+        // Close full overlay if open so layers never stack ambiguously
+        if (isOverlayOpen()) closeOverlay();
+        const el = ensureHudSheetElement();
+        hudOpenedAt = Date.now();
+        el.classList.remove('cad-hidden');
+        document.addEventListener('keydown', onKeyDown, true);
+        H.diagnostics?.noteOpen('hud-sheet');
+        safeRenderHudSheet();
+    } catch (err) {
+        document.getElementById(HUD_SHEET_ID)?.remove();
+        H.diagnostics?.reportError('เปิดหน้าต่าง HUD ไม่ได้', err);
+    }
+}
+
+export function closeHudSheet() {
+    const el = document.getElementById(HUD_SHEET_ID);
+    if (!el || el.classList.contains('cad-hidden')) return;
+    el.classList.add('cad-hidden');
+    if (!isOverlayOpen()) document.removeEventListener('keydown', onKeyDown, true);
+    H.diagnostics?.noteClose();
+}
+
+function safeRenderHudSheet() {
+    try {
+        const el = document.getElementById(HUD_SHEET_ID);
+        if (!el) return;
+        const { bot, beatMode, hud, hudState } = H.getCurrentResolved();
+        const sub = el.querySelector('#cad_hud_sub');
+        if (sub) {
+            sub.textContent = `${bot.name || 'ไม่มีบอท'} · ${optionLabel('hudBundle', hud.schema.bundle)}`;
+        }
+        renderBeatBarInto(el.querySelector('#cad_hud_beat_bar'), beatMode);
+        const body = el.querySelector('#cad_hud_body');
+        if (body) body.innerHTML = renderHudCardsHtml(hud, hudState);
+    } catch (err) {
+        H.diagnostics?.reportError('แสดงผล HUD ไม่สำเร็จ', err);
+        const body = document.getElementById('cad_hud_body');
+        if (body) body.innerHTML = `<div class="cad-empty cad-error-box"><i class="fa-solid fa-triangle-exclamation"></i><p>แสดงผล HUD ไม่สำเร็จ: ${esc(err?.message || err)}</p></div>`;
     }
 }
 
@@ -395,10 +702,8 @@ function ensureOverlayElement() {
         </div>
     `;
 
-    // Passive touchstart ensures iOS Safari triggers :active press feedback
     ov.addEventListener('touchstart', () => {}, { passive: true });
 
-    // Backdrop click ignores taps for 450ms after opening (prevents opening tap from closing panel)
     ov.querySelector('[data-cad-backdrop]')?.addEventListener('click', e => {
         e.stopPropagation();
         if (Date.now() - openedAt < 450) return;
@@ -428,7 +733,12 @@ function ensureOverlayElement() {
 }
 
 function onKeyDown(e) {
-    if (e.key === 'Escape' && isOverlayOpen()) {
+    if (e.key !== 'Escape') return;
+    if (isHudSheetOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeHudSheet();
+    } else if (isOverlayOpen()) {
         e.preventDefault();
         e.stopPropagation();
         closeOverlay();
@@ -442,18 +752,17 @@ export function isOverlayOpen() {
 
 export function openOverlay(tab) {
     try {
+        if (isHudSheetOpen()) closeHudSheet();
         const ov = ensureOverlayElement();
         if (tab && ['rhythm', 'world', 'hud'].includes(tab)) {
             activeTab = tab;
             H.getSettings().lastTab = tab;
             H.saveSettings();
         }
-        // Choose most useful default scope for current context
         if (activeScope === 'chat' && !H.hasChat()) {
             activeScope = H.currentBotInfo().key ? 'bot' : 'global';
         }
 
-        // Un-hide FIRST, then render inside try/catch (prevents silent "won't open" bug)
         openedAt = Date.now();
         ov.classList.remove('cad-hidden');
         document.addEventListener('keydown', onKeyDown, true);
@@ -461,7 +770,6 @@ export function openOverlay(tab) {
 
         safeRenderOverlay();
     } catch (err) {
-        // Discard half-built root if construction threw so next open rebuilds cleanly
         document.getElementById(OVERLAY_ID)?.remove();
         H.diagnostics?.reportError('เปิดแผง Cadence ไม่ได้', err);
     }
@@ -471,13 +779,14 @@ export function closeOverlay() {
     const ov = document.getElementById(OVERLAY_ID);
     if (!ov || ov.classList.contains('cad-hidden')) return;
     ov.classList.add('cad-hidden');
-    document.removeEventListener('keydown', onKeyDown, true);
+    if (!isHudSheetOpen()) document.removeEventListener('keydown', onKeyDown, true);
     H.diagnostics?.noteClose();
 }
 
 export function refreshUI() {
     refreshSettingsDrawer();
     if (isOverlayOpen()) safeRenderOverlay();
+    if (isHudSheetOpen()) safeRenderHudSheet();
 }
 
 function safeRenderOverlay() {
@@ -501,11 +810,10 @@ function renderOverlay() {
     const ov = document.getElementById(OVERLAY_ID);
     if (!ov) return;
 
-    const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode } = H.getCurrentResolved();
+    const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState } = H.getCurrentResolved();
     const chatReady = H.hasChat();
     const botReady = Boolean(bot.key);
 
-    // Subtitle: detected model + adapter
     const subEl = ov.querySelector('#cad_ov_sub');
     if (subEl) {
         const adapter = resolved.effective.activeAdapter
@@ -514,24 +822,8 @@ function renderOverlay() {
         subEl.textContent = `${modelName || 'ยังไม่เชื่อมต่อ'} · ${adapter}`;
     }
 
-    // Quick Beat Bar (2 taps from chat!)
-    const beatBar = ov.querySelector('#cad_beat_bar');
-    if (beatBar) {
-        beatBar.innerHTML = BEAT_MODES.map(m => `
-            <button type="button" class="cad-beat-chip ${beatMode === m.id ? 'is-active' : ''}" data-cad-beat="${esc(m.id)}" title="${esc(m.title)}">
-                <i class="fa-solid ${esc(m.icon)}" aria-hidden="true"></i>
-                <span>${esc(m.label)}</span>
-            </button>
-        `).join('');
-        beatBar.querySelectorAll('[data-cad-beat]').forEach(btn => {
-            btn.addEventListener('click', e => {
-                e.preventDefault();
-                H.setBeatMode(btn.getAttribute('data-cad-beat'));
-            });
-        });
-    }
+    renderBeatBarInto(ov.querySelector('#cad_beat_bar'), beatMode);
 
-    // Scope Switcher
     const scopeBar = ov.querySelector('#cad_scope_bar');
     if (scopeBar) {
         const scopes = [
@@ -569,7 +861,6 @@ function renderOverlay() {
         });
     }
 
-    // Tabs active state
     ov.querySelectorAll('[data-cad-tab]').forEach(btn => {
         btn.classList.toggle('is-active', btn.getAttribute('data-cad-tab') === activeTab);
     });
@@ -578,11 +869,11 @@ function renderOverlay() {
     if (!body) return;
 
     if (activeTab === 'rhythm') {
-        renderRhythmTab(body, { s, bot, botEntry, chatMeta, resolved, world, beatMode });
+        renderRhythmTab(body, { s, bot, botEntry, chatMeta, resolved, world, beatMode, hud, hudState });
     } else if (activeTab === 'world') {
         renderWorldTab(body, { s, bot, botEntry, chatMeta, world });
     } else {
-        renderHudTab(body, { resolved });
+        renderHudTab(body, { s, bot, botEntry, chatMeta, resolved, hud, hudState });
     }
 }
 
@@ -618,7 +909,7 @@ function sourceBadge(src) {
 }
 
 function renderRhythmTab(body, data) {
-    const { s, resolved, world, beatMode } = data;
+    const { s, resolved, world, beatMode, hud, hudState } = data;
     const trace = H.getLastTrace();
 
     const traceBanner = trace.status === 'yielded'
@@ -628,7 +919,6 @@ function renderRhythmTab(body, data) {
             : '';
 
     const rows = TOGGLE_DEFS.map(def => {
-        const currentVal = getLayerToggleValue(def.key, data);
         const effRaw = resolved.raw[def.key];
         const effLabel = optionLabel(def.key, effRaw);
         const src = resolved.sources[def.key];
@@ -655,8 +945,10 @@ function renderRhythmTab(body, data) {
             grounding: world.grounding,
             opposition: world.opposition,
             thinkingHygiene: s.thinkingHygiene,
+            hudSchema: hud.schema,
         });
-        const zoneC = composeZoneC(resolved, { beatMode });
+        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
+        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock });
         previewHtml = `
             <div class="cad-card cad-preview-card">
                 <div class="cad-preview-head">Zone A — Static Prefix (${zoneA.length} อักษร)</div>
@@ -860,14 +1152,187 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
     });
 }
 
-function renderHudTab(body, { resolved }) {
-    const hudLabel = optionLabel('hudBundle', resolved.raw.hudBundle);
+function saveScopeHudCustom(nextCustom) {
+    const clean = sanitizeHudCustom(nextCustom);
+    if (activeScope === 'global') {
+        H.getSettings().hudCustom = clean;
+        H.saveSettings();
+    } else if (activeScope === 'bot') {
+        const bot = H.currentBotInfo();
+        if (!bot.key) return;
+        const entry = H.getBotEntry(bot.key, { create: true });
+        entry.hudCustom = clean;
+        H.saveSettings();
+    } else if (activeScope === 'chat') {
+        const cm = H.getChatMeta({ create: true });
+        if (!cm) return;
+        cm.hudCustom = clean;
+        H.saveChatMeta();
+    }
+    refreshUI();
+}
+
+function renderHudTab(body, data) {
+    const { s, bot, botEntry, chatMeta, resolved, hud, hudState } = data;
+    const hudDef = TOGGLE_DEFS.find(d => d.key === 'hudBundle');
+    const effLabel = optionLabel('hudBundle', resolved.raw.hudBundle);
+    const currentCustom = sanitizeHudCustom(
+        activeScope === 'chat'
+            ? (chatMeta?.hudCustom || hud.customCfg)
+            : activeScope === 'bot'
+                ? (botEntry?.hudCustom || hud.customCfg)
+                : s.hudCustom,
+    );
+
+    const customRowsHtml = currentCustom.fields.map((f, idx) => `
+        <div class="cad-custom-row" data-cad-cf-idx="${idx}">
+            <div class="cad-row">
+                <input type="text" class="text_pole cad-cf-key" value="${esc(f.key)}" placeholder="คีย์ (เช่น trust)" aria-label="คีย์ช่องกำหนดเอง">
+                <input type="text" class="text_pole cad-cf-label" value="${esc(f.label)}" placeholder="ชื่อแสดง (เช่น ความไว้ใจ)" aria-label="ชื่อแสดงช่องกำหนดเอง">
+            </div>
+            <div class="cad-row">
+                <select class="text_pole cad-select cad-cf-type" aria-label="ประเภทช่องกำหนดเอง">
+                    ${CUSTOM_FIELD_TYPES.map(t => `<option value="${esc(t)}" ${f.type === t ? 'selected' : ''}>${esc(CUSTOM_TYPE_LABELS[t])}</option>`).join('')}
+                </select>
+                <button type="button" class="menu_button cad-btn" data-cad-cf-del="${idx}" aria-label="ลบ">
+                    <i class="fa-solid fa-trash"></i> ลบ
+                </button>
+            </div>
+        </div>
+    `).join('');
+
+    const showCustomBuilder = resolved.effective.hudBundle === 'custom';
+
     body.innerHTML = `
-        <div class="cad-empty">
-            <i class="fa-solid fa-gauge"></i>
-            <p><b>ระบบ HUD หน้าฉาก (เฟส 2)</b></p>
-            <p class="cad-hint">ชุดที่เลือกไว้ตอนนี้: <b>${esc(hudLabel)}</b> — ในเฟส 2 จะแสดงสถานะฉาก (loc / time / cast / pos), อารมณ์/เครื่องแต่งกาย, ค่า HP/MP/ไอเทม พร้อมระบบซ่อนแท็ก Zero-Flash และพับค่าตรงไทม์ไลน์เวลา Swipe หรือ Edit</p>
-            <p class="cad-hint">ตอนนี้สามารถเลือกชุด HUD ล่วงหน้ารายบอทหรือรายแชทไว้ก่อนได้ในแท็บ <b>จังหวะ</b></p>
+        <div class="cad-stack">
+            <div class="cad-card">
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_hud_bundle_sel">โมดูล HUD</label>
+                    <select id="cad_hud_bundle_sel" class="text_pole cad-select">
+                        ${renderSelectOptions(hudDef, { includeInherit: activeScope !== 'global', inheritedLabel: effLabel })}
+                    </select>
+                </div>
+                <div class="cad-toggle-foot">
+                    <small class="cad-hint">ฉากทั่วไป (A) · โรแมนซ์ (A+B) · RPG (A+C) · กำหนดเอง (เลือกผสม + ช่องเพิ่ม)</small>
+                    <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)} (${esc(sourceBadge(resolved.sources.hudBundle))})</span>
+                </div>
+                <div class="cad-actions-row">
+                    <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_open_sheet_from_tab">
+                        <i class="fa-solid fa-up-right-from-square"></i> หน้าต่าง HUD
+                    </button>
+                </div>
+            </div>
+
+            ${hud.autoYieldReason ? `
+                <div class="cad-card cad-card-warn">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <div class="cad-stack">
+                        <div><b>ตรวจพบเอนจินในตัวบอท:</b> ${esc(hud.autoYieldReason)}</div>
+                        <label class="cad-check-row">
+                            <input type="checkbox" id="cad_hud_force" ${hud.forceEnable ? 'checked' : ''}>
+                            <span>บังคับเปิด Cadence HUD ทับระบบ Auto-Yield</span>
+                        </label>
+                    </div>
+                </div>
+            ` : ''}
+
+            ${showCustomBuilder ? `
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-cubes"></i> ประกอบโมดูลเอง (Custom HUD)</div>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_cm_scene" ${currentCustom.modules.scene ? 'checked' : ''}>
+                        <span>A. Scene (loc / time / cast / pos)</span>
+                    </label>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_cm_vibe" ${currentCustom.modules.vibe ? 'checked' : ''}>
+                        <span>B. Vibe (outfit / mood / dist / note)</span>
+                    </label>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_cm_rpg" ${currentCustom.modules.rpg ? 'checked' : ''}>
+                        <span>C. RPG (hp / mp / st / hand / inv / gold)</span>
+                    </label>
+
+                    <div class="cad-section-title">D. ช่องกำหนดเอง (${currentCustom.fields.length}/3)</div>
+                    <div class="cad-stack" id="cad_cf_list">
+                        ${customRowsHtml || '<small class="cad-hint">ยังไม่มีช่องเพิ่ม — แตะ เพิ่มช่อง เพื่อสร้างหลอดค่า ตัวเลข รายการ หรือข้อความสั้น (สูงสุด 3 ช่อง)</small>'}
+                    </div>
+                    <div class="cad-actions-row">
+                        ${currentCustom.fields.length < 3 ? `
+                            <button type="button" class="menu_button cad-btn" id="cad_cf_add_btn">
+                                <i class="fa-solid fa-plus"></i> เพิ่มช่อง
+                            </button>
+                        ` : ''}
+                        <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_cf_save_btn">
+                            <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                        </button>
+                    </div>
+                </div>
+            ` : ''}
+
+            ${renderHudCardsHtml(hud, hudState)}
         </div>
     `;
+
+    const bundleSel = body.querySelector('#cad_hud_bundle_sel');
+    if (bundleSel) {
+        bundleSel.value = getLayerToggleValue('hudBundle', data);
+        bundleSel.addEventListener('change', e => setLayerToggleValue('hudBundle', e.target.value));
+    }
+
+    body.querySelector('#cad_open_sheet_from_tab')?.addEventListener('click', e => {
+        e.preventDefault();
+        openHudSheet();
+    });
+
+    body.querySelector('#cad_hud_force')?.addEventListener('change', e => {
+        const checked = Boolean(e.target.checked);
+        if (activeScope === 'chat' && H.hasChat()) {
+            const cm = H.getChatMeta({ create: true });
+            cm.hudForceEnable = checked;
+            H.saveChatMeta();
+        } else if (bot.key) {
+            const entry = H.getBotEntry(bot.key, { create: true });
+            entry.hudForceEnable = checked;
+            H.saveSettings();
+        }
+        refreshUI();
+    });
+
+    const readCustomForm = () => {
+        const modules = {
+            scene: Boolean(body.querySelector('#cad_cm_scene')?.checked),
+            vibe: Boolean(body.querySelector('#cad_cm_vibe')?.checked),
+            rpg: Boolean(body.querySelector('#cad_cm_rpg')?.checked),
+        };
+        const fields = [...body.querySelectorAll('.cad-custom-row')].map(row => ({
+            key: row.querySelector('.cad-cf-key')?.value || '',
+            label: row.querySelector('.cad-cf-label')?.value || '',
+            type: row.querySelector('.cad-cf-type')?.value || 'text',
+        }));
+        return { modules, fields };
+    };
+
+    body.querySelector('#cad_cf_add_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        const next = readCustomForm();
+        const idx = next.fields.length + 1;
+        next.fields.push({ key: `stat${idx}`, label: `ค่าเสริม ${idx}`, type: 'counter' });
+        saveScopeHudCustom(next);
+    });
+
+    body.querySelectorAll('[data-cad-cf-del]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            const idx = Number(btn.getAttribute('data-cad-cf-del'));
+            const next = readCustomForm();
+            next.fields.splice(idx, 1);
+            saveScopeHudCustom(next);
+        });
+    });
+
+    body.querySelector('#cad_cf_save_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        saveScopeHudCustom(readCustomForm());
+        globalThis.toastr?.success('บันทึกโครงสร้าง HUD แล้ว', 'Cadence', { timeOut: 1800 });
+    });
 }

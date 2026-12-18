@@ -18,8 +18,15 @@ import {
     BEAT_MODE_PROMPTS,
     buildWorldGroundingBlock,
 } from './prompts.js';
+import {
+    sanitizeCustomFields,
+    sanitizeCustomModules,
+    resolveHudSchema,
+    buildHudZoneAInstruction,
+    stripHudFromPromptMessages,
+} from './hud.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const INHERIT = 'inherit';
 
 /**
@@ -107,7 +114,7 @@ export const TOGGLE_DEFS = Object.freeze([
     {
         key: 'hudBundle',
         label: 'โมดูล HUD',
-        hint: 'เตรียมเลือกชุด <hud> ล่วงหน้า (แผง HUD หน้าฉากเปิดใช้ในเฟส 2)',
+        hint: 'เลือกชุด <hud> แสดงในแผง HUD (หลบทางอัตโนมัติถ้าบอทมีเอนจินเอง)',
         options: [
             { value: 'off', label: 'ปิด' },
             { value: 'scene', label: 'ฉากทั่วไป' },
@@ -166,6 +173,11 @@ export const DEFAULT_OPPOSITION = Object.freeze({
     ouroboros_seed_en: '', // hidden agenda/arc for Ouroboros
 });
 
+export const DEFAULT_HUD_CUSTOM = Object.freeze({
+    modules: { scene: true, vibe: false, rpg: false },
+    fields: [],
+});
+
 export const DEFAULTS = Object.freeze({
     enabled: true,
     thinkingHygiene: true,
@@ -175,7 +187,8 @@ export const DEFAULTS = Object.freeze({
     launcherPos: { x: 1, y: 0.48, edge: 'right' },
     lastTab: 'rhythm',
     global: { ...DEFAULT_GLOBAL_TOGGLES },
-    bots: {}, // keyed by botKey (avatar or group id): { toggles: {}, grounding: {}, opposition: {} }
+    hudCustom: { modules: { scene: true, vibe: false, rpg: false }, fields: [] },
+    bots: {}, // keyed by botKey (avatar or group id): { toggles, grounding, opposition, hudCustom, hudForceEnable }
 });
 
 /**
@@ -254,12 +267,22 @@ export function sanitizeOpposition(raw) {
     };
 }
 
+export function sanitizeHudCustom(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+        modules: sanitizeCustomModules(src.modules),
+        fields: sanitizeCustomFields(src.fields),
+    };
+}
+
 export function sanitizeBotEntry(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     return {
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: sanitizeGrounding(src.grounding),
         opposition: sanitizeOpposition(src.opposition),
+        hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
+        hudForceEnable: Boolean(src.hudForceEnable),
     };
 }
 
@@ -271,6 +294,8 @@ export function sanitizeChatMeta(raw) {
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: src.grounding ? sanitizeGrounding(src.grounding) : null,
         opposition: src.opposition ? sanitizeOpposition(src.opposition) : null,
+        hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
+        hudForceEnable: typeof src.hudForceEnable === 'boolean' ? src.hudForceEnable : null,
     };
 }
 
@@ -299,6 +324,7 @@ export function sanitizeSettings(raw) {
         launcherPos: pos,
         lastTab: ['rhythm', 'world', 'hud'].includes(src.lastTab) ? src.lastTab : 'rhythm',
         global: sanitizeToggleLayer(src.global, { isGlobal: true }),
+        hudCustom: sanitizeHudCustom(src.hudCustom),
         bots,
     };
 }
@@ -377,6 +403,35 @@ export function resolveWorldData(botEntry, chatMeta) {
 }
 
 /**
+ * Resolves effective HUD schema (3-tier custom modules/fields + Auto-Yield on built-in bot engines).
+ */
+export function resolveEffectiveHud({ settings, botEntry, chatMeta, resolved, builtinEngine } = {}) {
+    const bundle = resolved?.effective?.hudBundle || 'off';
+    const customCfg = chatMeta?.hudCustom || botEntry?.hudCustom || settings?.hudCustom || DEFAULT_HUD_CUSTOM;
+    const forceEnable = typeof chatMeta?.hudForceEnable === 'boolean'
+        ? chatMeta.hudForceEnable
+        : Boolean(botEntry?.hudForceEnable);
+
+    const autoYielded = Boolean(builtinEngine?.detected) && !forceEnable && bundle !== 'off';
+    const schema = autoYielded
+        ? resolveHudSchema({ bundle: 'off' })
+        : resolveHudSchema({
+            bundle,
+            customModules: customCfg.modules,
+            customFields: customCfg.fields,
+        });
+
+    return {
+        schema,
+        configuredBundle: bundle,
+        customCfg: sanitizeHudCustom(customCfg),
+        autoYielded,
+        autoYieldReason: builtinEngine?.reason || '',
+        forceEnable,
+    };
+}
+
+/**
  * Beat Mode contract for Ouroboros and internal systems.
  */
 export function beatModeSignal(mode = 'auto') {
@@ -399,7 +454,7 @@ export function nextBeatModeAfterReply(mode = 'auto') {
 /**
  * Composes Zone A (Static Prefix — stays identical across turns for full prompt caching).
  */
-export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene = true } = {}) {
+export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene = true, hudSchema = null } = {}) {
     const eff = resolved.effective;
     const blocks = [CORE_PROMPT];
 
@@ -432,15 +487,24 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
     const worldBlock = buildWorldGroundingBlock(grounding, opposition);
     if (worldBlock) blocks.push(worldBlock);
 
+    if (hudSchema?.enabled) {
+        const hudRule = buildHudZoneAInstruction(hudSchema);
+        if (hudRule) blocks.push(hudRule);
+    }
+
     return blocks.filter(Boolean).join('\n\n');
 }
 
 /**
  * Composes Zone C (Dynamic Tail — safe to change per turn without invalidating Zone A/B cache).
+ * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Craft Reminder].
  */
-export function composeZoneC(resolved, { beatMode = 'auto', extraBlocks = [] } = {}) {
+export function composeZoneC(resolved, { beatMode = 'auto', hudStateBlock = '', extraBlocks = [] } = {}) {
     const eff = resolved.effective;
     const blocks = [];
+
+    const cleanHudState = String(hudStateBlock ?? '').trim();
+    if (cleanHudState) blocks.push(cleanHudState);
 
     const beatText = BEAT_MODE_PROMPTS[beatMode] || '';
     if (beatText) blocks.push(beatText);
@@ -468,22 +532,25 @@ export function composeZoneC(resolved, { beatMode = 'auto', extraBlocks = [] } =
 }
 
 /**
- * Type A Sentinel Injection with Safe Auto-Yield.
+ * Type A Sentinel Injection with Safe Auto-Yield + Cache-Safe Zone B <hud> Strip.
  * Mutates `messages` in-place ONLY if at least one Cadence sentinel marker is present.
- * When switching to any third-party preset without sentinels, yields cleanly untouched.
+ * Strips <hud> from chat history BEFORE replacing Zone A / Zone C sentinels so Zone A/C stay intact.
  *
  * @param {Array<{role?:string, content?:string|Array}>} messages
- * @param {{ zoneA: string, zoneC: string }} payload
+ * @param {{ zoneA: string, zoneC: string, stripHud?: boolean }} payload
  */
-export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '' } = {}) {
+export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '', stripHud = true } = {}) {
     if (!Array.isArray(messages)) {
-        return { applied: false, yielded: true, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0 };
+        return { applied: false, yielded: true, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
     }
 
     const hasSentinel = messages.some(m => typeof m?.content === 'string' && (m.content.includes(SENTINEL_A) || m.content.includes(SENTINEL_C)));
     if (!hasSentinel) {
-        return { applied: false, yielded: true, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0 };
+        return { applied: false, yielded: true, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
     }
+
+    // Strip all <hud> blocks from Zone B chat history BEFORE sentinel replacement (keeps Zone A/C untouched)
+    const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages) : { strippedCount: 0 };
 
     let replacedA = 0;
     let replacedC = 0;
@@ -525,6 +592,7 @@ export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '' 
         replacedA,
         replacedC,
         removedEmptyC,
+        strippedHudCount,
         zoneAChars: zoneA.length,
         zoneCChars: zoneC.length,
     };

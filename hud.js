@@ -1,0 +1,625 @@
+/**
+ * Cadence — Phase 2 Composable <hud> Parser, Fold Engine, Auto-Yield, and Zero-Flash Mask.
+ * Pure logic (zero DOM, zero SillyTavern imports) so everything runs under `node --test`.
+ */
+
+/** EOF-safe streaming mask: hides complete <hud>...</hud>, unclosed <hud>..., and partial <h / <hu / <hud at EOF. */
+export const HUD_STREAM_MASK_RE = /(?:^|\n)(?:(?:```|~~~)[a-z]*\s*\n?)?(?:<hud>[\s\S]*?(?:<\/hud>(?:\s*(?:```|~~~))?|$)|<h(?:u(?:d)?)?$)/gi;
+
+/** Final display & API strip mask: hides complete or truncated <hud>...</hud> with optional surrounding code fences. */
+export const HUD_FINAL_HIDE_RE = /(?:^|\n)(?:(?:```|~~~)[a-z]*\s*\n?)?<hud>[\s\S]*?(?:<\/hud>(?:\s*(?:```|~~~))?|$)/gi;
+
+const THINK_BLOCK_RE = /<(?:think|thought|reasoning)\b[^>]*>[\s\S]*?(?:<\/(?:think|thought|reasoning)>|$)/gi;
+
+export const HUD_MODULES = Object.freeze({
+    scene: Object.freeze({
+        id: 'scene',
+        label: 'A. Scene (ฉาก)',
+        keys: ['loc', 'time', 'cast', 'pos'],
+    }),
+    vibe: Object.freeze({
+        id: 'vibe',
+        label: 'B. Vibe (บรรยากาศ)',
+        keys: ['outfit', 'mood', 'dist', 'note'],
+    }),
+    rpg: Object.freeze({
+        id: 'rpg',
+        label: 'C. RPG (สเตตัส/ไอเทม)',
+        keys: ['hp', 'mp', 'st', 'hand', 'inv', 'gold'],
+    }),
+});
+
+export const CUSTOM_FIELD_TYPES = Object.freeze(['bar', 'counter', 'list', 'text']);
+
+const KEY_ALIASES = Object.freeze({
+    location: 'loc',
+    place: 'loc',
+    clock: 'time',
+    characters: 'cast',
+    chars: 'cast',
+    position: 'pos',
+    posture: 'pos',
+    clothes: 'outfit',
+    attire: 'outfit',
+    distance: 'dist',
+    proximity: 'dist',
+    status: 'st',
+    state: 'st',
+    holding: 'hand',
+    weapon: 'hand',
+    inventory: 'inv',
+    items: 'inv',
+    bag: 'inv',
+    money: 'gold',
+    coin: 'gold',
+    coins: 'gold',
+});
+
+/** Sanitizes up to 3 user-defined custom HUD fields. */
+export function sanitizeCustomFields(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const key = String(item.key ?? '')
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9_]/g, '')
+            .slice(0, 16);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const type = CUSTOM_FIELD_TYPES.includes(item.type) ? item.type : 'text';
+        const label = String(item.label ?? '').trim().slice(0, 24) || key;
+        out.push({ key, label, type });
+        if (out.length >= 3) break;
+    }
+    return out;
+}
+
+/** Sanitizes the custom module checklist used when hudBundle === 'custom'. */
+export function sanitizeCustomModules(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+        scene: src.scene !== false,
+        vibe: Boolean(src.vibe),
+        rpg: Boolean(src.rpg),
+    };
+}
+
+/**
+ * Resolves active HUD schema from bundle + custom settings.
+ * @param {{ bundle?: string, customModules?: any, customFields?: any[] }} cfg
+ */
+export function resolveHudSchema({ bundle = 'off', customModules, customFields } = {}) {
+    if (!bundle || bundle === 'off') {
+        return { enabled: false, bundle: 'off', modules: [], customFields: [], keys: [] };
+    }
+
+    let modules = [];
+    let fields = [];
+
+    if (bundle === 'scene') {
+        modules = ['scene'];
+    } else if (bundle === 'romance') {
+        modules = ['scene', 'vibe'];
+    } else if (bundle === 'rpg') {
+        modules = ['scene', 'rpg'];
+    } else if (bundle === 'custom') {
+        const cm = sanitizeCustomModules(customModules);
+        if (cm.scene) modules.push('scene');
+        if (cm.vibe) modules.push('vibe');
+        if (cm.rpg) modules.push('rpg');
+        fields = sanitizeCustomFields(customFields);
+        if (!modules.length && !fields.length) modules = ['scene'];
+    } else {
+        return { enabled: false, bundle: 'off', modules: [], customFields: [], keys: [] };
+    }
+
+    const keys = [];
+    for (const m of modules) {
+        for (const k of HUD_MODULES[m].keys) {
+            if (!keys.includes(k)) keys.push(k);
+        }
+    }
+    for (const f of fields) {
+        if (!keys.includes(f.key)) keys.push(f.key);
+    }
+
+    return { enabled: true, bundle, modules, customFields: fields, keys };
+}
+
+/** Removes <think>/<thought>/<reasoning> blocks so HUD parsing ignores reasoning drafts. */
+export function stripThinkingBlocks(text) {
+    return String(text ?? '').replace(THINK_BLOCK_RE, '');
+}
+
+/**
+ * Extracts the inner body of the LAST <hud>...</hud> block outside thinking tags.
+ * Tolerates unclosed <hud> at EOF and strips surrounding markdown code fences.
+ */
+export function extractHudRaw(text) {
+    const visible = stripThinkingBlocks(text);
+    const re = /<hud>([\s\S]*?)(?:<\/hud>|$)/gi;
+    let last = null;
+    let match;
+    while ((match = re.exec(visible)) !== null) {
+        last = match[1];
+    }
+    if (last === null) return null;
+    return last
+        .replace(/^\s*(?:```|~~~)[a-z]*\s*\n?/i, '')
+        .replace(/\n?\s*(?:```|~~~)\s*$/i, '')
+        .trim();
+}
+
+/**
+ * Tolerant Key-Value parser supporting newline or `|` delimiters and Thai/ASCII colons.
+ * @returns {Record<string, string>}
+ */
+export function parseHudEntries(raw) {
+    const out = {};
+    if (!raw) return out;
+
+    const lines = String(raw).split(/\r?\n/);
+    const chunks = [];
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        // Split on `|` only when followed by a key: value segment
+        const parts = trimmed.split(/\s*\|\s*(?=[a-zA-Z0-9_\u0E00-\u0E7F -]{1,24}\s*[:：])/);
+        for (const p of parts) {
+            const s = p.trim();
+            if (s) chunks.push(s);
+        }
+    }
+
+    let lastKey = null;
+    for (const chunk of chunks) {
+        const m = chunk.match(/^([a-zA-Z0-9_ -]{1,24})\s*[:：]\s*([\s\S]*)$/);
+        if (m) {
+            const rawKey = m[1].trim().toLowerCase().replace(/\s+/g, '_');
+            const key = KEY_ALIASES[rawKey] || rawKey;
+            const val = m[2].trim();
+            out[key] = val;
+            lastKey = key;
+        } else if (lastKey) {
+            // Continuation line for the previous key
+            out[lastKey] = `${out[lastKey]} ${chunk}`.trim();
+        }
+    }
+
+    return out;
+}
+
+/** Parses cast into Active and Ambient lists when tagged, else puts entries in Active. */
+export function parseCastValue(raw) {
+    const str = String(raw ?? '').trim();
+    if (!str) return { active: [], ambient: [], raw: '' };
+
+    const active = [];
+    const ambient = [];
+
+    // Support "Active: A, B; Ambient: C" style
+    const splitLabeled = str.match(/active\s*[:：]\s*([^;]+)(?:[;]\s*ambient\s*[:：]\s*(.+))?/i);
+    if (splitLabeled) {
+        for (const n of splitLabeled[1].split(/[,،、]/).map(s => s.trim()).filter(Boolean)) active.push(n);
+        if (splitLabeled[2]) {
+            for (const n of splitLabeled[2].split(/[,،、]/).map(s => s.trim()).filter(Boolean)) ambient.push(n);
+        }
+        return { active, ambient, raw: str };
+    }
+
+    const parts = str.split(/[,،、]/).map(s => s.trim()).filter(Boolean);
+    for (const p of parts) {
+        if (/[\[(]\s*(?:ambient|bg|background|ฉากหลัง)\s*[\])]/i.test(p)) {
+            ambient.push(p.replace(/\s*[\[(]\s*(?:ambient|bg|background|ฉากหลัง)\s*[\])]\s*/gi, '').trim());
+        } else {
+            active.push(p.replace(/\s*[\[(]\s*(?:active|หลัก|โฟกัส)\s*[\])]\s*/gi, '').trim());
+        }
+    }
+    return { active: active.filter(Boolean), ambient: ambient.filter(Boolean), raw: str };
+}
+
+/** Folds a bar metric (`82/100`, `82/100 (-10)`, `-10`, `+15`). */
+export function foldBarMetric(prev, raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return prev || null;
+
+    // Pattern 1: "82/100 (-10)" or "82/100"
+    const snap = s.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)(?:\s*\(\s*([+-]\d+(?:\.\d+)?)\s*\))?/);
+    if (snap) {
+        const current = Number(snap[1]);
+        const max = Math.max(1, Number(snap[2]));
+        const explicitDelta = snap[3] !== undefined ? Number(snap[3]) : null;
+        const delta = explicitDelta !== null
+            ? explicitDelta
+            : (prev && Number.isFinite(prev.current) ? current - prev.current : 0);
+        return { current, max, delta, raw: s };
+    }
+
+    // Pattern 2: pure delta "+15" or "-10"
+    const deltaOnly = s.match(/^([+-]\d+(?:\.\d+)?)$/);
+    if (deltaOnly) {
+        const delta = Number(deltaOnly[1]);
+        const baseMax = prev?.max || 100;
+        const baseCur = prev && Number.isFinite(prev.current) ? prev.current : baseMax;
+        const current = Math.max(0, Math.min(baseMax, baseCur + delta));
+        return { current, max: baseMax, delta, raw: `${current}/${baseMax}` };
+    }
+
+    // Pattern 3: bare number "82"
+    const num = s.match(/^(\d+(?:\.\d+)?)$/);
+    if (num) {
+        const current = Number(num[1]);
+        const max = prev?.max || Math.max(100, current);
+        const delta = prev && Number.isFinite(prev.current) ? current - prev.current : 0;
+        return { current, max, delta, raw: s };
+    }
+
+    return { current: prev?.current ?? 0, max: prev?.max ?? 100, delta: 0, raw: s };
+}
+
+/** Folds a numeric counter (`350`, `350 (+50)`, `+50`, `-20`, `=100`). */
+export function foldCounterMetric(prev, raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return prev || null;
+
+    // Pattern: "350 (+50)" or "=350"
+    const snap = s.match(/^=?\s*(-?\d+(?:\.\d+)?)(?:\s*\(\s*([+-]\d+(?:\.\d+)?)\s*\))?(?:\s*(.*))?$/);
+    const pureDelta = s.match(/^([+-]\d+(?:\.\d+)?)(?:\s*(.*))?$/);
+
+    if (pureDelta && !s.startsWith('=')) {
+        const delta = Number(pureDelta[1]);
+        const unit = (pureDelta[2] || prev?.unit || '').trim();
+        const base = prev && Number.isFinite(prev.value) ? prev.value : 0;
+        const value = base + delta;
+        return { value, delta, unit, raw: unit ? `${value} ${unit}` : String(value) };
+    }
+
+    if (snap) {
+        const value = Number(snap[1]);
+        const explicitDelta = snap[2] !== undefined ? Number(snap[2]) : null;
+        const unit = (snap[3] || prev?.unit || '').trim();
+        const delta = explicitDelta !== null
+            ? explicitDelta
+            : (prev && Number.isFinite(prev.value) ? value - prev.value : 0);
+        return { value, delta, unit, raw: s };
+    }
+
+    return { value: prev?.value ?? 0, delta: 0, unit: prev?.unit ?? '', raw: s };
+}
+
+const EMPTY_LIST_TOKENS = new Set(['-', 'none', 'empty', 'ไม่มี', 'ว่าง', 'ไม่มีเปลี่ยนแปลง', 'unchanged']);
+
+/**
+ * Folds a list metric (`+มีดสั้น, -ยาห้ามเลือด` delta OR `=มีดสั้น, โคมไฟ` replace OR plain snapshot).
+ * @param {string[]} prevList
+ * @param {string} raw
+ * @returns {{ items: string[], added: string[], removed: string[] }}
+ */
+export function foldListMetric(prevList, raw) {
+    const items = Array.isArray(prevList) ? [...prevList] : [];
+    const added = [];
+    const removed = [];
+    const s = String(raw ?? '').trim();
+
+    if (!s || EMPTY_LIST_TOKENS.has(s.toLowerCase())) {
+        return { items, added, removed };
+    }
+
+    // Explicit full replacement with `=` prefix
+    if (s.startsWith('=')) {
+        const body = s.slice(1).trim();
+        if (!body || EMPTY_LIST_TOKENS.has(body.toLowerCase())) {
+            return { items: [], added: [], removed: items };
+        }
+        const next = body.split(/[,،、]/).map(x => x.trim()).filter(Boolean);
+        return { items: next, added: next, removed: [] };
+    }
+
+    const tokens = s.split(/[,،、]/).map(x => x.trim()).filter(Boolean);
+    const hasDeltaPrefix = tokens.some(t => t.startsWith('+') || t.startsWith('-'));
+
+    if (!hasDeltaPrefix) {
+        // Snapshot replacement (e.g. "st: ปกติ" or initial "inv: มีดสั้น, โคมไฟ")
+        return { items: tokens, added: [], removed: [] };
+    }
+
+    const lc = x => x.trim().toLowerCase();
+    for (const tok of tokens) {
+        if (tok.startsWith('+')) {
+            const name = tok.slice(1).trim();
+            if (!name) continue;
+            if (!items.some(x => lc(x) === lc(name))) {
+                items.push(name);
+            }
+            added.push(name);
+        } else if (tok.startsWith('-')) {
+            const name = tok.slice(1).trim();
+            if (!name) continue;
+            const idx = items.findIndex(x => lc(x) === lc(name));
+            if (idx !== -1) {
+                items.splice(idx, 1);
+            }
+            removed.push(name);
+        } else if (tok && !EMPTY_LIST_TOKENS.has(lc(tok))) {
+            if (!items.some(x => lc(x) === lc(tok))) {
+                items.push(tok);
+                added.push(tok);
+            }
+        }
+    }
+
+    return { items, added, removed };
+}
+
+/**
+ * Extension-Folded State: folds <hud> blocks from message 0..N in chat order.
+ * Because chat[] is the source of truth, Swipe / Edit / Delete / Branch stay 100% synced.
+ *
+ * @param {Array<{ is_user?: boolean, is_system?: boolean, mes?: string }>} chat
+ * @param {ReturnType<typeof resolveHudSchema>} schema
+ */
+export function foldChatHudState(chat, schema) {
+    const state = {
+        hasData: false,
+        lastMessageIndex: -1,
+        updatesCount: 0,
+        scene: { loc: '', time: '', cast: { active: [], ambient: [], raw: '' }, pos: '' },
+        vibe: { outfit: '', mood: '', dist: '', note: '' },
+        rpg: { hp: null, mp: null, st: [], hand: '', inv: [], gold: null },
+        custom: {},
+        lastDiff: {
+            hpDelta: 0,
+            mpDelta: 0,
+            goldDelta: 0,
+            invAdded: [],
+            invRemoved: [],
+            customDeltas: {},
+        },
+    };
+
+    if (!Array.isArray(chat) || !chat.length) return state;
+
+    const customByKey = new Map((schema?.customFields || []).map(f => [f.key, f]));
+
+    for (let i = 0; i < chat.length; i++) {
+        const msg = chat[i];
+        if (!msg || msg.is_user || msg.is_system) continue;
+        const raw = extractHudRaw(msg.mes);
+        if (!raw) continue;
+
+        const entries = parseHudEntries(raw);
+        if (!Object.keys(entries).length) continue;
+
+        state.hasData = true;
+        state.lastMessageIndex = i;
+        state.updatesCount++;
+
+        // Reset per-turn delta highlights to reflect only the latest update
+        const turnDiff = {
+            hpDelta: 0,
+            mpDelta: 0,
+            goldDelta: 0,
+            invAdded: [],
+            invRemoved: [],
+            customDeltas: {},
+        };
+
+        // Module A: Scene (Snapshot)
+        if (entries.loc) state.scene.loc = entries.loc;
+        if (entries.time) state.scene.time = entries.time;
+        if (entries.cast) state.scene.cast = parseCastValue(entries.cast);
+        if (entries.pos) state.scene.pos = entries.pos;
+
+        // Module B: Vibe (Snapshot)
+        if (entries.outfit) state.vibe.outfit = entries.outfit;
+        if (entries.mood) state.vibe.mood = entries.mood;
+        if (entries.dist) state.vibe.dist = entries.dist;
+        if (entries.note) state.vibe.note = entries.note;
+
+        // Module C: RPG (Mixed Snapshot + Delta)
+        if (entries.hp) {
+            state.rpg.hp = foldBarMetric(state.rpg.hp, entries.hp);
+            turnDiff.hpDelta = state.rpg.hp?.delta || 0;
+        }
+        if (entries.mp) {
+            state.rpg.mp = foldBarMetric(state.rpg.mp, entries.mp);
+            turnDiff.mpDelta = state.rpg.mp?.delta || 0;
+        }
+        if (entries.st) {
+            const foldedSt = foldListMetric(state.rpg.st, entries.st);
+            state.rpg.st = foldedSt.items;
+        }
+        if (entries.hand) state.rpg.hand = entries.hand;
+        if (entries.inv) {
+            const foldedInv = foldListMetric(state.rpg.inv, entries.inv);
+            state.rpg.inv = foldedInv.items;
+            turnDiff.invAdded = foldedInv.added;
+            turnDiff.invRemoved = foldedInv.removed;
+        }
+        if (entries.gold) {
+            state.rpg.gold = foldCounterMetric(state.rpg.gold, entries.gold);
+            turnDiff.goldDelta = state.rpg.gold?.delta || 0;
+        }
+
+        // Module D: Custom fields
+        for (const [key, field] of customByKey.entries()) {
+            if (!entries[key]) continue;
+            const prev = state.custom[key];
+            if (field.type === 'bar') {
+                const next = foldBarMetric(prev, entries[key]);
+                state.custom[key] = next;
+                if (next?.delta) turnDiff.customDeltas[key] = next.delta;
+            } else if (field.type === 'counter') {
+                const next = foldCounterMetric(prev, entries[key]);
+                state.custom[key] = next;
+                if (next?.delta) turnDiff.customDeltas[key] = next.delta;
+            } else if (field.type === 'list') {
+                const next = foldListMetric(prev?.items || [], entries[key]);
+                state.custom[key] = next;
+            } else {
+                state.custom[key] = { text: entries[key] };
+            }
+        }
+
+        state.lastDiff = turnDiff;
+    }
+
+    return state;
+}
+
+/**
+ * Zone A instruction for <hud> output contract (includes ONLY active modules/keys).
+ */
+export function buildHudZoneAInstruction(schema) {
+    if (!schema?.enabled || !schema.keys.length) return '';
+
+    const lines = [
+        '# Scene State Block (<hud>)',
+        '- At the very end of every visible reply (always OUTSIDE any thinking/reasoning tags, never inside story prose, and without markdown code fences), append one compact `<hud>...</hud>` block using plain `key: value` lines.',
+        '- Never mention raw numbers or `<hud>` keys inside the narrative prose.',
+    ];
+
+    if (schema.modules.includes('scene')) {
+        lines.push('- Scene keys (snapshot): `loc` (location), `time` (in-story time & weather), `cast` (present characters, tag background ones as `(ambient)`), `pos` (physical staging/posture).');
+    }
+    if (schema.modules.includes('vibe')) {
+        lines.push('- Vibe keys (snapshot): `outfit` (current attire & condition), `mood` (scene/character emotional weather), `dist` (physical proximity), `note` (one concrete detail to keep steady).');
+    }
+    if (schema.modules.includes('rpg')) {
+        lines.push('- RPG keys: `hp` & `mp` (`cur/max` or `cur/max (±delta)`), `st` (status effects or `+`/`-`), `hand` (held item), `inv` (use `+item` / `-item` deltas only when inventory changes), `gold` (amount or `±delta`).');
+    }
+    if (schema.customFields.length) {
+        const desc = schema.customFields.map(f => `\`${f.key}\` (${f.label}: ${f.type})`).join(', ');
+        lines.push(`- Custom keys: ${desc}.`);
+    }
+
+    return lines.join('\n');
+}
+
+/**
+ * Formats the single folded [Current Scene State] snapshot for Zone C,
+ * plus a 1-line syntax anchor so models never forget <hud> when Zone B tags are stripped.
+ */
+export function formatCurrentSceneState(folded, schema) {
+    if (!schema?.enabled || !schema.keys.length) return '';
+
+    const rows = [];
+
+    if (folded?.hasData) {
+        if (schema.modules.includes('scene')) {
+            const sc = folded.scene;
+            const castStr = [
+                ...sc.cast.active,
+                ...sc.cast.ambient.map(n => `${n} (ambient)`),
+            ].join(', ');
+            if (sc.loc) rows.push(`loc: ${sc.loc}`);
+            if (sc.time) rows.push(`time: ${sc.time}`);
+            if (castStr) rows.push(`cast: ${castStr}`);
+            if (sc.pos) rows.push(`pos: ${sc.pos}`);
+        }
+        if (schema.modules.includes('vibe')) {
+            const vb = folded.vibe;
+            if (vb.outfit) rows.push(`outfit: ${vb.outfit}`);
+            if (vb.mood) rows.push(`mood: ${vb.mood}`);
+            if (vb.dist) rows.push(`dist: ${vb.dist}`);
+            if (vb.note) rows.push(`note: ${vb.note}`);
+        }
+        if (schema.modules.includes('rpg')) {
+            const rp = folded.rpg;
+            if (rp.hp) rows.push(`hp: ${rp.hp.current}/${rp.hp.max}`);
+            if (rp.mp) rows.push(`mp: ${rp.mp.current}/${rp.mp.max}`);
+            if (rp.st.length) rows.push(`st: ${rp.st.join(', ')}`);
+            if (rp.hand) rows.push(`hand: ${rp.hand}`);
+            if (rp.inv.length) rows.push(`inv: ${rp.inv.join(', ')}`);
+            if (rp.gold) rows.push(`gold: ${rp.gold.value}${rp.gold.unit ? ' ' + rp.gold.unit : ''}`);
+        }
+        for (const f of schema.customFields) {
+            const val = folded.custom?.[f.key];
+            if (!val) continue;
+            if (f.type === 'bar') rows.push(`${f.key}: ${val.current}/${val.max}`);
+            else if (f.type === 'counter') rows.push(`${f.key}: ${val.value}${val.unit ? ' ' + val.unit : ''}`);
+            else if (f.type === 'list' && val.items?.length) rows.push(`${f.key}: ${val.items.join(', ')}`);
+            else if (f.type === 'text' && val.text) rows.push(`${f.key}: ${val.text}`);
+        }
+    }
+
+    const keyList = schema.keys.join(', ');
+    if (rows.length) {
+        return `[Current Scene State]\n${rows.join('\n')}\n(Append updated <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
+    }
+    return `[Current Scene State]\n(No state recorded yet — establish and append <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
+}
+
+/**
+ * Strips <hud>...</hud> from display text without mutating stored messages.
+ */
+export function maskHudTextForDisplay(text, { streaming = false } = {}) {
+    const str = String(text ?? '');
+    const re = streaming ? HUD_STREAM_MASK_RE : HUD_FINAL_HIDE_RE;
+    return str.replace(re, '').replace(/\s+$/, '');
+}
+
+/**
+ * Cache-Safe API Strip: strips <hud>...</hud> from ALL chat history messages in the API payload
+ * (including the latest assistant message) so Zone B prefix stays byte-identical across turns.
+ * Must run BEFORE Zone A / Zone C sentinel replacement.
+ */
+export function stripHudFromPromptMessages(messages) {
+    if (!Array.isArray(messages)) return { strippedCount: 0 };
+    let strippedCount = 0;
+
+    for (const msg of messages) {
+        if (typeof msg?.content !== 'string') continue;
+        if (!/<hud>/i.test(msg.content)) continue;
+        const cleaned = msg.content.replace(HUD_FINAL_HIDE_RE, '').trimEnd();
+        if (cleaned !== msg.content) {
+            msg.content = cleaned;
+            strippedCount++;
+        }
+    }
+
+    return { strippedCount };
+}
+
+/**
+ * Auto-Yield detector for character cards that already ship their own HUD / variable engine
+ * (e.g. Nine Bells, Twin Rosary, TavernHelper MVU, status_card iframes).
+ */
+const BUILTIN_ENGINE_PATTERNS = [
+    { re: /nine\s*bells|maison\s*ab[iî]me/i, label: 'Nine Bells Engine' },
+    { re: /ประคำทวิภพ|双界念珠|twin\s*rosary/i, label: 'Twin Rosary Engine' },
+    { re: /\bTH_VARIABLES\b|\bTavernHelper\b|\bstat_data\b|\bMVU\b/i, label: 'TavernHelper / MVU' },
+    { re: /<(?:status_card|status_panel|game_hud|mvu_status)\b/i, label: 'Built-in Status Card' },
+];
+
+export function detectBuiltinHudEngine({ char, chat } = {}) {
+    const samples = [];
+    if (char) {
+        samples.push(char.name, char.description, char.first_mes, char.data?.description, char.data?.first_mes, char.data?.system_prompt);
+        const scripts = char.data?.extensions?.regex_scripts;
+        if (Array.isArray(scripts)) {
+            for (const sc of scripts) samples.push(sc?.scriptName, sc?.findRegex);
+        }
+    }
+    if (Array.isArray(chat) && chat.length) {
+        // Check greeting and last 2 messages
+        samples.push(chat[0]?.mes);
+        if (chat.length > 1) samples.push(chat[chat.length - 1]?.mes);
+        if (chat.length > 2) samples.push(chat[chat.length - 2]?.mes);
+    }
+
+    const joined = samples.filter(Boolean).join('\n');
+    if (!joined) return { detected: false, reason: '' };
+
+    for (const pat of BUILTIN_ENGINE_PATTERNS) {
+        if (pat.re.test(joined)) {
+            return { detected: true, reason: pat.label };
+        }
+    }
+
+    return { detected: false, reason: '' };
+}
