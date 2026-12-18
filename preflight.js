@@ -224,13 +224,14 @@ Read the character card and lore packet carefully and return ONLY one valid JSON
     "setting": "Main starting setting and social atmosphere (1-2 short lines)",
     "logic_boundaries": "World rules, power limits, or realism constraints (1-2 short lines)"
   },
-  "tags": ["1 to 3 tags chosen STRICTLY from: ${tagList}"],
+  "tags": ["1 to 3 core genre/theme tags chosen STRICTLY from: ${tagList} (add \"Status\" whenever hudBundle is \"romance\" or \"rpg\" or the card uses a status/affection panel)"],
   "opposition_status": "found" | "weak" | "none",
   "opposition_note_th": "Short 1-sentence Thai note on whether a concrete antagonist/conflict exists"
 }
 CRITICAL RULES:
 - Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding". Keep grounding strictly spoiler-free and surface-level.
-- Choose "tags" strictly from the allowed 8 names.
+- Choose "tags" strictly from the allowed ${STANDARD_TAGS.length} names.
+- Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
 - Output raw JSON only.`;
 
     const user = `Analyze this character packet (coverage ${scanPacket.coveragePct}%):\n\n${scanPacket.packetText || '(empty card)'}`;
@@ -262,12 +263,21 @@ export function parsePreflightResponse(raw) {
     };
 
     const tags = [];
+    let hasStatus = false;
     if (Array.isArray(obj.tags)) {
         for (const t of obj.tags) {
             const matched = allowedTags.get(String(t ?? '').trim().toLowerCase());
-            if (matched && !tags.includes(matched)) tags.push(matched);
-            if (tags.length >= 3) break;
+            if (!matched || tags.includes(matched)) continue;
+            if (matched === 'Status') {
+                hasStatus = true;
+                continue;
+            }
+            if (tags.length < 3) tags.push(matched);
         }
+    }
+    const hudNeedsStatus = toggles.hudBundle === 'romance' || toggles.hudBundle === 'rpg';
+    if ((hasStatus || hudNeedsStatus) && !tags.includes('Status')) {
+        tags.push('Status');
     }
 
     const oppStatus = ['found', 'weak', 'none'].includes(obj.opposition_status)

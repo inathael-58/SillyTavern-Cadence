@@ -6,7 +6,7 @@
 
 ---
 
-## ความสามารถปัจจุบัน (v0.3.1 — Universal Preset ครบทั้ง 3 เฟส)
+## ความสามารถปัจจุบัน (v0.3.2 — Universal Preset + เชื่อม Memory Hub ครบทุกโมดูล)
 
 ### เฟส 1 — Core Engine, Universal Auto-Sampling & Beat Mode
 - **Universal Preset (`Cadence v0.1.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — Extension เก็บค่า Sampling ที่จูนไว้สำหรับทั้ง 5 ค่าย (Temp, Top P, Min P, Penalties, Max Tokens ตามโหมดความยาว, Reasoning Effort) แล้วสลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) พร้อมปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า
@@ -29,7 +29,7 @@
 ### เฟส 3 — Pre-Flight Profiler, Opposition Generator & Anti-Rut
 - **Anti-Rut Detector 6 กฎเกณฑ์ไทย (0 โทเค็น):** สแกน 2–3 เทิร์นล่าสุดฝั่ง JS จับอาการซ้ำซาก (*ชะงักก่อนพูด*, *จบด้วยคำถาม*, *ท่าจบยืนรอผู้ใช้*, *ย่อหน้าปิดขยี้อารมณ์*, *นิ่งคิดเยอะจนฉากแช่แข็ง*, *ทรงย่อหน้าเท่ากันเป๊ะ*) ฉีด Nudge สูงสุด 1 บรรทัด/เทิร์น พร้อมคูลดาวน์รายกฎ, **Nudge Budget** หลบให้ Slop Guard 1 เทิร์น, และพักอัตโนมัติเมื่อสั่งผ่าน *As you command* หรืออยู่ในโหมด `Lust`
 - **Local Pre-Scan & Coverage Meter (0 โทเค็น):** วัดขนาดการ์ด + Constant Lore + Keyword Lore พร้อมตัดโค้ด HTML/CSS/Script อัตโนมัติ แสดง `% ความครอบคลุม` และรายชื่อเอนทรีที่ถูกข้ามทั้งหมด (ไม่ตัดเงียบ) เลือกได้ 3 ขอบเขต (`แกนหลัก` / `อ่านครบทั้งหมด` / `กำหนดเอง`)
-- **Pre-Flight Profiler (API รอบที่ 1):** เลือก Connection Profile แยกได้ คืนพรีวิวให้ติ๊กก่อนบันทึก ทั้งชุด Toggle + เหตุผลไทย, World Grounding 4 ช่องแบบปลอดสปอยล์, แท็กการ์ดมาตรฐาน 1–3 คำเชื่อม Memory Hub และผลตรวจฝ่ายตรงข้าม
+- **Pre-Flight Profiler (API รอบที่ 1):** เลือก Connection Profile แยกได้ คืนพรีวิวให้ติ๊กก่อนบันทึก ทั้งชุด Toggle + เหตุผลไทย, World Grounding 4 ช่องแบบปลอดสปอยล์, แท็กการ์ดมาตรฐานเชื่อม **Memory Hub ครบทั้ง 12 โมดูล** (รวม `Story`, `Time`, `Status`, `Mindgames`, `Cultivation` + `Slow-Burn`, แนะนำ `Status` คู่กับ HUD โหมด `romance`/`rpg` อัตโนมัติ) และผลตรวจฝ่ายตรงข้าม
 - **Opposition Generator 3×3 (API รอบที่ 2):** เลือก Connection Profile แยก + เลือกลักษณะ (`บุคคล` · `กลุ่มอำนาจ` · `สถานการณ์`) × ความลึก (`ตื้น` · `กลาง` · `ลึก`) พร้อมแจ้งเตือนจังหวะของ Ouroboros และผนึก Seed ส่งให้ผ่าน `globalThis.Cadence.getOppositionSeed()`
 
 ---
