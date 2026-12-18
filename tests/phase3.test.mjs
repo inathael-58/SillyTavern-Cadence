@@ -1,0 +1,216 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    detectStructuralRuts,
+    evaluateAntiRut,
+    countSlopGuardPromptLines,
+} from '../antirut.js';
+import {
+    stripBotCodeNoise,
+    buildScanPacket,
+    parsePreflightResponse,
+    parseOppositionResponse,
+    checkOuroborosTiming,
+} from '../preflight.js';
+
+// ───────────────────────── Anti-Rut 6 Rules + Nudge Budget ─────────────────────────
+
+test('Anti-Rut rule 1: stalled_opening fires on 2 consecutive stall openings and ignores dialogue openings', () => {
+    const chat = [
+        { is_user: false, mes: 'เขาชะงักไปครู่หนึ่งก่อนจะหันมามอง\n\n"ว่าไง"' },
+        { is_user: true, mes: 'ไม่มีอะไร' },
+        { is_user: false, mes: 'หลินเหยียนถอนหายใจเบาๆ พลางหลุบตาลง\n\n"จริงเหรอ"' },
+    ];
+    const r = detectStructuralRuts(chat);
+    assert.ok(r.triggered.includes('stalled_opening'));
+
+    const cleanChat = [
+        { is_user: false, mes: '"ว่าไง" เขาหันมามอง' },
+        { is_user: false, mes: '"จริงเหรอ" หลินเหยียนวางถ้วยชาลง' },
+    ];
+    assert.ok(!detectStructuralRuts(cleanChat).triggered.includes('stalled_opening'));
+});
+
+test('Anti-Rut rule 2 & 3: question_ending and waiting_ending fire on 2 consecutive Thai endings', () => {
+    const chat = [
+        { is_user: false, mes: '"เจ้าคิดจะไปคนเดียวจริงๆ เหรอ" เขาเงียบไป รอฟังคำตอบอย่างใจเย็น' },
+        { is_user: false, mes: '"หรือว่าเจ้ามีแผนอื่นอยู่แล้วล่ะ?" เธอส่งสายตารออยู่เงียบๆ' },
+    ];
+    const r = detectStructuralRuts(chat);
+    assert.ok(r.triggered.includes('question_ending'));
+    assert.ok(r.triggered.includes('waiting_ending'));
+});
+
+test('Anti-Rut rule 4: emotional_coda fires on 3 consecutive short reflective closing paragraphs', () => {
+    const chat = [
+        { is_user: false, mes: '"ไปเถอะ"\n\nความเงียบแผ่คลุมไปทั่วห้องเหมือนหมอกเย็น' },
+        { is_user: false, mes: '"ก็ได้"\n\nแววตานั้นซ่อนความรู้สึกที่พูดไม่ออกเอาไว้' },
+        { is_user: false, mes: '"เข้าใจแล้ว"\n\nคืนนี้ช่างยาวนานกว่าทุกคืนที่ผ่านมา' },
+    ];
+    const r = detectStructuralRuts(chat);
+    assert.ok(r.triggered.includes('emotional_coda'));
+});
+
+test('Anti-Rut rule 5: frozen_monologue fires when >1800 chars with <12% dialogue after user spoke', () => {
+    const longThought = 'เขาคิดทบทวนเรื่องราวทั้งหมดอย่างเงียบงันในใจ '.repeat(55);
+    const chat = [
+        { is_user: true, mes: '"ตกลงนายจะช่วยไหม"' },
+        { is_user: false, mes: `${longThought}\n\n"อืม"` },
+        { is_user: true, mes: '"พูดอะไรหน่อยสิ"' },
+        { is_user: false, mes: `${longThought}\n\n"เข้าใจแล้ว"` },
+    ];
+    const r = detectStructuralRuts(chat);
+    assert.ok(r.triggered.includes('frozen_monologue'));
+});
+
+test('Anti-Rut rule 6: uniform_structure fires when 3 consecutive replies have identical paragraph count & <15% length spread', () => {
+    const p = 'ก'.repeat(120);
+    const chat = [
+        { is_user: false, mes: `${p}\n\n${p}\n\n${p}` },
+        { is_user: false, mes: `${p}\n\n${p}\n\n${p}ขข` },
+        { is_user: false, mes: `${p}\n\n${p}\n\n${p}คคค` },
+    ];
+    const r = detectStructuralRuts(chat);
+    assert.ok(r.triggered.includes('uniform_structure'));
+});
+
+test('Anti-Rut honors cooldowns, max 1 nudge/turn, Slop Guard Nudge Budget, AYC bypass, and Lust pause', () => {
+    const chat = [
+        { is_user: false, mes: 'เขาชะงักไปครู่หนึ่ง "ว่าไงเหรอ"' },
+        { is_user: false, mes: 'เธอถอนหายใจ "จริงไหม"' },
+    ];
+
+    // Normal fire (picks highest priority: stalled_opening, sets cooldown)
+    const r1 = evaluateAntiRut({ chat, enabled: true, turnNumber: 10 });
+    assert.equal(r1.status, 'fired');
+    assert.equal(r1.ruleId, 'stalled_opening');
+    assert.ok(r1.nudge.startsWith('[Anti-Rut]'));
+    assert.equal(r1.nextCooldowns.stalled_opening, 13);
+
+    // Next turn: stalled_opening is on cooldown -> fires second triggered rule (question_ending)
+    const r2 = evaluateAntiRut({ chat, enabled: true, cooldowns: r1.nextCooldowns, turnNumber: 11 });
+    assert.equal(r2.status, 'fired');
+    assert.equal(r2.ruleId, 'question_ending');
+
+    // Both on cooldown -> status === 'cooldown'
+    const r3 = evaluateAntiRut({ chat, enabled: true, cooldowns: r2.nextCooldowns, turnNumber: 12 });
+    assert.equal(r3.status, 'cooldown');
+    assert.equal(r3.nudge, '');
+
+    // Bypassed when As you command is active
+    const rAyc = evaluateAntiRut({ chat, enabled: true, aycActive: true, turnNumber: 20 });
+    assert.equal(rAyc.status, 'bypassed_ayc');
+
+    // Yields when Slop Guard has >= 2 active lines
+    assert.equal(countSlopGuardPromptLines('Avoid:\n- อย่าใช้ อย่างถือสิทธิ์\n- อย่าใช้ หัวเราะแห้งแล้ง'), 2);
+    const rSlop = evaluateAntiRut({ chat, enabled: true, slopGuardLines: 2, turnNumber: 20 });
+    assert.equal(rSlop.status, 'yielded_slop');
+
+    // Paused during Intimacy · Lust
+    const rLust = evaluateAntiRut({ chat, enabled: true, beatSignal: { pauseAntiRut: true }, turnNumber: 20 });
+    assert.equal(rLust.status, 'paused_lust');
+});
+
+// ───────────────────────── Pre-Flight Local Coverage Meter & Parsers ─────────────────────────
+
+test('stripBotCodeNoise strips HTML/CSS/scripts/base64 and tracks stripped char count', () => {
+    const dirty = '<style>.box { color: red; }</style><div class="hero">หอคอยนาฬิกาเก่า</div><script>alert(1)</script>';
+    const { clean, strippedChars } = stripBotCodeNoise(dirty);
+    assert.equal(clean, 'หอคอยนาฬิกาเก่า');
+    assert.ok(strippedChars > 50);
+});
+
+test('buildScanPacket computes Coverage Meter across core, full, and custom scopes with zero silent truncation', () => {
+    const char = {
+        name: 'หลินเหยียน',
+        description: '<style>body{}</style>จอมยุทธ์พเนจรแห่งหุบเขาหมอก',
+        first_mes: 'ฝนตกลงมาไม่ขาดสายหน้าโรงเตี๊ยม',
+    };
+    const loreEntries = [
+        { comment: 'กฎยุทธภพ', content: 'ห้ามใช้ปราณต้องห้ามในเมืองหลวง', constant: true },
+        { comment: 'ความลับตระกูลหลิน', content: 'แท้จริงแล้วตระกูลหลินถูกใส่ร้ายเมื่อสิบปีก่อน', constant: false },
+        { comment: 'แผนที่ลับ', content: 'เส้นทางใต้ดินเชื่อมไปยังวังหลัง', constant: false },
+    ];
+
+    const core = buildScanPacket({ char, loreEntries, scope: 'core' });
+    assert.equal(core.counts.constantTotal, 1);
+    assert.equal(core.counts.keywordTotal, 2);
+    assert.equal(core.skippedEntries.length, 2, 'Core scope must list skipped Keyword Lore explicitly');
+    assert.ok(core.codeStrippedChars > 0);
+    assert.ok(core.coveragePct < 100);
+
+    const full = buildScanPacket({ char, loreEntries, scope: 'full' });
+    assert.equal(full.coveragePct, 100);
+    assert.equal(full.skippedEntries.length, 0);
+    assert.ok(full.packetText.includes('ความลับตระกูลหลิน'));
+
+    const custom = buildScanPacket({ char, loreEntries, scope: 'custom', customCharLimit: 120 });
+    assert.ok(custom.includedChars <= 120);
+    assert.ok(custom.skippedEntries.length > 0, 'Custom ceiling must disclose skipped entries');
+});
+
+test('parsePreflightResponse strictly validates toggle enums and standard 8 tags', () => {
+    const raw = `<think>analyzing card</think>
+\`\`\`json
+{
+  "toggles": {
+    "writingStyle": "inner",
+    "resistance": "prove",
+    "length": "novel",
+    "pov": "third",
+    "hudBundle": "rpg",
+    "invalidKey": "foo"
+  },
+  "reason_th": "บอทนี้เน้นการเอาตัวรอดและชิงไหวชิงพริบ",
+  "grounding": {
+    "theme_tone": "ดาร์กแฟนตาซีชิงไหวชิงพริบ",
+    "period_era": "จีนโบราณสมมติ",
+    "setting": "เมืองหลวงท่ามกลางฝน",
+    "logic_boundaries": "กำลังภายในมีขีดจำกัดและมีราคาต้องจ่าย"
+  },
+  "tags": ["mystery", "Politics", "NotAllowedTag", "RPG", "Horror"],
+  "opposition_status": "weak",
+  "opposition_note_th": "มีคู่แข่งเกริ่นไว้แต่ยังไม่มีแผนการชัดเจน"
+}
+\`\`\``;
+    const parsed = parsePreflightResponse(raw);
+    assert.equal(parsed.toggles.writingStyle, 'inner');
+    assert.equal(parsed.toggles.hudBundle, 'rpg');
+    assert.equal(parsed.toggles.invalidKey, undefined);
+    assert.deepEqual(parsed.tags, ['Mystery', 'Politics', 'RPG'], 'Strictly mapped to max 3 allowed standard tags');
+    assert.equal(parsed.opposition_status, 'weak');
+});
+
+test('parseOppositionResponse enforces surface depth invariant (no Ouroboros seed) and preserves hidden seed', () => {
+    const surf = parseOppositionResponse(
+        JSON.stringify({
+            title_th: 'หัวหน้ากองปราบ',
+            summary_th: 'ตามล่าตัวละครอย่างเปิดเผย',
+            zone_a_text: 'หัวหน้ากองปราบจ้าวเฝ้าตรวจทุกประตูเมือง',
+            ouroboros_seed_en: 'SHOULD BE CLEARED FOR SURFACE',
+        }),
+        { kind: 'person', depth: 'surface' },
+    );
+    assert.equal(surf.ouroboros_seed_en, '', 'Surface depth must have empty Ouroboros seed');
+    assert.ok(surf.zone_a_text.includes('กองปราบ'));
+
+    const hidden = parseOppositionResponse(
+        JSON.stringify({
+            title_th: 'เงาหลังม่าน',
+            summary_th: 'ภัยเงียบที่ยังไม่เปิดเผยตัว',
+            zone_a_text: 'บรรยากาศในเมืองตึงเครียดผิดปกติ',
+            ouroboros_seed_en: 'Secret mastermind behind the merchant guild.',
+        }),
+        { kind: 'faction', depth: 'hidden' },
+    );
+    assert.equal(hidden.depth, 'hidden');
+    assert.equal(hidden.ouroboros_seed_en, 'Secret mastermind behind the merchant guild.');
+});
+
+test('checkOuroborosTiming detects active seeds and locked fates cleanly', () => {
+    assert.equal(checkOuroborosTiming({}).active, false);
+    const locked = checkOuroborosTiming({ ouroboros: { fates: [{ id: 1, locked: true }], seeds: [{ id: 's1' }] } });
+    assert.equal(locked.active, true);
+    assert.equal(locked.hasLockedFate, true);
+    assert.ok(locked.note.includes('ล็อกชะตา'));
+});

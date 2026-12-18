@@ -1,6 +1,6 @@
 /**
- * Cadence — Settings drawer (#cad_settings), full-screen mobile overlay (#cad_overlay),
- * and Phase 2 Bottom Sheet (#cad_hud).
+ * Cadence — Settings drawer (#cad_settings), full-screen mobile overlay (#cad_overlay)
+ * with In-Panel Sub-Views (Pre-Flight Profiler & Opposition Generator), and Bottom Sheet (#cad_hud).
  * Follows phone-safe WebKit rules, One Visual System, and One Label per Intent.
  */
 
@@ -18,6 +18,7 @@ import {
     sanitizeHudCustom,
 } from './lib.js';
 import { formatCurrentSceneState, CUSTOM_FIELD_TYPES } from './hud.js';
+import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
 import { PROVIDER_SAMPLING, buildProviderPreset } from './prompts.js';
 import { LAUNCH_SIZE } from './launcher.js';
 
@@ -32,6 +33,16 @@ const CUSTOM_TYPE_LABELS = Object.freeze({
     text: 'ข้อความสั้น',
 });
 
+const ANTIRUT_STATUS_TH = Object.freeze({
+    clean: 'ปกติ',
+    fired: 'เตือนแล้ว',
+    cooldown: 'พักคูลดาวน์',
+    disabled: 'ปิดอยู่',
+    paused_lust: 'พัก (Lust)',
+    bypassed_ayc: 'พัก (AYC)',
+    yielded_slop: 'หลบ Slop Guard',
+});
+
 /** @type {any} */
 let H = null;
 
@@ -39,7 +50,34 @@ let openedAt = 0;
 let hudOpenedAt = 0;
 let activeTab = 'rhythm';
 let activeScope = 'chat'; // 'chat' | 'bot' | 'global'
+let activeSubView = null; // null | 'preflight' | 'opposition'
 let showPromptPreview = false;
+
+// Transient in-panel sub-view state
+let preflightState = {
+    loadingScan: false,
+    scanPacket: null,
+    scanBooks: [],
+    runningAi: false,
+    abortCtrl: null,
+    error: '',
+    result: null,
+    usedProfile: '',
+    pickToggles: true,
+    pickGrounding: true,
+    pickTags: true,
+};
+
+let oppGenState = {
+    kind: 'person',
+    depth: 'active',
+    userHint: '',
+    runningAi: false,
+    abortCtrl: null,
+    error: '',
+    result: null,
+    usedProfile: '',
+};
 
 const esc = s => String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -47,12 +85,17 @@ const esc = s => String(s ?? '')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+const shortLabel = (s, max = 18) => {
+    const str = String(s ?? '').trim();
+    return str.length > max ? `${str.slice(0, max - 1)}…` : str;
+};
+
 export function initUI(host) {
     H = host;
     activeTab = host.getSettings().lastTab || 'rhythm';
 }
 
-// ───────────────────────── file download helper ─────────────────────────
+// ───────────────────────── shared helpers ─────────────────────────
 
 function downloadJson(fileName, dataObj) {
     const blob = new Blob([JSON.stringify(dataObj, null, 2) + '\n'], { type: 'application/json' });
@@ -76,6 +119,15 @@ function renderSelectOptions(def, { includeInherit = false, inheritedLabel = '' 
         items.push(`<option value="${esc(opt.value)}">${esc(opt.label)}</option>`);
     }
     return items.join('');
+}
+
+function renderProfileOptions(selectedId) {
+    const profiles = H.listConnectionProfiles?.() || [];
+    const opts = [`<option value="main"${selectedId === 'main' ? ' selected' : ''}>API หลักของ ST</option>`];
+    for (const p of profiles) {
+        opts.push(`<option value="${esc(p.id)}"${selectedId === p.id ? ' selected' : ''}>${esc(shortLabel(p.name, 18))}</option>`);
+    }
+    return opts.join('');
 }
 
 function optionLabel(key, value) {
@@ -140,6 +192,22 @@ export function mountSettings() {
 
                     <div class="cad-section-title">ค่าฐานทั้งหมด (Global)</div>
                     <div class="cad-stack">${globalRowsHtml}</div>
+
+                    <div class="cad-section-title">โปรไฟล์ AI (Pre-Flight & ฝ่ายตรงข้าม)</div>
+                    <div class="cad-field">
+                        <div class="cad-row">
+                            <label class="cad-label" for="cad_set_pf_profile">โปรไฟล์สแกนบอท</label>
+                            <select id="cad_set_pf_profile" class="text_pole cad-select"></select>
+                        </div>
+                        <small class="cad-hint">Input หนัก เหมาะกับ API รายครั้งหรือ Context กว้าง (เช่น AI Studio)</small>
+                    </div>
+                    <div class="cad-field">
+                        <div class="cad-row">
+                            <label class="cad-label" for="cad_set_opp_profile">โปรไฟล์ฝ่ายตรงข้าม</label>
+                            <select id="cad_set_opp_profile" class="text_pole cad-select"></select>
+                        </div>
+                        <small class="cad-hint">Input เบา เหมาะกับโมเดลสายแต่งเรื่อง</small>
+                    </div>
 
                     <div class="cad-section-title">ปุ่มลอยบนจอ</div>
                     <label class="cad-check-row">
@@ -238,6 +306,16 @@ export function mountSettings() {
         });
     });
 
+    root.querySelector('#cad_set_pf_profile')?.addEventListener('change', e => {
+        H.getSettings().preflightProfile = e.target.value;
+        H.saveSettings();
+    });
+
+    root.querySelector('#cad_set_opp_profile')?.addEventListener('change', e => {
+        H.getSettings().oppositionProfile = e.target.value;
+        H.saveSettings();
+    });
+
     root.querySelector('#cad_set_launcher')?.addEventListener('change', e => {
         H.getSettings().launcher = Boolean(e.target.checked);
         H.saveSettings();
@@ -316,6 +394,7 @@ export function refreshSettingsDrawer() {
 
     const { s, resolved, modelName, beatMode, hud } = H.getCurrentResolved();
     const trace = H.getLastTrace();
+    const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '' };
 
     const setChecked = (id, v) => { const el = root.querySelector(id); if (el) el.checked = Boolean(v); };
     const setVal = (id, v) => { const el = root.querySelector(id); if (el) el.value = String(v ?? ''); };
@@ -329,6 +408,11 @@ export function refreshSettingsDrawer() {
     for (const def of TOGGLE_DEFS) {
         setVal(`#cad_set_${def.key}`, s.global[def.key]);
     }
+
+    const pfSel = root.querySelector('#cad_set_pf_profile');
+    if (pfSel) pfSel.innerHTML = renderProfileOptions(s.preflightProfile);
+    const oppSel = root.querySelector('#cad_set_opp_profile');
+    if (oppSel) oppSel.innerHTML = renderProfileOptions(s.oppositionProfile);
 
     const statusEl = root.querySelector('#cad_drawer_status');
     if (statusEl) {
@@ -349,12 +433,16 @@ export function refreshSettingsDrawer() {
         const hudText = hud.autoYielded
             ? `หลบทาง (${hud.autoYieldReason})`
             : optionLabel('hudBundle', hud.schema.bundle);
+        const rutText = antiRut.status === 'fired'
+            ? `Anti-Rut: ${antiRut.ruleLabel}`
+            : `Anti-Rut: ${ANTIRUT_STATUS_TH[antiRut.status] || antiRut.status}`;
 
         statusEl.innerHTML = `
             <div class="cad-status-top">
                 <span class="cad-pill ${badgeClass}">${esc(statusText)}</span>
                 <span class="cad-pill cad-pill-muted">${esc(beatDef.label)}</span>
                 <span class="cad-pill cad-pill-muted">HUD: ${esc(hudText)}</span>
+                <span class="cad-pill cad-pill-muted">${esc(rutText)}</span>
             </div>
             <div class="cad-status-meta">
                 <span>โมเดล: <b>${esc(modelName || 'ยังไม่เชื่อมต่อ')}</b></span>
@@ -609,7 +697,6 @@ export function isHudSheetOpen() {
 
 export function openHudSheet() {
     try {
-        // Close full overlay if open so layers never stack ambiguously
         if (isOverlayOpen()) closeOverlay();
         const el = ensureHudSheetElement();
         hudOpenedAt = Date.now();
@@ -667,9 +754,13 @@ function ensureOverlayElement() {
         <div class="cad-sheet">
             <header class="cad-header">
                 <div class="cad-title-wrap">
-                    <i class="fa-solid fa-wave-square cad-brand-icon" aria-hidden="true"></i>
+                    <button type="button" class="cad-icon-btn cad-hidden" id="cad_back_btn" aria-label="กลับ">
+                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                        <span>กลับ</span>
+                    </button>
+                    <i class="fa-solid fa-wave-square cad-brand-icon" id="cad_brand_icon" aria-hidden="true"></i>
                     <div class="cad-title-col">
-                        <div class="cad-title">Cadence</div>
+                        <div class="cad-title" id="cad_ov_title">Cadence</div>
                         <div class="cad-subtitle" id="cad_ov_sub"></div>
                     </div>
                 </div>
@@ -710,6 +801,12 @@ function ensureOverlayElement() {
         closeOverlay();
     });
 
+    ov.querySelector('#cad_back_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        exitSubView();
+    });
+
     ov.querySelector('#cad_close_btn')?.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -721,6 +818,7 @@ function ensureOverlayElement() {
             e.preventDefault();
             const tab = btn.getAttribute('data-cad-tab');
             if (!tab) return;
+            activeSubView = null;
             activeTab = tab;
             H.getSettings().lastTab = tab;
             H.saveSettings();
@@ -732,6 +830,16 @@ function ensureOverlayElement() {
     return ov;
 }
 
+function exitSubView() {
+    if (!activeSubView) return;
+    preflightState.abortCtrl?.abort();
+    oppGenState.abortCtrl?.abort();
+    preflightState.runningAi = false;
+    oppGenState.runningAi = false;
+    activeSubView = null;
+    safeRenderOverlay();
+}
+
 function onKeyDown(e) {
     if (e.key !== 'Escape') return;
     if (isHudSheetOpen()) {
@@ -741,7 +849,9 @@ function onKeyDown(e) {
     } else if (isOverlayOpen()) {
         e.preventDefault();
         e.stopPropagation();
-        closeOverlay();
+        // Escape steps back from in-panel sub-view before closing the panel
+        if (activeSubView) exitSubView();
+        else closeOverlay();
     }
 }
 
@@ -754,6 +864,7 @@ export function openOverlay(tab) {
     try {
         if (isHudSheetOpen()) closeHudSheet();
         const ov = ensureOverlayElement();
+        activeSubView = null;
         if (tab && ['rhythm', 'world', 'hud'].includes(tab)) {
             activeTab = tab;
             H.getSettings().lastTab = tab;
@@ -778,6 +889,11 @@ export function openOverlay(tab) {
 export function closeOverlay() {
     const ov = document.getElementById(OVERLAY_ID);
     if (!ov || ov.classList.contains('cad-hidden')) return;
+    preflightState.abortCtrl?.abort();
+    oppGenState.abortCtrl?.abort();
+    preflightState.runningAi = false;
+    oppGenState.runningAi = false;
+    activeSubView = null;
     ov.classList.add('cad-hidden');
     if (!isHudSheetOpen()) document.removeEventListener('keydown', onKeyDown, true);
     H.diagnostics?.noteClose();
@@ -794,6 +910,7 @@ function safeRenderOverlay() {
         renderOverlay();
     } catch (err) {
         H.diagnostics?.reportError(`แสดงแท็บ ${activeTab} ไม่สำเร็จ`, err);
+        activeSubView = null;
         if (activeTab !== 'rhythm') {
             activeTab = 'rhythm';
             H.getSettings().lastTab = 'rhythm';
@@ -810,68 +927,99 @@ function renderOverlay() {
     const ov = document.getElementById(OVERLAY_ID);
     if (!ov) return;
 
-    const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState } = H.getCurrentResolved();
+    const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, ouroborosTiming } = H.getCurrentResolved();
     const chatReady = H.hasChat();
     const botReady = Boolean(bot.key);
 
+    const backBtn = ov.querySelector('#cad_back_btn');
+    const brandIcon = ov.querySelector('#cad_brand_icon');
+    const titleEl = ov.querySelector('#cad_ov_title');
     const subEl = ov.querySelector('#cad_ov_sub');
-    if (subEl) {
-        const adapter = resolved.effective.activeAdapter
-            ? `${resolved.effective.activeAdapter.toUpperCase()}${resolved.effective.useFlashPatch ? ' + Flash' : ''}`
-            : 'ปิด Adapter';
-        subEl.textContent = `${modelName || 'ยังไม่เชื่อมต่อ'} · ${adapter}`;
+    const beatBar = ov.querySelector('#cad_beat_bar');
+    const scopeBar = ov.querySelector('#cad_scope_bar');
+    const tabBar = ov.querySelector('#cad_ov_tabs');
+
+    const inSub = Boolean(activeSubView);
+    backBtn?.classList.toggle('cad-hidden', !inSub);
+    brandIcon?.classList.toggle('cad-hidden', inSub);
+    beatBar?.classList.toggle('cad-hidden', inSub);
+    scopeBar?.classList.toggle('cad-hidden', inSub);
+    tabBar?.classList.toggle('cad-hidden', inSub);
+
+    if (titleEl) {
+        titleEl.textContent = activeSubView === 'preflight'
+            ? 'สแกนบอท (Pre-Flight)'
+            : activeSubView === 'opposition'
+                ? 'สร้างฝ่ายตรงข้าม'
+                : 'Cadence';
     }
 
-    renderBeatBarInto(ov.querySelector('#cad_beat_bar'), beatMode);
-
-    const scopeBar = ov.querySelector('#cad_scope_bar');
-    if (scopeBar) {
-        const scopes = [
-            { id: 'chat', label: 'แชทนี้', disabled: !chatReady },
-            { id: 'bot', label: 'บอทนี้', disabled: !botReady },
-            { id: 'global', label: 'ค่าฐาน', disabled: false },
-        ];
-        if ((activeScope === 'chat' && !chatReady) || (activeScope === 'bot' && !botReady)) {
-            activeScope = botReady ? 'bot' : 'global';
+    if (subEl) {
+        if (inSub) {
+            subEl.textContent = `${bot.name || 'ไม่มีบอท'} · ${activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้'}`;
+        } else {
+            const adapter = resolved.effective.activeAdapter
+                ? `${resolved.effective.activeAdapter.toUpperCase()}${resolved.effective.useFlashPatch ? ' + Flash' : ''}`
+                : 'ปิด Adapter';
+            subEl.textContent = `${modelName || 'ยังไม่เชื่อมต่อ'} · ${adapter}`;
         }
-        scopeBar.innerHTML = `
-            <div class="cad-seg">
-                ${scopes.map(sc => `
-                    <button type="button" class="cad-seg-btn ${activeScope === sc.id ? 'is-active' : ''}" data-cad-scope="${esc(sc.id)}" ${sc.disabled ? 'disabled' : ''}>
-                        ${esc(sc.label)}
-                    </button>
-                `).join('')}
-            </div>
-            <div class="cad-scope-meta">
-                ${activeScope === 'chat'
-                    ? `กำลังแก้เฉพาะแชทนี้ (${esc(bot.name || 'แชทปัจจุบัน')})`
-                    : activeScope === 'bot'
-                        ? `กำลังแก้ค่าประจำบอท: ${esc(bot.name)}`
-                        : 'กำลังแก้ค่าฐานกลาง (ใช้กับทุกบอทที่ตั้งเป็น ตามชั้นบน)'}
-            </div>
-        `;
-        scopeBar.querySelectorAll('[data-cad-scope]').forEach(btn => {
-            btn.addEventListener('click', e => {
-                e.preventDefault();
-                const sc = btn.getAttribute('data-cad-scope');
-                if (!sc) return;
-                activeScope = sc;
-                safeRenderOverlay();
+    }
+
+    if (!inSub) {
+        renderBeatBarInto(beatBar, beatMode);
+
+        if (scopeBar) {
+            const scopes = [
+                { id: 'chat', label: 'แชทนี้', disabled: !chatReady },
+                { id: 'bot', label: 'บอทนี้', disabled: !botReady },
+                { id: 'global', label: 'ค่าฐาน', disabled: false },
+            ];
+            if ((activeScope === 'chat' && !chatReady) || (activeScope === 'bot' && !botReady)) {
+                activeScope = botReady ? 'bot' : 'global';
+            }
+            scopeBar.innerHTML = `
+                <div class="cad-seg">
+                    ${scopes.map(sc => `
+                        <button type="button" class="cad-seg-btn ${activeScope === sc.id ? 'is-active' : ''}" data-cad-scope="${esc(sc.id)}" ${sc.disabled ? 'disabled' : ''}>
+                            ${esc(sc.label)}
+                        </button>
+                    `).join('')}
+                </div>
+                <div class="cad-scope-meta">
+                    ${activeScope === 'chat'
+                        ? `กำลังแก้เฉพาะแชทนี้ (${esc(bot.name || 'แชทปัจจุบัน')})`
+                        : activeScope === 'bot'
+                            ? `กำลังแก้ค่าประจำบอท: ${esc(bot.name)}`
+                            : 'กำลังแก้ค่าฐานกลาง (ใช้กับทุกบอทที่ตั้งเป็น ตามชั้นบน)'}
+                </div>
+            `;
+            scopeBar.querySelectorAll('[data-cad-scope]').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.preventDefault();
+                    const sc = btn.getAttribute('data-cad-scope');
+                    if (!sc) return;
+                    activeScope = sc;
+                    safeRenderOverlay();
+                });
             });
+        }
+
+        ov.querySelectorAll('[data-cad-tab]').forEach(btn => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-cad-tab') === activeTab);
         });
     }
-
-    ov.querySelectorAll('[data-cad-tab]').forEach(btn => {
-        btn.classList.toggle('is-active', btn.getAttribute('data-cad-tab') === activeTab);
-    });
 
     const body = ov.querySelector('#cad_ov_body');
     if (!body) return;
 
-    if (activeTab === 'rhythm') {
+    if (activeSubView === 'preflight') {
+        renderPreflightSubView(body, { s, bot, botEntry, chatMeta });
+    } else if (activeSubView === 'opposition') {
+        renderOppositionSubView(body, { s, bot, botEntry, chatMeta, world, ouroborosTiming });
+    } else if (activeTab === 'rhythm') {
         renderRhythmTab(body, { s, bot, botEntry, chatMeta, resolved, world, beatMode, hud, hudState });
     } else if (activeTab === 'world') {
-        renderWorldTab(body, { s, bot, botEntry, chatMeta, world });
+        renderWorldTab(body, { s, bot, botEntry, chatMeta, world, ouroborosTiming });
     } else {
         renderHudTab(body, { s, bot, botEntry, chatMeta, resolved, hud, hudState });
     }
@@ -908,15 +1056,36 @@ function sourceBadge(src) {
     return 'ค่าฐาน';
 }
 
+// ───────────────────────── Tab 1: Rhythm ─────────────────────────
+
 function renderRhythmTab(body, data) {
     const { s, resolved, world, beatMode, hud, hudState } = data;
     const trace = H.getLastTrace();
+    const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '', slopGuardLines: 0 };
 
     const traceBanner = trace.status === 'yielded'
         ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-circle-info"></i> <span>พรีเซตปัจจุบันไม่มีหมุด Cadence — ระบบหลบทางอัตโนมัติอยู่ นำเข้า <b>Thin-Core.json</b> เพื่อเปิดใช้</span></div>`
         : !s.enabled
             ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-pause"></i> <span>Cadence ถูกปิดใช้งานอยู่ในหน้าตั้งค่า</span></div>`
             : '';
+
+    const rutCard = `
+        <div class="cad-card">
+            <div class="cad-status-top">
+                <span class="cad-card-title"><i class="fa-solid fa-shield"></i> Anti-Rut (6 กฎเกณฑ์ไทย)</span>
+                <span class="cad-pill ${antiRut.status === 'fired' ? 'cad-pill-warn' : 'cad-pill-muted'}">${esc(antiRut.status === 'fired' ? antiRut.ruleLabel : (ANTIRUT_STATUS_TH[antiRut.status] || antiRut.status))}</span>
+            </div>
+            <small class="cad-hint">
+                ${antiRut.status === 'fired'
+                    ? `ส่ง Nudge 1 บรรทัดแล้ว (${esc(antiRut.ruleLabel)})`
+                    : antiRut.status === 'yielded_slop'
+                        ? `Slop Guard เตือน ${antiRut.slopGuardLines} รายการในเทิร์นนี้ — Cadence หลบให้ 1 เทิร์นตาม Nudge Budget`
+                        : antiRut.status === 'bypassed_ayc'
+                            ? 'ผู้ใช้สั่งคำสั่งผ่าน As you command — Anti-Rut พักอัตโนมัติ'
+                            : 'เฝ้าดู 2–3 เทิร์นล่าสุดฝั่ง JS (0 โทเค็น · ไม่รบกวน Prompt Cache)'}
+            </small>
+        </div>
+    `;
 
     const rows = TOGGLE_DEFS.map(def => {
         const effRaw = resolved.raw[def.key];
@@ -948,7 +1117,8 @@ function renderRhythmTab(body, data) {
             hudSchema: hud.schema,
         });
         const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
-        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock });
+        const extraBlocks = antiRut.nudge ? [antiRut.nudge] : [];
+        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock, extraBlocks });
         previewHtml = `
             <div class="cad-card cad-preview-card">
                 <div class="cad-preview-head">Zone A — Static Prefix (${zoneA.length} อักษร)</div>
@@ -962,6 +1132,7 @@ function renderRhythmTab(body, data) {
     body.innerHTML = `
         <div class="cad-stack">
             ${traceBanner}
+            ${rutCard}
             ${rows}
             <div class="cad-actions-row">
                 <button type="button" class="menu_button cad-btn" id="cad_toggle_preview_btn">
@@ -986,7 +1157,43 @@ function renderRhythmTab(body, data) {
     });
 }
 
-function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
+// ───────────────────────── Tab 2: World & Opposition (+ Sub-View Launchers) ─────────────────────────
+
+function openPreflightSubView() {
+    activeSubView = 'preflight';
+    preflightState.error = '';
+    preflightState.loadingScan = true;
+    safeRenderOverlay();
+    refreshLocalPreScan();
+}
+
+async function refreshLocalPreScan() {
+    preflightState.loadingScan = true;
+    safeRenderOverlay();
+    try {
+        const s = H.getSettings();
+        const { packet, books } = await H.runLocalPreScan({
+            scope: s.scanScope,
+            customCharLimit: s.scanCharLimit,
+        });
+        preflightState.scanPacket = packet;
+        preflightState.scanBooks = books;
+        preflightState.loadingScan = false;
+    } catch (err) {
+        preflightState.loadingScan = false;
+        preflightState.error = `สแกนเครื่องไม่สำเร็จ: ${err?.message || err}`;
+    }
+    if (isOverlayOpen() && activeSubView === 'preflight') safeRenderOverlay();
+}
+
+function openOppositionSubView(initialDepth) {
+    activeSubView = 'opposition';
+    oppGenState.error = '';
+    if (initialDepth) oppGenState.depth = initialDepth;
+    safeRenderOverlay();
+}
+
+function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming }) {
     if (activeScope === 'global') {
         body.innerHTML = `
             <div class="cad-empty">
@@ -1025,6 +1232,26 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
     body.innerHTML = `
         <div class="cad-stack">
             <div class="cad-card">
+                <div class="cad-card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> ผู้ช่วยวิเคราะห์การ์ดและสร้างฝ่ายตรงข้าม (AI)</div>
+                <small class="cad-hint">กรอกมือข้างล่างได้ฟรี 100% หรือใช้ผู้ช่วย AI สแกนการ์ด (วัดความครอบคลุม 0 โทเค็นก่อนยิงจริง) และสร้างฝ่ายตรงข้าม 3×3</small>
+                <div class="cad-actions-row">
+                    <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_open_preflight_btn" ${!bot.char ? 'disabled' : ''}>
+                        <i class="fa-solid fa-magnifying-glass-chart"></i> สแกนบอท (Pre-Flight)
+                    </button>
+                    <button type="button" class="menu_button cad-btn" id="cad_open_oppgen_btn">
+                        <i class="fa-solid fa-chess-knight"></i> สร้างฝ่ายตรงข้าม
+                    </button>
+                </div>
+            </div>
+
+            ${ouroborosTiming?.note ? `
+                <div class="cad-card cad-card-warn">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span>${esc(ouroborosTiming.note)}</span>
+                </div>
+            ` : ''}
+
+            <div class="cad-card">
                 <div class="cad-card-title"><i class="fa-solid fa-tags"></i> แท็กการ์ดมาตรฐาน (ST & Memory Hub)</div>
                 ${bot.isGroup || !bot.char
                     ? '<p class="cad-hint">แท็กการ์ดใช้ได้กับแชทบอทเดี่ยวเท่านั้น</p>'
@@ -1055,17 +1282,13 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
                     <div class="cad-row">
                         <label class="cad-label" for="cad_opp_kind">ลักษณะ</label>
                         <select id="cad_opp_kind" class="text_pole cad-select">
-                            <option value="person">บุคคล</option>
-                            <option value="faction">กลุ่มอำนาจ</option>
-                            <option value="situation">สถานการณ์</option>
+                            ${OPPOSITION_KINDS.map(k => `<option value="${esc(k.id)}">${esc(k.label)}</option>`).join('')}
                         </select>
                     </div>
                     <div class="cad-row">
                         <label class="cad-label" for="cad_opp_depth">ระดับความลึก</label>
                         <select id="cad_opp_depth" class="text_pole cad-select">
-                            <option value="surface">ตื้น (Zone A)</option>
-                            <option value="active">กลาง (เปลือก+ลับ)</option>
-                            <option value="hidden">ลึก (ผนึก Seed)</option>
+                            ${OPPOSITION_DEPTHS.map(d => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('')}
                         </select>
                     </div>
                     <small class="cad-hint" id="cad_opp_depth_hint">${esc(oppDepthHint)}</small>
@@ -1085,11 +1308,6 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
                     </button>
                 </div>
             </div>
-
-            <div class="cad-card">
-                <div class="cad-card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> Pre-Flight Profiler & สร้างฝ่ายตรงข้ามด้วย AI</div>
-                <p class="cad-hint">ตอนนี้กรอกและจัดการเองได้ฟรี 100% — ระบบสแกนการ์ดอัตโนมัติ (Local Coverage Meter + AI Pre-Flight) จะเพิ่มเข้ามาในเฟส 3</p>
-            </div>
         </div>
     `;
 
@@ -1097,6 +1315,16 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
     const depthSel = body.querySelector('#cad_opp_depth');
     if (kindSel) kindSel.value = editOpp.kind || 'person';
     if (depthSel) depthSel.value = editOpp.depth || 'surface';
+
+    body.querySelector('#cad_open_preflight_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        openPreflightSubView();
+    });
+
+    body.querySelector('#cad_open_oppgen_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        openOppositionSubView(editOpp.depth || 'active');
+    });
 
     body.querySelectorAll('[data-cad-tag]').forEach(btn => {
         btn.addEventListener('click', async e => {
@@ -1131,6 +1359,7 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
             cm.opposition = nextOpp;
             H.saveChatMeta();
         }
+        H.emitOppositionUpdated?.(nextOpp);
         refreshUI();
         globalThis.toastr?.success('บันทึกข้อมูลโลกและฝ่ายตรงข้ามแล้ว', 'Cadence', { timeOut: 1800 });
     });
@@ -1151,6 +1380,410 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world }) {
         }
     });
 }
+
+// ───────────────────────── In-Panel Sub-View A: Pre-Flight Profiler ─────────────────────────
+
+function renderPreflightSubView(body, { s, bot }) {
+    const p = preflightState.scanPacket;
+    const res = preflightState.result;
+
+    const meterHtml = preflightState.loadingScan
+        ? '<div class="cad-card"><small class="cad-hint"><i class="fa-solid fa-spinner fa-spin"></i> กำลังวัดขนาดการ์ดและ Lorebook (0 โทเค็น)…</small></div>'
+        : p
+            ? `
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-chart-pie"></i> Local Coverage Meter (0 โทเค็น)</div>
+                    <div class="cad-bar-row">
+                        <div class="cad-bar-head">
+                            <span class="cad-bar-label">ความครอบคลุม</span>
+                            <span class="cad-bar-val">${p.coveragePct}% (~${p.estTokens.toLocaleString()} โทเค็น)</span>
+                        </div>
+                        <div class="cad-bar-track"><div class="cad-bar-fill" style="width:${p.coveragePct}%"></div></div>
+                    </div>
+                    <div class="cad-kv-list">
+                        <div class="cad-kv"><span class="cad-k">การ์ด+ทัก</span><span class="cad-v">${p.breakdown.card.included.toLocaleString()} / ${p.breakdown.card.total.toLocaleString()} อักษร</span></div>
+                        <div class="cad-kv"><span class="cad-k">Constant</span><span class="cad-v">${p.breakdown.constantLore.included.toLocaleString()} / ${p.breakdown.constantLore.total.toLocaleString()} อักษร (${p.counts.constantTotal} เอนทรี)</span></div>
+                        <div class="cad-kv"><span class="cad-k">Keyword</span><span class="cad-v">${p.breakdown.keywordLore.included.toLocaleString()} / ${p.breakdown.keywordLore.total.toLocaleString()} อักษร (${p.counts.keywordTotal} เอนทรี)</span></div>
+                        <div class="cad-kv"><span class="cad-k">ตัดโค้ดแล้ว</span><span class="cad-v">${p.codeStrippedChars.toLocaleString()} อักษร (HTML/CSS/Script)</span></div>
+                    </div>
+                    ${p.skippedEntries.length ? `
+                        <details class="cad-details">
+                            <summary>เอนทรีที่ถูกข้าม (${p.skippedEntries.length} รายการ — ไม่ตัดเงียบ)</summary>
+                            <ul class="cad-skip-list">${p.skippedEntries.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+                        </details>
+                    ` : '<small class="cad-hint">รวมทุกเอนทรีครบ 100% ไม่มีรายการที่ถูกข้าม</small>'}
+                </div>
+            `
+            : '';
+
+    const oppBadge = res
+        ? (res.opposition_status === 'found' ? 'พบฝ่ายตรงข้ามชัดเจน' : res.opposition_status === 'weak' ? 'ฝ่ายตรงข้ามยังเบา' : 'ยังไม่พบฝ่ายตรงข้าม')
+        : '';
+
+    const previewHtml = res ? `
+        <div class="cad-card">
+            <div class="cad-card-title"><i class="fa-solid fa-clipboard-check"></i> พรีวิวผลวิเคราะห์ (${esc(preflightState.usedProfile)})</div>
+            <small class="cad-hint">ติ๊กเฉพาะหัวข้อที่ต้องการแล้วกด <b>บันทึก</b></small>
+
+            <label class="cad-check-row">
+                <input type="checkbox" id="cad_pf_pick_toggles" ${preflightState.pickToggles ? 'checked' : ''}>
+                <span><b>ชุด Toggle ที่แนะนำ</b></span>
+            </label>
+            <div class="cad-kv-list">
+                ${Object.entries(res.toggles).map(([k, v]) => `<div class="cad-kv"><span class="cad-k">${esc(TOGGLE_DEFS.find(d => d.key === k)?.label || k)}</span><span class="cad-v">${esc(optionLabel(k, v))}</span></div>`).join('')}
+            </div>
+            ${res.reason_th ? `<small class="cad-hint">เหตุผล: ${esc(res.reason_th)}</small>` : ''}
+
+            <div class="cad-section-title"></div>
+            <label class="cad-check-row">
+                <input type="checkbox" id="cad_pf_pick_grounding" ${preflightState.pickGrounding ? 'checked' : ''}>
+                <span><b>World Grounding 4 ช่อง (ปลอดสปอยล์)</b></span>
+            </label>
+            <div class="cad-kv-list">
+                <div class="cad-kv"><span class="cad-k">ธีม/โทน</span><span class="cad-v">${esc(res.grounding.theme_tone || '-')}</span></div>
+                <div class="cad-kv"><span class="cad-k">ยุคสมัย</span><span class="cad-v">${esc(res.grounding.period_era || '-')}</span></div>
+                <div class="cad-kv"><span class="cad-k">ฉากหลัง</span><span class="cad-v">${esc(res.grounding.setting || '-')}</span></div>
+                <div class="cad-kv"><span class="cad-k">กฎโลก</span><span class="cad-v">${esc(res.grounding.logic_boundaries || '-')}</span></div>
+            </div>
+
+            <div class="cad-section-title"></div>
+            <label class="cad-check-row">
+                <input type="checkbox" id="cad_pf_pick_tags" ${preflightState.pickTags ? 'checked' : ''}>
+                <span><b>แท็กการ์ด ST (${res.tags.length} คำ · เชื่อม Memory Hub)</b></span>
+            </label>
+            <div class="cad-chip-wrap">
+                ${res.tags.length ? res.tags.map(t => `<span class="cad-chip cad-chip-accent">${esc(t)}</span>`).join('') : '<small class="cad-hint">ไม่มีแท็กที่แนะนำ</small>'}
+            </div>
+
+            <div class="cad-section-title"></div>
+            <div class="cad-status-top">
+                <span class="cad-pill ${res.opposition_status === 'found' ? 'cad-pill-ok' : 'cad-pill-warn'}">${esc(oppBadge)}</span>
+            </div>
+            ${res.opposition_note_th ? `<small class="cad-hint">${esc(res.opposition_note_th)}</small>` : ''}
+
+            <div class="cad-actions-row">
+                <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_pf_apply_btn">
+                    <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                </button>
+                ${res.opposition_status !== 'found' ? `
+                    <button type="button" class="menu_button cad-btn" id="cad_pf_goto_opp_btn">
+                        <i class="fa-solid fa-chess-knight"></i> สร้างฝ่ายตรงข้าม
+                    </button>
+                ` : ''}
+            </div>
+        </div>
+    ` : '';
+
+    body.innerHTML = `
+        <div class="cad-stack">
+            <div class="cad-card">
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_pf_prof">โปรไฟล์สแกนบอท</label>
+                    <select id="cad_pf_prof" class="text_pole cad-select">${renderProfileOptions(s.preflightProfile)}</select>
+                </div>
+                <small class="cad-hint">Input หนัก เหมาะกับ API รายครั้ง/Context กว้าง (เช่น AI Studio)</small>
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_pf_scope">ขอบเขตการอ่าน</label>
+                    <select id="cad_pf_scope" class="text_pole cad-select">
+                        ${SCAN_SCOPES.map(sc => `<option value="${esc(sc.id)}"${s.scanScope === sc.id ? ' selected' : ''}>${esc(sc.label)}</option>`).join('')}
+                    </select>
+                </div>
+                ${s.scanScope === 'custom' ? `
+                    <div class="cad-row">
+                        <label class="cad-label" for="cad_pf_limit">เพดานอักษร (0=ไม่จำกัด)</label>
+                        <input id="cad_pf_limit" class="text_pole cad-input" type="number" min="0" step="2000" value="${esc(s.scanCharLimit)}">
+                    </div>
+                ` : ''}
+                <div class="cad-actions-row">
+                    ${preflightState.runningAi
+                        ? `<button type="button" class="menu_button cad-btn" id="cad_pf_cancel_btn"><i class="fa-solid fa-stop"></i> ยกเลิก</button>
+                           <small class="cad-hint"><i class="fa-solid fa-spinner fa-spin"></i> กำลังวิเคราะห์การ์ด…</small>`
+                        : `<button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_pf_run_btn" ${!p || preflightState.loadingScan ? 'disabled' : ''}>
+                               <i class="fa-solid fa-play"></i> ${res ? 'ลองใหม่' : 'เริ่ม'}
+                           </button>`}
+                </div>
+            </div>
+
+            ${preflightState.error ? `
+                <div class="cad-card cad-error-box">
+                    <div class="cad-card-title"><i class="fa-solid fa-triangle-exclamation"></i> วิเคราะห์ไม่สำเร็จ</div>
+                    <small class="cad-hint">${esc(preflightState.error)}</small>
+                </div>
+            ` : ''}
+
+            ${meterHtml}
+            ${previewHtml}
+        </div>
+    `;
+
+    body.querySelector('#cad_pf_prof')?.addEventListener('change', e => {
+        H.getSettings().preflightProfile = e.target.value;
+        H.saveSettings();
+    });
+
+    body.querySelector('#cad_pf_scope')?.addEventListener('change', e => {
+        H.getSettings().scanScope = e.target.value;
+        H.saveSettings();
+        refreshLocalPreScan();
+    });
+
+    body.querySelector('#cad_pf_limit')?.addEventListener('change', e => {
+        H.getSettings().scanCharLimit = Math.max(0, Math.round(Number(e.target.value) || 0));
+        H.saveSettings();
+        refreshLocalPreScan();
+    });
+
+    body.querySelector('#cad_pf_run_btn')?.addEventListener('click', async e => {
+        e.preventDefault();
+        if (!preflightState.scanPacket) return;
+        const ac = new AbortController();
+        preflightState.abortCtrl = ac;
+        preflightState.runningAi = true;
+        preflightState.error = '';
+        safeRenderOverlay();
+        try {
+            const { parsed, profileLabel } = await H.runPreflightProfiler({
+                scanPacket: preflightState.scanPacket,
+                profileId: H.getSettings().preflightProfile,
+                signal: ac.signal,
+            });
+            preflightState.result = parsed;
+            preflightState.usedProfile = profileLabel;
+            preflightState.pickToggles = true;
+            preflightState.pickGrounding = true;
+            preflightState.pickTags = true;
+        } catch (err) {
+            preflightState.error = err?.message || String(err);
+        } finally {
+            preflightState.runningAi = false;
+            preflightState.abortCtrl = null;
+            if (isOverlayOpen() && activeSubView === 'preflight') safeRenderOverlay();
+        }
+    });
+
+    body.querySelector('#cad_pf_cancel_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        preflightState.abortCtrl?.abort();
+    });
+
+    body.querySelector('#cad_pf_pick_toggles')?.addEventListener('change', e => { preflightState.pickToggles = e.target.checked; });
+    body.querySelector('#cad_pf_pick_grounding')?.addEventListener('change', e => { preflightState.pickGrounding = e.target.checked; });
+    body.querySelector('#cad_pf_pick_tags')?.addEventListener('change', e => { preflightState.pickTags = e.target.checked; });
+
+    body.querySelector('#cad_pf_apply_btn')?.addEventListener('click', async e => {
+        e.preventDefault();
+        const r = preflightState.result;
+        if (!r) return;
+
+        const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+        if (targetScope === 'bot' && bot.key) {
+            const entry = H.getBotEntry(bot.key, { create: true });
+            if (preflightState.pickToggles) Object.assign(entry.toggles, r.toggles);
+            if (preflightState.pickGrounding) entry.grounding = { ...r.grounding };
+            H.saveSettings();
+        } else if (targetScope === 'chat') {
+            const cm = H.getChatMeta({ create: true });
+            if (preflightState.pickToggles) Object.assign(cm.toggles, r.toggles);
+            if (preflightState.pickGrounding) cm.grounding = { ...r.grounding };
+            H.saveChatMeta();
+        }
+
+        if (preflightState.pickTags && r.tags.length && bot.char) {
+            await H.applyCardTagChanges(r.tags, []);
+        }
+
+        activeSubView = null;
+        refreshUI();
+        globalThis.toastr?.success('บันทึกผลวิเคราะห์ Pre-Flight แล้ว', 'Cadence', { timeOut: 2000 });
+    });
+
+    body.querySelector('#cad_pf_goto_opp_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        openOppositionSubView('active');
+    });
+}
+
+// ───────────────────────── In-Panel Sub-View B: Opposition Generator (3x3) ─────────────────────────
+
+function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
+    const res = oppGenState.result;
+    const depthHint = oppGenState.depth === 'hidden'
+        ? 'ลึก (Hidden): Zone A ปลอดชื่อและสปอยล์ 100% · ผนึกตัวตนจริงและ Arc ลง Ouroboros Seed'
+        : oppGenState.depth === 'active'
+            ? 'กลาง (Active): Zone A ใส่เฉพาะเปลือกนอกที่มองเห็น · เก็บแผนลับใน Ouroboros Seed'
+            : 'ตื้น (Surface): ลง Zone A เต็มชุด (ไม่สร้าง Ouroboros Seed)';
+
+    body.innerHTML = `
+        <div class="cad-stack">
+            ${ouroborosTiming?.note ? `
+                <div class="cad-card cad-card-warn">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span>${esc(ouroborosTiming.note)}</span>
+                </div>
+            ` : ''}
+
+            <div class="cad-card">
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_og_prof">โปรไฟล์ฝ่ายตรงข้าม</label>
+                    <select id="cad_og_prof" class="text_pole cad-select">${renderProfileOptions(s.oppositionProfile)}</select>
+                </div>
+                <small class="cad-hint">Input เบา เหมาะกับโมเดลสายแต่งเรื่อง</small>
+
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_og_kind">ลักษณะ</label>
+                    <select id="cad_og_kind" class="text_pole cad-select">
+                        ${OPPOSITION_KINDS.map(k => `<option value="${esc(k.id)}"${oppGenState.kind === k.id ? ' selected' : ''}>${esc(k.label)}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_og_depth">ระดับความลึก</label>
+                    <select id="cad_og_depth" class="text_pole cad-select">
+                        ${OPPOSITION_DEPTHS.map(d => `<option value="${esc(d.id)}"${oppGenState.depth === d.id ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}
+                    </select>
+                </div>
+                <small class="cad-hint">${esc(depthHint)}</small>
+
+                <label class="cad-form-label" for="cad_og_hint">แนวทางเพิ่มเติม (ไม่บังคับ)</label>
+                <input id="cad_og_hint" class="text_pole cad-input-full" type="text" value="${esc(oppGenState.userHint)}" placeholder="เช่น ขุนนางคู่แข่งที่แอบปล่อยข่าวลือ หรือโรคระบาดที่กำลังลาม">
+
+                <div class="cad-actions-row">
+                    ${oppGenState.runningAi
+                        ? `<button type="button" class="menu_button cad-btn" id="cad_og_cancel_btn"><i class="fa-solid fa-stop"></i> ยกเลิก</button>
+                           <small class="cad-hint"><i class="fa-solid fa-spinner fa-spin"></i> กำลังร่างฝ่ายตรงข้าม…</small>`
+                        : `<button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_og_run_btn">
+                               <i class="fa-solid fa-play"></i> ${res ? 'ลองใหม่' : 'เริ่ม'}
+                           </button>`}
+                </div>
+            </div>
+
+            ${oppGenState.error ? `
+                <div class="cad-card cad-error-box">
+                    <div class="cad-card-title"><i class="fa-solid fa-triangle-exclamation"></i> สร้างไม่สำเร็จ</div>
+                    <small class="cad-hint">${esc(oppGenState.error)}</small>
+                </div>
+            ` : ''}
+
+            ${res ? `
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-chess-knight"></i> ${esc(res.title_th || 'ผลลัพธ์ฝ่ายตรงข้าม')} (${esc(oppGenState.usedProfile)})</div>
+                    ${res.summary_th ? `<small class="cad-hint">${esc(res.summary_th)}</small>` : ''}
+
+                    <label class="cad-form-label" for="cad_og_out_zonea">${res.depth === 'hidden' ? 'Zone A (บรรยากาศจางๆ ปลอดสปอยล์)' : 'ข้อมูลสำหรับ Zone A'}</label>
+                    <textarea id="cad_og_out_zonea" class="text_pole cad-textarea" rows="3">${esc(res.zone_a_text)}</textarea>
+
+                    ${res.depth !== 'surface' ? `
+                        <label class="cad-form-label" for="cad_og_out_seed">Ouroboros Seed (อังกฤษ — ไม่ส่งเข้า Zone A)</label>
+                        <textarea id="cad_og_out_seed" class="text_pole cad-textarea" rows="4">${esc(res.ouroboros_seed_en)}</textarea>
+                    ` : '<small class="cad-hint">ระดับตื้น (Surface) จะไม่สร้าง Ouroboros Seed</small>'}
+
+                    <div class="cad-actions-row">
+                        <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_og_save_btn">
+                            <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                        </button>
+                        ${res.ouroboros_seed_en ? `
+                            <button type="button" class="menu_button cad-btn" id="cad_og_copy_btn">
+                                <i class="fa-solid fa-copy"></i> คัดลอก Seed
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            ` : ''}
+        </div>
+    `;
+
+    body.querySelector('#cad_og_prof')?.addEventListener('change', e => {
+        H.getSettings().oppositionProfile = e.target.value;
+        H.saveSettings();
+    });
+
+    body.querySelector('#cad_og_kind')?.addEventListener('change', e => {
+        oppGenState.kind = e.target.value;
+        safeRenderOverlay();
+    });
+
+    body.querySelector('#cad_og_depth')?.addEventListener('change', e => {
+        oppGenState.depth = e.target.value;
+        safeRenderOverlay();
+    });
+
+    body.querySelector('#cad_og_hint')?.addEventListener('input', e => {
+        oppGenState.userHint = e.target.value;
+    });
+
+    body.querySelector('#cad_og_run_btn')?.addEventListener('click', async e => {
+        e.preventDefault();
+        const ac = new AbortController();
+        oppGenState.abortCtrl = ac;
+        oppGenState.runningAi = true;
+        oppGenState.error = '';
+        safeRenderOverlay();
+        try {
+            const { parsed, profileLabel } = await H.runOppositionGenerator({
+                kind: oppGenState.kind,
+                depth: oppGenState.depth,
+                userHint: oppGenState.userHint,
+                profileId: H.getSettings().oppositionProfile,
+                signal: ac.signal,
+            });
+            oppGenState.result = parsed;
+            oppGenState.usedProfile = profileLabel;
+        } catch (err) {
+            oppGenState.error = err?.message || String(err);
+        } finally {
+            oppGenState.runningAi = false;
+            oppGenState.abortCtrl = null;
+            if (isOverlayOpen() && activeSubView === 'opposition') safeRenderOverlay();
+        }
+    });
+
+    body.querySelector('#cad_og_cancel_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        oppGenState.abortCtrl?.abort();
+    });
+
+    body.querySelector('#cad_og_save_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        if (!oppGenState.result) return;
+        const nextOpp = {
+            kind: oppGenState.result.kind,
+            depth: oppGenState.result.depth,
+            zone_a_text: body.querySelector('#cad_og_out_zonea')?.value.trim() || '',
+            ouroboros_seed_en: oppGenState.result.depth === 'surface'
+                ? ''
+                : (body.querySelector('#cad_og_out_seed')?.value.trim() || ''),
+        };
+
+        const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+        if (targetScope === 'bot' && bot.key) {
+            const entry = H.getBotEntry(bot.key, { create: true });
+            entry.opposition = nextOpp;
+            H.saveSettings();
+        } else if (targetScope === 'chat') {
+            const cm = H.getChatMeta({ create: true });
+            cm.opposition = nextOpp;
+            H.saveChatMeta();
+        }
+        H.emitOppositionUpdated?.(nextOpp);
+        activeSubView = null;
+        refreshUI();
+        globalThis.toastr?.success('บันทึกฝ่ายตรงข้ามแล้ว', 'Cadence', { timeOut: 1800 });
+    });
+
+    body.querySelector('#cad_og_copy_btn')?.addEventListener('click', async e => {
+        e.preventDefault();
+        const text = body.querySelector('#cad_og_out_seed')?.value.trim() || '';
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(text);
+            globalThis.toastr?.success('คัดลอก Seed แล้ว', 'Cadence', { timeOut: 1600 });
+        } catch {
+            body.querySelector('#cad_og_out_seed')?.select();
+            globalThis.toastr?.info('เลือกข้อความไว้แล้ว กดคัดลอกได้เลย', 'Cadence', { timeOut: 2200 });
+        }
+    });
+}
+
+// ───────────────────────── Tab 3: HUD Config & Preview ─────────────────────────
 
 function saveScopeHudCustom(nextCustom) {
     const clean = sanitizeHudCustom(nextCustom);

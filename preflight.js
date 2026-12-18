@@ -1,0 +1,376 @@
+/**
+ * Cadence — Phase 3 Pre-Flight Profiler, Local Coverage Meter & Opposition Generator (pure logic).
+ * Zero DOM and zero SillyTavern imports so everything runs under `node --test`.
+ */
+
+import { TOGGLE_DEFS, STANDARD_TAGS, isValidToggleValue } from './lib.js';
+import { stripThinkingBlocks } from './hud.js';
+
+export const SCAN_SCOPES = Object.freeze([
+    { id: 'core', label: 'แกนหลัก', hint: 'การ์ด + Greeting + Constant Lore (ประหยัดและเร็ว)' },
+    { id: 'full', label: 'อ่านครบทั้งหมด', hint: 'รวม Keyword Lore ทุกเอนทรี (เหมาะกับบอท Epic)' },
+    { id: 'custom', label: 'กำหนดเอง', hint: 'ตั้งเพดานจำนวนตัวอักษร หรือเลือกไม่จำกัด' },
+]);
+
+export const OPPOSITION_KINDS = Object.freeze([
+    { id: 'person', label: 'บุคคล' },
+    { id: 'faction', label: 'กลุ่มอำนาจ' },
+    { id: 'situation', label: 'สถานการณ์' },
+]);
+
+export const OPPOSITION_DEPTHS = Object.freeze([
+    { id: 'surface', label: 'ตื้น (Zone A)' },
+    { id: 'active', label: 'กลาง (เปลือก+ลับ)' },
+    { id: 'hidden', label: 'ลึก (ผนึก Seed)' },
+]);
+
+/**
+ * Strips heavy HTML, CSS, SVG, script blocks, and base64 blobs from card/lore text
+ * so Pre-Flight never wastes tokens on decorative visual templates.
+ */
+export function stripBotCodeNoise(raw) {
+    const src = String(raw ?? '');
+    if (!src) return { clean: '', strippedChars: 0 };
+
+    const cleaned = src
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
+        .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, ' ')
+        .replace(/data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi, '[image]')
+        .replace(/```(?:html|css|js|javascript)[\s\S]*?```/gi, ' ')
+        .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^>]*)?>/gi, ' ')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
+    const strippedChars = Math.max(0, src.length - cleaned.length);
+    return { clean: cleaned, strippedChars };
+}
+
+/**
+ * Local Pre-Scan & Coverage Meter (0 API calls).
+ * Measures exact sizes, strips HTML/CSS code noise, lists EVERY skipped lore entry (no silent truncation).
+ *
+ * @param {{
+ *   char?: any,
+ *   loreEntries?: Array<{ title?: string, comment?: string, key?: string[], content?: string, constant?: boolean, disable?: boolean, enabled?: boolean }>,
+ *   scope?: 'core' | 'full' | 'custom',
+ *   customCharLimit?: number | null,
+ * }} opts
+ */
+export function buildScanPacket({ char = null, loreEntries = [], scope = 'core', customCharLimit = null } = {}) {
+    const validScope = ['core', 'full', 'custom'].includes(scope) ? scope : 'core';
+    const limit = validScope === 'custom' && Number(customCharLimit) > 0 ? Math.round(Number(customCharLimit)) : null;
+
+    let codeStrippedChars = 0;
+
+    // 1. Card + Greeting
+    const cardParts = [];
+    const pushCardField = (label, raw) => {
+        const { clean, strippedChars } = stripBotCodeNoise(raw);
+        codeStrippedChars += strippedChars;
+        if (clean) cardParts.push(`[${label}]\n${clean}`);
+    };
+    if (char) {
+        pushCardField('Name', char.name);
+        pushCardField('Description', char.description || char.data?.description);
+        pushCardField('Personality', char.personality || char.data?.personality);
+        pushCardField('Scenario', char.scenario || char.data?.scenario);
+        pushCardField('Greeting', char.first_mes || char.data?.first_mes);
+        pushCardField('System Prompt', char.data?.system_prompt);
+        pushCardField('Creator Notes', char.data?.creator_notes);
+    }
+    const cardText = cardParts.join('\n\n');
+
+    // 2. Partition Lore Entries (enabled only)
+    const constantItems = [];
+    const keywordItems = [];
+
+    for (let i = 0; i < (loreEntries || []).length; i++) {
+        const entry = loreEntries[i];
+        if (!entry || entry.disable === true || entry.enabled === false) continue;
+        const { clean, strippedChars } = stripBotCodeNoise(entry.content);
+        codeStrippedChars += strippedChars;
+        if (!clean) continue;
+        const title = String(entry.comment || entry.title || (Array.isArray(entry.key) ? entry.key.slice(0, 3).join(', ') : '') || `Entry #${i + 1}`).trim();
+        const item = { title, text: `[Lore: ${title}]\n${clean}`, chars: clean.length, constant: Boolean(entry.constant) };
+        if (item.constant) constantItems.push(item);
+        else keywordItems.push(item);
+    }
+
+    const totalCardChars = cardText.length;
+    const totalConstantChars = constantItems.reduce((s, x) => s + x.text.length, 0);
+    const totalKeywordChars = keywordItems.reduce((s, x) => s + x.text.length, 0);
+    const totalCleanChars = totalCardChars + totalConstantChars + totalKeywordChars;
+
+    const includedSections = [];
+    const skippedEntries = [];
+    let includedCardChars = 0;
+    let includedConstantChars = 0;
+    let includedKeywordChars = 0;
+    let budgetUsed = 0;
+
+    const tryInclude = (text, labelForSkip) => {
+        if (!text) return true;
+        if (limit !== null && budgetUsed + text.length > limit) {
+            if (labelForSkip) skippedEntries.push(labelForSkip);
+            return false;
+        }
+        includedSections.push(text);
+        budgetUsed += text.length;
+        return true;
+    };
+
+    // Card is always first
+    if (cardText) {
+        if (limit !== null && cardText.length > limit) {
+            const slice = cardText.slice(0, limit);
+            includedSections.push(slice);
+            includedCardChars = slice.length;
+            budgetUsed = slice.length;
+            skippedEntries.push('ส่วนท้ายของการ์ด/Greeting (เกินเพดาน)');
+        } else {
+            includedSections.push(cardText);
+            includedCardChars = cardText.length;
+            budgetUsed += cardText.length;
+        }
+    }
+
+    // Constant Lore
+    for (const item of constantItems) {
+        if (tryInclude(item.text, `Constant: ${item.title}`)) {
+            includedConstantChars += item.text.length;
+        }
+    }
+
+    // Keyword Lore
+    if (validScope === 'core') {
+        for (const item of keywordItems) {
+            skippedEntries.push(`Keyword: ${item.title}`);
+        }
+    } else {
+        for (const item of keywordItems) {
+            if (tryInclude(item.text, `Keyword: ${item.title}`)) {
+                includedKeywordChars += item.text.length;
+            }
+        }
+    }
+
+    const packetText = includedSections.join('\n\n');
+    const includedChars = includedCardChars + includedConstantChars + includedKeywordChars;
+    const coveragePct = totalCleanChars > 0 ? Math.min(100, Math.round((includedChars / totalCleanChars) * 100)) : 100;
+    const estTokens = Math.ceil(packetText.length / 3.2);
+
+    return {
+        scope: validScope,
+        limit,
+        packetText,
+        includedChars,
+        totalCleanChars,
+        codeStrippedChars,
+        coveragePct,
+        estTokens,
+        counts: {
+            constantTotal: constantItems.length,
+            keywordTotal: keywordItems.length,
+            skippedCount: skippedEntries.length,
+        },
+        breakdown: {
+            card: { included: includedCardChars, total: totalCardChars },
+            constantLore: { included: includedConstantChars, total: totalConstantChars },
+            keywordLore: { included: includedKeywordChars, total: totalKeywordChars },
+        },
+        skippedEntries,
+    };
+}
+
+/**
+ * Extracts the first valid JSON object from an AI response (strips <think> and markdown fences).
+ */
+export function extractJsonObject(raw) {
+    const clean = stripThinkingBlocks(raw)
+        .replace(/```(?:json)?\s*/gi, '')
+        .replace(/```/g, '')
+        .trim();
+
+    const start = clean.indexOf('{');
+    const end = clean.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) {
+        throw new Error('ไม่พบ JSON ในคำตอบของโมเดล');
+    }
+    return JSON.parse(clean.slice(start, end + 1));
+}
+
+/**
+ * Builds API Round 1 (Pre-Flight Profiler) system + user prompts.
+ */
+export function buildPreflightPrompts(scanPacket) {
+    const tagList = STANDARD_TAGS.map(t => t.name).join(', ');
+    const system = `You are a concise literary analyst configuring a Thai roleplay narrative engine ("Cadence").
+Read the character card and lore packet carefully and return ONLY one valid JSON object matching this exact schema (no prose outside JSON):
+{
+  "toggles": {
+    "writingStyle": "card" | "inner" | "camera" | "crisp",
+    "resistance": "card" | "open" | "prove" | "clash",
+    "length": "flow" | "compact" | "novel" | "full",
+    "pov": "card" | "third" | "second" | "first",
+    "hudBundle": "off" | "scene" | "romance" | "rpg"
+  },
+  "reason_th": "Short 1-2 sentence Thai explanation of why these toggles fit the bot",
+  "grounding": {
+    "theme_tone": "Concise Thai/EN theme and tone (1 short line)",
+    "period_era": "Concise period/era (1 short line)",
+    "setting": "Main starting setting and social atmosphere (1-2 short lines)",
+    "logic_boundaries": "World rules, power limits, or realism constraints (1-2 short lines)"
+  },
+  "tags": ["1 to 3 tags chosen STRICTLY from: ${tagList}"],
+  "opposition_status": "found" | "weak" | "none",
+  "opposition_note_th": "Short 1-sentence Thai note on whether a concrete antagonist/conflict exists"
+}
+CRITICAL RULES:
+- Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding". Keep grounding strictly spoiler-free and surface-level.
+- Choose "tags" strictly from the allowed 8 names.
+- Output raw JSON only.`;
+
+    const user = `Analyze this character packet (coverage ${scanPacket.coveragePct}%):\n\n${scanPacket.packetText || '(empty card)'}`;
+    return { system, user };
+}
+
+/**
+ * Strictly validates and sanitizes API Round 1 (Pre-Flight Profiler) JSON output.
+ */
+export function parsePreflightResponse(raw) {
+    const obj = extractJsonObject(raw);
+    const allowedTags = new Map(STANDARD_TAGS.map(t => [t.name.toLowerCase(), t.name]));
+
+    const rawToggles = obj.toggles && typeof obj.toggles === 'object' ? obj.toggles : {};
+    const toggles = {};
+    for (const key of ['writingStyle', 'resistance', 'length', 'pov', 'hudBundle']) {
+        const v = String(rawToggles[key] ?? '').trim();
+        if (isValidToggleValue(key, v, { allowInherit: false })) {
+            toggles[key] = v;
+        }
+    }
+
+    const g = obj.grounding && typeof obj.grounding === 'object' ? obj.grounding : {};
+    const grounding = {
+        theme_tone: String(g.theme_tone ?? '').trim(),
+        period_era: String(g.period_era ?? '').trim(),
+        setting: String(g.setting ?? '').trim(),
+        logic_boundaries: String(g.logic_boundaries ?? '').trim(),
+    };
+
+    const tags = [];
+    if (Array.isArray(obj.tags)) {
+        for (const t of obj.tags) {
+            const matched = allowedTags.get(String(t ?? '').trim().toLowerCase());
+            if (matched && !tags.includes(matched)) tags.push(matched);
+            if (tags.length >= 3) break;
+        }
+    }
+
+    const oppStatus = ['found', 'weak', 'none'].includes(obj.opposition_status)
+        ? obj.opposition_status
+        : 'none';
+
+    return {
+        toggles,
+        reason_th: String(obj.reason_th ?? '').trim(),
+        grounding,
+        tags,
+        opposition_status: oppStatus,
+        opposition_note_th: String(obj.opposition_note_th ?? '').trim(),
+    };
+}
+
+/**
+ * Builds API Round 2 (Opposition Generator) system + user prompts for the 3x3 matrix.
+ */
+export function buildOppositionPrompts({ kind = 'person', depth = 'surface', grounding = {}, charName = '', charSummary = '', userHint = '' } = {}) {
+    const validKind = ['person', 'faction', 'situation'].includes(kind) ? kind : 'person';
+    const validDepth = ['surface', 'active', 'hidden'].includes(depth) ? depth : 'surface';
+
+    const depthRules = validDepth === 'surface'
+        ? `- depth is "surface": Put the complete visible opposition profile in "zone_a_text" (concise Thai/EN, 2-4 lines) and set "ouroboros_seed_en" to null.`
+        : validDepth === 'active'
+            ? `- depth is "active": Put ONLY the publicly visible shell/friction in "zone_a_text" (2-3 lines, no secret agenda) and seal the hidden agenda, real leverage, and escalation beats in "ouroboros_seed_en" (terse English, 3-5 lines).`
+            : `- depth is "hidden": Keep "zone_a_text" 100% spoiler-free and nameless (either empty string "" or 1 subtle line of faint atmosphere only—NEVER mention any name, mastermind, or secret!). Seal the true identity, motive, clues, and reveal arc in "ouroboros_seed_en" (terse English, 4-6 lines).`;
+
+    const system = `You are a story architect crafting an organic opposition force for a Thai roleplay story.
+Return ONLY one valid JSON object (no prose outside JSON):
+{
+  "title_th": "Short Thai label for this opposition",
+  "summary_th": "1-2 sentence Thai summary for the player preview (spoiler-safe if hidden)",
+  "zone_a_text": "Text injected into Zone A according to depth rules",
+  "ouroboros_seed_en": "Terse English hidden seed for Ouroboros, or null when depth is surface"
+}
+Rules:
+- Kind: "${validKind}" (person = individual rival/antagonist, faction = institution/guild/house, situation = systemic threat/countdown/scarcity).
+${depthRules}
+- Fit the World Grounding and logic boundaries strictly. Do not break genre or era.`;
+
+    const groundingLines = [
+        grounding.theme_tone && `Theme/Tone: ${grounding.theme_tone}`,
+        grounding.period_era && `Era: ${grounding.period_era}`,
+        grounding.setting && `Setting: ${grounding.setting}`,
+        grounding.logic_boundaries && `Logic Boundaries: ${grounding.logic_boundaries}`,
+    ].filter(Boolean).join('\n');
+
+    const user = [
+        charName && `Character / Story: ${charName}`,
+        groundingLines && `World Grounding:\n${groundingLines}`,
+        charSummary && `Brief Context:\n${String(charSummary).slice(0, 2000)}`,
+        userHint && `Player preference / hint: ${userHint}`,
+    ].filter(Boolean).join('\n\n');
+
+    return { system, user };
+}
+
+/**
+ * Strictly validates API Round 2 (Opposition Generator) JSON output and enforces depth isolation.
+ */
+export function parseOppositionResponse(raw, { kind = 'person', depth = 'surface' } = {}) {
+    const obj = extractJsonObject(raw);
+    const validKind = ['person', 'faction', 'situation'].includes(kind) ? kind : 'person';
+    const validDepth = ['surface', 'active', 'hidden'].includes(depth) ? depth : 'surface';
+
+    const zoneAText = String(obj.zone_a_text ?? '').trim();
+    const rawSeed = obj.ouroboros_seed_en == null ? '' : String(obj.ouroboros_seed_en).trim();
+
+    return {
+        kind: validKind,
+        depth: validDepth,
+        title_th: String(obj.title_th ?? '').trim(),
+        summary_th: String(obj.summary_th ?? '').trim(),
+        zone_a_text: zoneAText,
+        // Enforce surface depth invariant: no Ouroboros seed when depth is 'surface'
+        ouroboros_seed_en: validDepth === 'surface' ? '' : rawSeed,
+    };
+}
+
+/**
+ * Checks whether Ouroboros already has locked fates or threads in this chat
+ * so Opposition Generator can advise the user on timing.
+ */
+export function checkOuroborosTiming(chatMetadata) {
+    const ouro = chatMetadata?.ouroboros;
+    if (!ouro || typeof ouro !== 'object') {
+        return { active: false, hasLockedFate: false, seedCount: 0, note: '' };
+    }
+    const fates = Array.isArray(ouro.fates) ? ouro.fates : [];
+    const seeds = Array.isArray(ouro.seeds) ? ouro.seeds : [];
+    const hasLockedFate = fates.some(f => f && (f.locked || f.status === 'locked' || f.state === 'locked'));
+    const note = hasLockedFate
+        ? 'Ouroboros ล็อกชะตาในแชทนี้แล้ว — หากสร้างฝ่ายตรงข้ามระดับลึกตอนนี้ แนะนำคัดลอก Seed ไปวางหรือเริ่มในแชท/ภาคใหม่เพื่อไม่ให้ทับโครงเดิม'
+        : seeds.length > 0
+            ? `Ouroboros เก็บปมไว้แล้ว ${seeds.length} ปม — สร้างฝ่ายตรงข้ามตอนนี้ยังสอดแทรกเข้าชะตาได้ทัน`
+            : '';
+    return { active: true, hasLockedFate, seedCount: seeds.length, note };
+}
+
+/** Helper to check which standard toggle options exist (for tests / UI). */
+export function toggleOptionLabel(key, value) {
+    const def = TOGGLE_DEFS.find(d => d.key === key);
+    return def?.options.find(o => o.value === value)?.label || String(value ?? '');
+}
