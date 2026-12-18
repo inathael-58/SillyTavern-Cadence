@@ -1,7 +1,9 @@
 /**
- * SillyTavern-Cadence — Runtime Entrypoint (Phase 1 + Phase 2 HUD)
+ * SillyTavern-Cadence — Full Runtime Entrypoint (Phase 1 + Phase 2 + Phase 3)
  * Type A: Thin-Core.json sentinel composer + 3-Tier Cascade + Model Adapter + Beat Mode
- *       + Composable <hud> Fold Engine + 3-Layer Zero-Flash Mask + Bottom Sheet #cad_hud.
+ *       + Composable <hud> Fold Engine + 3-Layer Zero-Flash Mask + Bottom Sheet #cad_hud
+ *       + Thai Anti-Rut Detector (Nudge Budget) + Pre-Flight Profiler + Opposition Generator
+ *       + Ecosystem Bridge (globalThis.Cadence).
  * Uses SillyTavern.getContext() only (no internal ST module imports).
  */
 
@@ -31,6 +33,23 @@ import {
     detectBuiltinHudEngine,
 } from './hud.js';
 import {
+    evaluateAntiRut,
+    countSlopGuardPromptLines,
+} from './antirut.js';
+import {
+    buildScanPacket,
+    buildPreflightPrompts,
+    parsePreflightResponse,
+    buildOppositionPrompts,
+    parseOppositionResponse,
+    checkOuroborosTiming,
+} from './preflight.js';
+import {
+    listConnectionProfiles,
+    loadCharacterLoreEntries,
+    callBackgroundModel,
+} from './ai.js';
+import {
     initLauncher,
     renderLauncher,
     updateLauncher,
@@ -57,6 +76,9 @@ const FILES = [
     'lib.js',
     'prompts.js',
     'hud.js',
+    'antirut.js',
+    'preflight.js',
+    'ai.js',
     'launcher.js',
     'ui.js',
     'style.css',
@@ -71,6 +93,15 @@ let genQuiet = false;
 let isGenerating = false;
 let streamObserver = null;
 let remoteVersion = null;
+let lastAntiRut = {
+    status: 'clean',
+    ruleId: null,
+    ruleLabel: '',
+    nudge: '',
+    triggered: [],
+    slopGuardLines: 0,
+    aycActive: false,
+};
 let lastTrace = {
     ts: 0,
     status: 'idle', // idle | applied | yielded | disabled | quiet
@@ -83,6 +114,8 @@ let lastTrace = {
     hudBundle: 'off',
     hudAutoYielded: false,
     strippedHudCount: 0,
+    antiRutStatus: 'clean',
+    antiRutRule: '',
     zoneAChars: 0,
     zoneCChars: 0,
     dryRun: false,
@@ -228,8 +261,9 @@ function getCurrentResolved() {
         builtinEngine,
     });
     const hudState = foldChatHudState(chat, hud.schema);
+    const ouroborosTiming = checkOuroborosTiming(ctx().chatMetadata);
 
-    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState };
+    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, ouroborosTiming };
 }
 
 function getOppositionSeed() {
@@ -243,34 +277,114 @@ function getOppositionSeed() {
     };
 }
 
+function emitOppositionUpdated(opposition) {
+    try {
+        ctx().eventSource?.emit?.('cadence:opposition_updated', {
+            kind: opposition.kind,
+            depth: opposition.depth,
+            seed: opposition.ouroboros_seed_en || null,
+        });
+    } catch { /* ignore */ }
+}
+
+// ───────────────────────── Ecosystem awareness (Slop Guard & As you command) ─────────────────────────
+
+function getSlopGuardLineCount() {
+    try {
+        const val = ctx().extensionPrompts?.['slop_guard']?.value;
+        return countSlopGuardPromptLines(val);
+    } catch {
+        return 0;
+    }
+}
+
+function isAsYouCommandActive() {
+    try {
+        const c = ctx();
+        const promptVal = c.extensionPrompts?.['as_you_command']?.value;
+        if (typeof promptVal === 'string' && promptVal.trim().length > 0) return true;
+        // Also check As you command's last-boss tail trace (when set to AFTER_PHI)
+        const trace = globalThis.AsYouCommand?.lastTrace?.();
+        if (trace && Number(trace.activeBoss) > 0 && Date.now() - Number(trace.ts || 0) < 30000) return true;
+        return false;
+    } catch {
+        return false;
+    }
+}
+
+// ───────────────────────── Phase 3 Pre-Flight & Opposition Runners ─────────────────────────
+
+async function runLocalPreScan({ scope, customCharLimit } = {}) {
+    const bot = currentBotInfo();
+    const { entries, books } = await loadCharacterLoreEntries(bot.char);
+    const packet = buildScanPacket({
+        char: bot.char,
+        loreEntries: entries,
+        scope: scope || getSettings().scanScope,
+        customCharLimit: customCharLimit !== undefined ? customCharLimit : getSettings().scanCharLimit,
+    });
+    return { packet, books };
+}
+
+async function runPreflightProfiler({ scanPacket, profileId, signal } = {}) {
+    const { system, user } = buildPreflightPrompts(scanPacket);
+    const { text, profileLabel } = await callBackgroundModel({
+        profileId: profileId || getSettings().preflightProfile,
+        system,
+        user,
+        maxTokens: 1600,
+        temperature: 0.2,
+        timeoutSec: 90,
+        signal,
+    });
+    const parsed = parsePreflightResponse(text);
+    return { parsed, profileLabel };
+}
+
+async function runOppositionGenerator({ kind, depth, userHint, profileId, signal } = {}) {
+    const { bot, world } = getCurrentResolved();
+    const { packet } = await runLocalPreScan({ scope: 'core' });
+    const { system, user } = buildOppositionPrompts({
+        kind,
+        depth,
+        grounding: world.grounding,
+        charName: bot.name,
+        charSummary: packet.packetText.slice(0, 2200),
+        userHint,
+    });
+    const { text, profileLabel } = await callBackgroundModel({
+        profileId: profileId || getSettings().oppositionProfile,
+        system,
+        user,
+        maxTokens: 1400,
+        temperature: 0.75,
+        timeoutSec: 90,
+        signal,
+    });
+    const parsed = parseOppositionResponse(text, { kind, depth });
+    return { parsed, profileLabel };
+}
+
 // ───────────────────────── 3-Layer Zero-Flash DOM Masking ─────────────────────────
 
-/**
- * Non-destructively masks <hud>...</hud> (and EOF partial <h / <hu / <hud during streaming)
- * inside a rendered .mes_text element without ever mutating ctx().chat[i].mes.
- */
 function maskHudInElement(mesTextEl, { streaming = false } = {}) {
     if (!mesTextEl) return;
 
-    // 1. Hide custom <hud> DOM elements if Markdown/DOMPurify kept them as tags
     mesTextEl.querySelectorAll('hud').forEach(node => {
         node.classList.add('cad-hud-masked');
     });
 
-    // 2. Hide fenced code blocks wrapping <hud>
     mesTextEl.querySelectorAll('pre').forEach(pre => {
         if (/<hud\b/i.test(pre.textContent || '')) {
             pre.classList.add('cad-hud-masked');
         }
     });
 
-    // Fast exit if no remaining text contains <hud or streaming EOF partial tag
     const fullText = mesTextEl.textContent || '';
     const hasHud = /<hud\b/i.test(fullText);
     const hasPartialEof = streaming && /<h(?:u(?:d)?)?$/i.test(fullText);
     if (!hasHud && !hasPartialEof) return;
 
-    // 3. Handle multi-paragraph escaped <hud>...</hud> blocks across direct children
     const children = [...mesTextEl.children];
     if (children.length) {
         let insideHud = false;
@@ -290,13 +404,9 @@ function maskHudInElement(mesTextEl, { streaming = false } = {}) {
             } else {
                 const closesHere = /<\/hud>/i.test(t);
                 if (closesHere) {
-                    // Strip everything up to and including </hud> in this closing block
                     const stripped = t.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '').trim();
-                    if (!stripped) {
-                        child.classList.add('cad-hud-masked');
-                    } else {
-                        child.textContent = stripped;
-                    }
+                    if (!stripped) child.classList.add('cad-hud-masked');
+                    else child.textContent = stripped;
                     insideHud = false;
                 } else {
                     child.classList.add('cad-hud-masked');
@@ -306,12 +416,10 @@ function maskHudInElement(mesTextEl, { streaming = false } = {}) {
         return;
     }
 
-    // Fallback: flat text nodes directly inside .mes_text
     maskTextNodesInSubtree(mesTextEl, streaming);
 }
 
 function maskTextNodesInSubtree(root, streaming) {
-    // Fast path: if the entire block's text is purely a <hud> block (with optional fences), hide the whole block.
     const whole = (root.textContent || '').trim();
     const reFull = streaming ? HUD_STREAM_MASK_RE : HUD_FINAL_HIDE_RE;
     reFull.lastIndex = 0;
@@ -320,7 +428,6 @@ function maskTextNodesInSubtree(root, streaming) {
         return;
     }
 
-    // Stateful walk across text nodes and <br> elements (ST's markdown renderer turns \n into <br>)
     let inHud = false;
     const nodes = [...root.childNodes];
     for (const node of nodes) {
@@ -414,19 +521,12 @@ function getBotTagNames() {
     return Array.isArray(ch.tags) ? ch.tags.filter(Boolean) : [];
 }
 
-async function toggleBotCardTag(tagName) {
+async function applyCardTagChanges(add = [], remove = []) {
     const c = ctx();
     const ch = currentChar();
-    if (!ch?.avatar) {
-        globalThis.toastr?.info('แท็กการ์ดใช้ได้กับแชทบอทเดี่ยวเท่านั้น', 'Cadence', { timeOut: 2200 });
-        return false;
-    }
+    if (!ch?.avatar || (!add.length && !remove.length)) return false;
 
     const existing = getBotTagNames();
-    const hasTag = existing.some(t => lc(t) === lc(tagName));
-    const add = hasTag ? [] : [tagName];
-    const remove = hasTag ? [tagName] : [];
-
     const map = c.tagMap;
     const tags = c.tags;
     if (map && tags) {
@@ -468,7 +568,7 @@ async function toggleBotCardTag(tagName) {
                 body: JSON.stringify({ avatar: ch.avatar, tags: nextNames, data: { tags: nextNames } }),
             });
         }
-    } catch { /* keep ST install tagMap update even if file merge fails */ }
+    } catch { /* keep ST install tagMap update */ }
 
     try {
         c.eventSource?.emit?.('cadence:tags_updated', { avatar: ch.avatar, added: add, removed: remove, tags: nextNames });
@@ -476,6 +576,17 @@ async function toggleBotCardTag(tagName) {
 
     refreshUI();
     return true;
+}
+
+async function toggleBotCardTag(tagName) {
+    const ch = currentChar();
+    if (!ch?.avatar) {
+        globalThis.toastr?.info('แท็กการ์ดใช้ได้กับแชทบอทเดี่ยวเท่านั้น', 'Cadence', { timeOut: 2200 });
+        return false;
+    }
+    const existing = getBotTagNames();
+    const hasTag = existing.some(t => lc(t) === lc(tagName));
+    return applyCardTagChanges(hasTag ? [] : [tagName], hasTag ? [tagName] : []);
 }
 
 // ───────────────────────── Type A Prompt Composition Hook ─────────────────────────
@@ -499,7 +610,23 @@ function onChatCompletionPromptReady(data) {
         }
         if (!Array.isArray(data?.chat)) return;
 
-        const { resolved, world, beatMode, modelName, hud, hudState } = getCurrentResolved();
+        const { resolved, world, beatMode, modelName, hud, hudState, chatMeta } = getCurrentResolved();
+        const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+        const botTurnCount = chat.filter(m => m && !m.is_user && !m.is_system).length;
+        const slopGuardLines = getSlopGuardLineCount();
+        const aycActive = isAsYouCommandActive();
+
+        const antiRutRes = evaluateAntiRut({
+            chat,
+            enabled: resolved.effective.antiRut === 'on',
+            beatSignal: beatModeSignal(beatMode),
+            aycActive,
+            slopGuardLines,
+            cooldowns: chatMeta?.antiRutCooldowns || {},
+            turnNumber: botTurnCount,
+        });
+        lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
+
         const zoneA = composeZoneA(resolved, {
             grounding: world.grounding,
             opposition: world.opposition,
@@ -507,15 +634,25 @@ function onChatCompletionPromptReady(data) {
             hudSchema: hud.schema,
         });
         const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
-        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock });
+        const extraBlocks = antiRutRes.nudge ? [antiRutRes.nudge] : [];
+        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock, extraBlocks });
 
         const res = applyCadenceToPromptMessages(data.chat, { zoneA, zoneC, stripHud: true });
+
+        // Persist updated Anti-Rut cooldowns only on real applied sends
+        if (res.applied && !isDry && antiRutRes.status === 'fired' && hasChat()) {
+            const cm = getChatMeta({ create: true });
+            if (cm) {
+                cm.antiRutCooldowns = antiRutRes.nextCooldowns;
+                saveChatMeta();
+            }
+        }
 
         lastTrace = {
             ts: Date.now(),
             status: res.applied ? 'applied' : 'yielded',
             reason: res.applied
-                ? `ทำงานปกติ (Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''})`
+                ? `ทำงานปกติ (Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''})`
                 : 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
             model: modelName,
             adapter: resolved.effective.activeAdapter,
@@ -525,11 +662,13 @@ function onChatCompletionPromptReady(data) {
             hudBundle: hud.schema.bundle,
             hudAutoYielded: hud.autoYielded,
             strippedHudCount: res.strippedHudCount || 0,
+            antiRutStatus: antiRutRes.status,
+            antiRutRule: antiRutRes.ruleLabel || '',
             zoneAChars: res.zoneAChars || 0,
             zoneCChars: res.zoneCChars || 0,
             dryRun: isDry,
         };
-        diagnostics?.diag(`prompt ${lastTrace.status}${isDry ? ' (dry)' : ''} model=${modelName || '-'} adapter=${lastTrace.adapter || 'none'} hud=${hud.schema.bundle} stripped=${res.strippedHudCount || 0} beat=${beatMode}`);
+        diagnostics?.diag(`prompt ${lastTrace.status}${isDry ? ' (dry)' : ''} adapter=${lastTrace.adapter || 'none'} hud=${hud.schema.bundle} rut=${antiRutRes.status}(${antiRutRes.ruleId || '-'}) beat=${beatMode}`);
         if (!isDry) refreshUI();
     } catch (err) {
         diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
@@ -542,7 +681,6 @@ function onMessageReceived() {
     stopStreamMaskObserver();
     maskVisibleChatMessages({ streaming: false });
 
-    // One-shot Ready bounces back to Auto after a real reply finishes.
     const current = getBeatMode();
     const next = nextBeatModeAfterReply(current);
     if (next !== current) {
@@ -669,7 +807,7 @@ function init() {
         frame: () => document.querySelector('#cad_overlay .cad-sheet'),
         state: () => {
             const { resolved, beatMode, modelName, hud, hudState } = getCurrentResolved();
-            return `enabled=${getSettings().enabled} trace=${lastTrace.status} model=${modelName || '-'} adapter=${resolved.effective.activeAdapter || 'none'}${resolved.effective.useFlashPatch ? '+flash' : ''} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount}`;
+            return `enabled=${getSettings().enabled} trace=${lastTrace.status} model=${modelName || '-'} adapter=${resolved.effective.activeAdapter || 'none'}${resolved.effective.useFlashPatch ? '+flash' : ''} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount} rut=${lastAntiRut.status}`;
         },
     });
 
@@ -687,7 +825,14 @@ function init() {
         setBeatMode,
         getBotTagNames,
         toggleBotCardTag,
+        applyCardTagChanges,
+        emitOppositionUpdated,
+        listConnectionProfiles,
+        runLocalPreScan,
+        runPreflightProfiler,
+        runOppositionGenerator,
         getLastTrace: () => lastTrace,
+        getAntiRutStatus: () => ({ ...lastAntiRut }),
         diagnostics,
         reloadWithFreshFiles,
         renderLauncher,
@@ -700,7 +845,6 @@ function init() {
         settings: getSettings,
         save: saveSettings,
         open: () => {
-            // Tap launcher: open #cad_hud Bottom Sheet when HUD is enabled, else open full overlay
             const { hud } = getCurrentResolved();
             if (hud.schema.enabled) openHudSheet();
             else openOverlay();
@@ -790,6 +934,7 @@ function init() {
         setBeatMode,
         getBeatSignal: () => beatModeSignal(getBeatMode()),
         getOppositionSeed,
+        getAntiRutStatus: () => ({ ...lastAntiRut }),
         getHudState: () => getCurrentResolved().hudState,
         getHudSchema: () => getCurrentResolved().hud.schema,
         getEffectiveConfig: () => getCurrentResolved().resolved,

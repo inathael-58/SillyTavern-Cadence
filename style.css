@@ -925,17 +925,46 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     border-radius: var(--cad-r-ctl);
 }
 
-/* Reduced Motion */
+/* Pre-Flight skipped entries disclosure */
+.cad-details {
+    font-size: 0.82em;
+    color: var(--cad-muted);
+}
+
+.cad-details summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--cad-fg);
+}
+
+.cad-skip-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-wrap: anywhere;
+}
+
+/* Reduced Motion (keep busy spinners turning slower) */
 body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher),
-body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher) * {
+body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher) *:not(.fa-spin) {
     animation: none !important;
     transition: none !important;
 }
 
+body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings) .fa-spin {
+    animation-duration: 2.4s !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
     :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher),
-    :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher) * {
+    :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher) *:not(.fa-spin) {
         animation: none !important;
         transition: none !important;
+    }
+
+    :is(#cad_overlay, #cad_hud, #cad_settings) .fa-spin {
+        animation-duration: 2.4s !important;
     }
 }

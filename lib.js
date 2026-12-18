@@ -26,7 +26,7 @@ import {
     stripHudFromPromptMessages,
 } from './hud.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const INHERIT = 'inherit';
 
 /**
@@ -105,7 +105,7 @@ export const TOGGLE_DEFS = Object.freeze([
     {
         key: 'antiRut',
         label: 'กันจังหวะซ้ำ',
-        hint: 'สแกนโครงสร้างเทิร์นฝั่ง JS (ทำงานเต็มรูปแบบในเฟส 3)',
+        hint: 'สแกนโครงสร้าง 6 กฎฝั่ง JS (0 โทเค็น · พักอัตโนมัติเมื่อใช้ As you command)',
         options: [
             { value: 'on', label: 'เปิด' },
             { value: 'off', label: 'ปิด' },
@@ -186,6 +186,10 @@ export const DEFAULTS = Object.freeze({
     launcherShape: 'circle',
     launcherPos: { x: 1, y: 0.48, edge: 'right' },
     lastTab: 'rhythm',
+    preflightProfile: 'main',
+    oppositionProfile: 'main',
+    scanScope: 'core',
+    scanCharLimit: 24000,
     global: { ...DEFAULT_GLOBAL_TOGGLES },
     hudCustom: { modules: { scene: true, vibe: false, rpg: false }, fields: [] },
     bots: {}, // keyed by botKey (avatar or group id): { toggles, grounding, opposition, hudCustom, hudForceEnable }
@@ -289,6 +293,12 @@ export function sanitizeBotEntry(raw) {
 export function sanitizeChatMeta(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const validBeat = BEAT_MODES.some(m => m.id === src.beatMode) ? src.beatMode : 'auto';
+    const cooldowns = {};
+    if (src.antiRutCooldowns && typeof src.antiRutCooldowns === 'object') {
+        for (const [k, v] of Object.entries(src.antiRutCooldowns)) {
+            if (Number.isFinite(Number(v))) cooldowns[k] = Number(v);
+        }
+    }
     return {
         beatMode: validBeat,
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
@@ -296,6 +306,7 @@ export function sanitizeChatMeta(raw) {
         opposition: src.opposition ? sanitizeOpposition(src.opposition) : null,
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: typeof src.hudForceEnable === 'boolean' ? src.hudForceEnable : null,
+        antiRutCooldowns: cooldowns,
     };
 }
 
@@ -315,6 +326,7 @@ export function sanitizeSettings(raw) {
         }
         : { ...DEFAULTS.launcherPos };
 
+    const scanLimitNum = Number(src.scanCharLimit);
     return {
         enabled: src.enabled !== false,
         thinkingHygiene: src.thinkingHygiene !== false,
@@ -323,6 +335,10 @@ export function sanitizeSettings(raw) {
         launcherShape: ['circle', 'rounded', 'square', 'drop'].includes(src.launcherShape) ? src.launcherShape : 'circle',
         launcherPos: pos,
         lastTab: ['rhythm', 'world', 'hud'].includes(src.lastTab) ? src.lastTab : 'rhythm',
+        preflightProfile: String(src.preflightProfile || 'main'),
+        oppositionProfile: String(src.oppositionProfile || 'main'),
+        scanScope: ['core', 'full', 'custom'].includes(src.scanScope) ? src.scanScope : 'core',
+        scanCharLimit: Number.isFinite(scanLimitNum) && scanLimitNum >= 0 ? Math.round(scanLimitNum) : DEFAULTS.scanCharLimit,
         global: sanitizeToggleLayer(src.global, { isGlobal: true }),
         hudCustom: sanitizeHudCustom(src.hudCustom),
         bots,
