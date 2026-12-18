@@ -29,7 +29,7 @@ import {
     stripHudFromPromptMessages,
 } from './hud.js';
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.3.2';
 export const INHERIT = 'inherit';
 
 /**
@@ -139,17 +139,49 @@ export const BEAT_MODES = Object.freeze([
     { id: 'lust', label: 'Lust', badge: 'Lust', title: 'เร่งความเข้มข้นทางกายแบบนิยายผู้ใหญ่', icon: 'fa-fire-flame-curved', sticky: true },
 ]);
 
-/** 8 standard ST Card Tags recommended by Cadence (aligned with Memory Hub modules). */
+/** 13 standard ST Card Tags recommended by Cadence (aligned with all 12 Memory Hub built-in modules + Slow-Burn). */
 export const STANDARD_TAGS = Object.freeze([
     { name: 'Romance', th: 'โรแมนซ์', memHub: 'ความสัมพันธ์ / โรแมนซ์' },
+    { name: 'Story', th: 'เนื้อเรื่อง', memHub: 'เนื้อเรื่อง / ดราม่า' },
     { name: 'Mystery', th: 'ปริศนา', memHub: 'ปริศนา / ความลับ' },
     { name: 'RPG', th: 'RPG', memHub: 'ระบบเกม / RPG' },
     { name: 'Politics', th: 'การเมือง', memHub: 'โลก / การเมือง / ฝ่าย' },
     { name: 'Slice of Life', th: 'ชีวิตประจำวัน', memHub: 'ชีวิตประจำวัน' },
     { name: 'Horror', th: 'สยองขวัญ', memHub: 'เอาชีวิตรอด / สยองขวัญ' },
     { name: 'Ensemble', th: 'หลายตัวละคร', memHub: 'หลายตัวละคร' },
+    { name: 'Time', th: 'เวลาในเรื่อง', memHub: 'เวลาในเรื่อง' },
+    { name: 'Status', th: 'แผงสเตตัส', memHub: 'แผงสเตตัส / ค่าความชอบ' },
+    { name: 'Mindgames', th: 'จิตวิทยา', memHub: 'จิตวิทยา / อำนาจต่อรอง' },
+    { name: 'Cultivation', th: 'บำเพ็ญเพียร', memHub: 'บำเพ็ญเพียร / พลังวิเศษ' },
     { name: 'Slow-Burn', th: 'ค่อยเป็นค่อยไป', memHub: '' },
 ]);
+
+/**
+ * Unions SillyTavern install tags (tagMap[avatar]) with embedded card tags (char.tags, char.data.tags),
+ * deduplicated case-insensitively while preserving first-seen casing.
+ */
+export function collectBotTagNames({ tagMap = null, tags = null, char = null } = {}) {
+    if (!char?.avatar) return [];
+    const allTags = Array.isArray(tags) ? tags : [];
+    const ids = Array.isArray(tagMap?.[char.avatar]) ? tagMap[char.avatar] : [];
+    const fromMap = ids
+        .map(id => allTags.find(t => t?.id === id)?.name)
+        .filter(Boolean);
+    const fromCard = [
+        ...(Array.isArray(char.tags) ? char.tags : []),
+        ...(Array.isArray(char.data?.tags) ? char.data.tags : []),
+    ].filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    for (const raw of [...fromMap, ...fromCard]) {
+        const name = String(raw).trim();
+        const key = name.toLowerCase();
+        if (!name || seen.has(key)) continue;
+        seen.add(key);
+        out.push(name);
+    }
+    return out;
+}
 
 export const DEFAULT_GLOBAL_TOGGLES = Object.freeze({
     writingStyle: 'card',

@@ -27,6 +27,7 @@ import {
     applyCadenceToPromptMessages,
     makePromptAnchor,
     applyModelSamplingToSettings,
+    collectBotTagNames,
 } from './lib.js';
 import {
     HUD_STREAM_MASK_RE,
@@ -516,14 +517,7 @@ const lc = s => String(s ?? '').trim().toLowerCase();
 function getBotTagNames() {
     const c = ctx();
     const ch = currentChar();
-    if (!ch?.avatar) return [];
-    const ids = c.tagMap?.[ch.avatar] ?? [];
-    const allTags = c.tags ?? [];
-    const fromMap = ids
-        .map(id => allTags.find(t => t.id === id)?.name)
-        .filter(Boolean);
-    if (fromMap.length) return fromMap;
-    return Array.isArray(ch.tags) ? ch.tags.filter(Boolean) : [];
+    return collectBotTagNames({ tagMap: c.tagMap, tags: c.tags, char: ch });
 }
 
 async function applyCardTagChanges(add = [], remove = []) {

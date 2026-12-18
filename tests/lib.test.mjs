@@ -17,6 +17,8 @@ import {
     makePromptAnchor,
     resolveSamplingProfile,
     applyModelSamplingToSettings,
+    STANDARD_TAGS,
+    collectBotTagNames,
 } from '../lib.js';
 import { SENTINEL_A, SENTINEL_C, PROVIDER_SAMPLING, buildProviderPreset } from '../prompts.js';
 
@@ -260,3 +262,30 @@ test('makePromptAnchor fingerprints first non-empty message cleanly', () => {
     assert.ok(a.startsWith('# Narrative Core'));
     assert.notEqual(a, makePromptAnchor([{ role: 'system', content: 'Other background prompt' }]));
 });
+
+test('STANDARD_TAGS covers all 12 Memory Hub modules plus Slow-Burn', () => {
+    const names = STANDARD_TAGS.map(t => t.name);
+    for (const req of ['Romance', 'Story', 'Mystery', 'RPG', 'Politics', 'Slice of Life', 'Horror', 'Ensemble', 'Time', 'Status', 'Mindgames', 'Cultivation', 'Slow-Burn']) {
+        assert.ok(names.includes(req), `Missing standard tag: ${req}`);
+    }
+    assert.equal(STANDARD_TAGS.length, 13);
+    assert.equal(STANDARD_TAGS.filter(t => t.memHub).length, 12);
+});
+
+test('collectBotTagNames unions ST tagMap and embedded card tags without case duplicates', () => {
+    const res = collectBotTagNames({
+        tagMap: { 'hero.png': ['t1', 't2'] },
+        tags: [
+            { id: 't1', name: 'Romance' },
+            { id: 't2', name: 'Slow-Burn' },
+        ],
+        char: {
+            avatar: 'hero.png',
+            tags: ['romance', 'Cultivation'],
+            data: { tags: ['Mindgames', 'cultivation', 'Status'] },
+        },
+    });
+    assert.deepEqual(res, ['Romance', 'Slow-Burn', 'Cultivation', 'Mindgames', 'Status']);
+    assert.deepEqual(collectBotTagNames({ char: null }), []);
+});
+

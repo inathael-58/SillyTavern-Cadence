@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.3.1** · default branch `main` · handoff written 2026-12-18.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.3.2** · default branch `main` · handoff written 2026-12-18.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.3.1"`).
+- `manifest.json` — ST extension manifest (`version: "0.3.2"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.1.json` — Universal Cache-First Chat Completion preset with `<!-- CADENCE:ZONE_A -->` and `<!-- CADENCE:ZONE_C -->` sentinels (no locked `chat_completion_source`).
 - `prompts.js` — Pure prompt templates, 5-family adapters + Flash-tier patch, Thai Prose Guard, provider sampling table, and `buildProviderPreset()`.
@@ -67,6 +67,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-18 Cadence 0.3.2: Cover all 12 Memory Hub modules in `STANDARD_TAGS`, auto-pair `Status` with `romance`/`rpg` HUD in Pre-Flight, and merge embedded card tags in `getBotTagNames()`
 - 2026-12-18 Cadence 0.3.1: Rename preset to Universal `Cadence v0.1.json` and auto-apply per-model sampling parameters via `CHAT_COMPLETION_SETTINGS_READY`
 - 2026-12-18 Cadence 0.3.0 (Phase 3): 6-rule Thai Anti-Rut + Nudge Budget, Local Coverage Meter, AI Pre-Flight Profiler, 3×3 Opposition Generator sub-views, Ecosystem Bridge
 - 2026-12-18 Cadence 0.2.0 (Phase 2): Composable `<hud>` 4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, and `#cad_hud` Bottom Sheet

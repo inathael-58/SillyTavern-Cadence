@@ -149,7 +149,7 @@ test('buildScanPacket computes Coverage Meter across core, full, and custom scop
     assert.ok(custom.skippedEntries.length > 0, 'Custom ceiling must disclose skipped entries');
 });
 
-test('parsePreflightResponse strictly validates toggle enums and standard 8 tags', () => {
+test('parsePreflightResponse strictly validates toggle enums, 13 standard tags, and pairs Status with romance/rpg HUD', () => {
     const raw = `<think>analyzing card</think>
 \`\`\`json
 {
@@ -168,7 +168,7 @@ test('parsePreflightResponse strictly validates toggle enums and standard 8 tags
     "setting": "เมืองหลวงท่ามกลางฝน",
     "logic_boundaries": "กำลังภายในมีขีดจำกัดและมีราคาต้องจ่าย"
   },
-  "tags": ["mystery", "Politics", "NotAllowedTag", "RPG", "Horror"],
+  "tags": ["mystery", "Mindgames", "NotAllowedTag", "Cultivation", "Horror"],
   "opposition_status": "weak",
   "opposition_note_th": "มีคู่แข่งเกริ่นไว้แต่ยังไม่มีแผนการชัดเจน"
 }
@@ -177,8 +177,26 @@ test('parsePreflightResponse strictly validates toggle enums and standard 8 tags
     assert.equal(parsed.toggles.writingStyle, 'inner');
     assert.equal(parsed.toggles.hudBundle, 'rpg');
     assert.equal(parsed.toggles.invalidKey, undefined);
-    assert.deepEqual(parsed.tags, ['Mystery', 'Politics', 'RPG'], 'Strictly mapped to max 3 allowed standard tags');
+    assert.deepEqual(
+        parsed.tags,
+        ['Mystery', 'Mindgames', 'Cultivation', 'Status'],
+        'Maps up to 3 core genre tags and pairs Status automatically when hudBundle is rpg',
+    );
     assert.equal(parsed.opposition_status, 'weak');
+
+    // romance HUD also pairs Status without duplicating if already returned
+    const rom = parsePreflightResponse(JSON.stringify({
+        toggles: { hudBundle: 'romance' },
+        tags: ['Romance', 'Status', 'Slow-Burn'],
+    }));
+    assert.deepEqual(rom.tags, ['Romance', 'Slow-Burn', 'Status']);
+
+    // scene/off HUD does NOT auto-add Status unless explicitly recommended
+    const sceneOnly = parsePreflightResponse(JSON.stringify({
+        toggles: { hudBundle: 'scene' },
+        tags: ['Story', 'Time', 'Politics', 'Horror'],
+    }));
+    assert.deepEqual(sceneOnly.tags, ['Story', 'Time', 'Politics']);
 });
 
 test('parseOppositionResponse enforces surface depth invariant (no Ouroboros seed) and preserves hidden seed', () => {
