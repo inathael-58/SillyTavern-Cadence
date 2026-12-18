@@ -8,6 +8,9 @@ import {
     buildHudZoneAInstruction,
     formatCurrentSceneState,
     maskHudTextForDisplay,
+    extractHudMaskLines,
+    normalizeForHudMatch,
+    isDomTextPartOfHud,
     stripHudFromPromptMessages,
     detectBuiltinHudEngine,
 } from '../hud.js';
@@ -188,3 +191,77 @@ test('Auto-Yield detects built-in bot engines (Nine Bells, Twin Rosary, TavernHe
     assert.equal(forced.autoYielded, false);
     assert.equal(forced.schema.enabled, true);
 });
+
+test('extractHudMaskLines extracts lines from last <hud>, ignores <think>, handles streaming unclosed <hud>, and returns null when absent', () => {
+    assert.equal(extractHudMaskLines('เนื้อเรื่องธรรมดาที่ไม่มี HUD เลยสักบรรทัด'), null);
+
+    const onlyInThink = '<think>draft\n<hud>\nloc: ไม่ควรดึง\n</hud>\n</think>\nเขายิ้มบางๆ แล้วเดินจากไป';
+    assert.equal(extractHudMaskLines(onlyInThink), null, 'Must ignore <hud> inside <think>');
+
+    const full = `<think>consider <hud>\nloc: WRONG\n</hud></think>
+เซราฟินก้มหน้าลงจนหงอนเรืองแสงจางๆ
+
+\`\`\`
+<hud>
+loc: ห้องนั่งเล่นชั้นสอง
+time: ช่วงค่ำ ฝนโปรยบางๆ
+cast: เซราฟิน, {{user}}
+</hud>
+\`\`\``;
+    const lines = extractHudMaskLines(full);
+    assert.deepEqual(lines, [
+        'loc: ห้องนั่งเล่นชั้นสอง',
+        'time: ช่วงค่ำ ฝนโปรยบางๆ',
+        'cast: เซราฟิน, {{user}}',
+    ]);
+
+    // Unclosed <hud> during streaming
+    const streamingRaw = 'เธอยิ้มให้เบาๆ\n<hud>\nloc: ระเบียงไม้\nmood: อบอุ่น';
+    assert.equal(extractHudMaskLines(streamingRaw, { streaming: false }), null);
+    assert.deepEqual(extractHudMaskLines(streamingRaw, { streaming: true }), [
+        'loc: ระเบียงไม้',
+        'mood: อบอุ่น',
+    ]);
+});
+
+test('isDomTextPartOfHud matches single-line <p>, multi-line <p> with <br>, Markdown-stripped text, streaming prefixes, and rejects normal prose with colons', () => {
+    const rawHudLines = [
+        'loc: *ห้องนั่งเล่น* ชั้นสอง',
+        'time: ช่วงค่ำ ฝนโปรย',
+        'cast: **เซราฟิน**, พ่อบ้าน (ambient)',
+        'mood: อบอุ่นปนเขิน',
+    ];
+
+    assert.equal(normalizeForHudMatch('**loc**:  *ห้องนั่งเล่น*  ชั้นสอง'), 'loc: ห้องนั่งเล่น ชั้นสอง');
+
+    // Single-line <p> (DOMPurify stripped <hud> tags, Showdown stripped * and **)
+    assert.equal(isDomTextPartOfHud('loc: ห้องนั่งเล่น ชั้นสอง', rawHudLines), true);
+    assert.equal(isDomTextPartOfHud('cast: เซราฟิน, พ่อบ้าน (ambient)', rawHudLines), true);
+
+    // Multi-line <p> joined by newline/space OR direct concatenation from <br>
+    assert.equal(
+        isDomTextPartOfHud('loc: ห้องนั่งเล่น ชั้นสอง\ntime: ช่วงค่ำ ฝนโปรย', rawHudLines),
+        true,
+    );
+    assert.equal(
+        isDomTextPartOfHud('loc: ห้องนั่งเล่น ชั้นสองtime: ช่วงค่ำ ฝนโปรย', rawHudLines),
+        true,
+    );
+
+    // Streaming prefix (DOM slightly behind or slightly ahead of liveStreamRaw)
+    assert.equal(isDomTextPartOfHud('mood: อบอุ่น', rawHudLines, { streaming: true }), true);
+    assert.equal(isDomTextPartOfHud('mood: อบอุ่นปนเขินมาก', rawHudLines, { streaming: true }), true);
+    assert.equal(isDomTextPartOfHud('mood: อบอุ่น', rawHudLines, { streaming: false }), false);
+
+    // Must NEVER match normal Thai story prose even if it contains colons
+    assert.equal(
+        isDomTextPartOfHud('เขาเงยหน้าขึ้นเอ่ยด้วยน้ำเสียงเรียบนิ่ง: "ถ้าอย่างนั้นก็ตกลงตามนี้"', rawHudLines),
+        false,
+    );
+    assert.equal(
+        isDomTextPartOfHud('เวลา: ผ่านไปเนิ่นนานจนแทบไม่รู้ตัวว่าค่ำแล้ว', rawHudLines, { streaming: true }),
+        false,
+    );
+    assert.equal(isDomTextPartOfHud('loc: ห้องนั่งเล่น ชั้นสอง', null), false);
+});
+
