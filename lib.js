@@ -17,6 +17,9 @@ import {
     POV_PROMPTS,
     BEAT_MODE_PROMPTS,
     buildWorldGroundingBlock,
+    MODEL_FAMILIES,
+    PROVIDER_SAMPLING,
+    REASONING_EFFORT_OPTIONS,
 } from './prompts.js';
 import {
     sanitizeCustomFields,
@@ -26,7 +29,7 @@ import {
     stripHudFromPromptMessages,
 } from './hud.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 export const INHERIT = 'inherit';
 
 /**
@@ -181,6 +184,7 @@ export const DEFAULT_HUD_CUSTOM = Object.freeze({
 export const DEFAULTS = Object.freeze({
     enabled: true,
     thinkingHygiene: true,
+    autoSampling: true,
     launcher: true,
     launcherSize: 46,
     launcherShape: 'circle',
@@ -191,6 +195,7 @@ export const DEFAULTS = Object.freeze({
     scanScope: 'core',
     scanCharLimit: 24000,
     global: { ...DEFAULT_GLOBAL_TOGGLES },
+    modelSampling: {}, // optional per-family overrides: { gemini: { temperature, top_p, min_p, max_tokens, reasoning_effort }, ... }
     hudCustom: { modules: { scene: true, vibe: false, rpg: false }, fields: [] },
     bots: {}, // keyed by botKey (avatar or group id): { toggles, grounding, opposition, hudCustom, hudForceEnable }
 });
@@ -310,6 +315,35 @@ export function sanitizeChatMeta(raw) {
     };
 }
 
+const VALID_EFFORTS = new Set(REASONING_EFFORT_OPTIONS.map(o => o.value));
+
+export function sanitizeModelSamplingOverrides(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    for (const fam of MODEL_FAMILIES) {
+        const entry = raw[fam];
+        if (!entry || typeof entry !== 'object') continue;
+        const clean = {};
+        if (entry.temperature !== '' && entry.temperature != null && Number.isFinite(Number(entry.temperature))) {
+            clean.temperature = Math.min(2, Math.max(0, Number(entry.temperature)));
+        }
+        if (entry.top_p !== '' && entry.top_p != null && Number.isFinite(Number(entry.top_p))) {
+            clean.top_p = Math.min(1, Math.max(0, Number(entry.top_p)));
+        }
+        if (entry.min_p !== '' && entry.min_p != null && Number.isFinite(Number(entry.min_p))) {
+            clean.min_p = Math.min(1, Math.max(0, Number(entry.min_p)));
+        }
+        if (entry.max_tokens !== '' && entry.max_tokens != null && Number.isFinite(Number(entry.max_tokens))) {
+            clean.max_tokens = Math.min(32768, Math.max(3072, Math.round(Number(entry.max_tokens))));
+        }
+        if (typeof entry.reasoning_effort === 'string' && VALID_EFFORTS.has(entry.reasoning_effort)) {
+            clean.reasoning_effort = entry.reasoning_effort;
+        }
+        if (Object.keys(clean).length) out[fam] = clean;
+    }
+    return out;
+}
+
 export function sanitizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const bots = {};
@@ -330,6 +364,7 @@ export function sanitizeSettings(raw) {
     return {
         enabled: src.enabled !== false,
         thinkingHygiene: src.thinkingHygiene !== false,
+        autoSampling: src.autoSampling !== false,
         launcher: src.launcher !== false,
         launcherSize: Number.isFinite(Number(src.launcherSize)) ? Math.min(72, Math.max(32, Math.round(Number(src.launcherSize)))) : DEFAULTS.launcherSize,
         launcherShape: ['circle', 'rounded', 'square', 'drop'].includes(src.launcherShape) ? src.launcherShape : 'circle',
@@ -340,6 +375,7 @@ export function sanitizeSettings(raw) {
         scanScope: ['core', 'full', 'custom'].includes(src.scanScope) ? src.scanScope : 'core',
         scanCharLimit: Number.isFinite(scanLimitNum) && scanLimitNum >= 0 ? Math.round(scanLimitNum) : DEFAULTS.scanCharLimit,
         global: sanitizeToggleLayer(src.global, { isGlobal: true }),
+        modelSampling: sanitizeModelSamplingOverrides(src.modelSampling),
         hudCustom: sanitizeHudCustom(src.hudCustom),
         bots,
     };
@@ -611,6 +647,126 @@ export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '',
         strippedHudCount,
         zoneAChars: zoneA.length,
         zoneCChars: zoneC.length,
+    };
+}
+
+/** Builds a lightweight fingerprint of the opening prompt message so CHAT_COMPLETION_SETTINGS_READY only touches real Cadence turns. */
+export function makePromptAnchor(messages) {
+    if (!Array.isArray(messages)) return '';
+    for (const m of messages) {
+        if (typeof m?.content === 'string' && m.content.trim()) {
+            return m.content.trim().slice(0, 160);
+        }
+    }
+    return '';
+}
+
+/**
+ * Resolves effective per-model sampling parameters from PROVIDER_SAMPLING defaults + user overrides + Thai-Native length.
+ * @param {{ family: string|null, length?: string, overrides?: Record<string, any>, hudEnabled?: boolean }} opts
+ */
+export function resolveSamplingProfile({ family = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
+    const famKey = family && PROVIDER_SAMPLING[family] ? family : 'core';
+    const base = PROVIDER_SAMPLING[famKey];
+    const ov = (family && overrides && typeof overrides === 'object' && overrides[family]) ? overrides[family] : {};
+
+    const reasoningEffort = ov.reasoning_effort || base.reasoning_effort || 'low';
+    const thinkingOff = reasoningEffort === 'off';
+
+    const defaultTemp = (thinkingOff && Number.isFinite(base.temperature_no_thinking))
+        ? base.temperature_no_thinking
+        : base.temperature;
+    const temperature = Number.isFinite(Number(ov.temperature)) ? Number(ov.temperature) : defaultTemp;
+
+    const topP = Number.isFinite(Number(ov.top_p)) ? Number(ov.top_p) : base.top_p;
+    const minP = Number.isFinite(Number(ov.min_p)) ? Number(ov.min_p) : (base.min_p || 0);
+
+    // Length-aware max_tokens (respects user override, never below 4096 when HUD is active)
+    let maxTokens;
+    if (Number.isFinite(Number(ov.max_tokens))) {
+        maxTokens = Math.round(Number(ov.max_tokens));
+    } else if (length === 'full') {
+        maxTokens = base.max_tokens_full || 8192;
+    } else if (length === 'compact' || length === 'flow') {
+        maxTokens = 4096;
+    } else {
+        maxTokens = base.openai_max_tokens || 6144;
+    }
+    if (hudEnabled && maxTokens < 4096) maxTokens = 4096;
+
+    return {
+        family: famKey,
+        label: base.label,
+        temperature,
+        top_p: topP,
+        min_p: minP,
+        frequency_penalty: base.frequency_penalty ?? 0,
+        presence_penalty: base.presence_penalty ?? 0,
+        max_tokens: maxTokens,
+        reasoning_effort: reasoningEffort,
+        omitTopP: Boolean(base.omitTopP) && !Number.isFinite(Number(ov.top_p)),
+        omitPenalties: Boolean(base.omitPenalties),
+    };
+}
+
+/**
+ * Applies resolved per-model sampling parameters onto a SillyTavern CHAT_COMPLETION_SETTINGS_READY payload.
+ * Provider-safe: omits top_p and penalties on Claude, omits min_p when 0, handles reasoning_effort cleanly.
+ */
+export function applyModelSamplingToSettings(payload, { family = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
+    if (!payload || typeof payload !== 'object') {
+        return { applied: false, reason: 'invalid_payload', summary: '' };
+    }
+
+    const p = resolveSamplingProfile({ family, length, overrides, hudEnabled });
+
+    payload.temperature = p.temperature;
+
+    if (p.omitTopP) {
+        delete payload.top_p;
+    } else {
+        payload.top_p = p.top_p;
+    }
+
+    if (p.min_p > 0) {
+        payload.min_p = p.min_p;
+    } else {
+        delete payload.min_p;
+    }
+
+    if (p.omitPenalties) {
+        delete payload.frequency_penalty;
+        delete payload.presence_penalty;
+    } else {
+        payload.frequency_penalty = p.frequency_penalty;
+        payload.presence_penalty = p.presence_penalty;
+    }
+
+    payload.max_tokens = p.max_tokens;
+    if ('max_completion_tokens' in payload) {
+        payload.max_completion_tokens = p.max_tokens;
+    }
+
+    if (p.reasoning_effort === 'off') {
+        payload.include_reasoning = false;
+        delete payload.reasoning_effort;
+    } else if (p.reasoning_effort !== 'keep') {
+        payload.reasoning_effort = p.reasoning_effort;
+    }
+
+    const parts = [
+        `T=${p.temperature}`,
+        p.omitTopP ? 'P=off' : `P=${p.top_p}`,
+        p.min_p > 0 ? `minP=${p.min_p}` : '',
+        `Max=${p.max_tokens}`,
+        p.reasoning_effort !== 'keep' ? `Effort=${p.reasoning_effort}` : '',
+    ].filter(Boolean);
+
+    return {
+        applied: true,
+        family: p.family,
+        params: p,
+        summary: parts.join(' · '),
     };
 }
 

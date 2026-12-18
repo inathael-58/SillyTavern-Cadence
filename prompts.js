@@ -234,11 +234,24 @@ export function buildWorldGroundingBlock(grounding, opposition) {
     return sections.join('\n\n');
 }
 
-/** Provider sampling defaults from Specification Section 10. */
+export const UNIVERSAL_PRESET_NAME = 'Cadence v0.1';
+export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.1.json';
+
+export const MODEL_FAMILIES = Object.freeze(['gemini', 'claude', 'gpt', 'deepseek', 'glm']);
+export const REASONING_EFFORT_OPTIONS = Object.freeze([
+    { value: 'keep', label: 'ตามค่า ST' },
+    { value: 'off', label: 'ปิด (Off)' },
+    { value: 'minimal', label: 'Minimal' },
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'high', label: 'High' },
+]);
+
+/** Provider sampling defaults from Specification Section 10 (auto-applied by extension). */
 export const PROVIDER_SAMPLING = Object.freeze({
     core: Object.freeze({
-        fileName: 'Thin-Core.json',
-        label: 'Thin-Core (กลาง)',
+        fileName: UNIVERSAL_PRESET_FILENAME,
+        label: 'Cadence v0.1 (Universal)',
         temperature: 0.9,
         top_p: 0.95,
         min_p: 0,
@@ -246,7 +259,7 @@ export const PROVIDER_SAMPLING = Object.freeze({
         presence_penalty: 0,
         reasoning_effort: 'low',
         openai_max_tokens: 6144,
-        chat_completion_source: 'openai',
+        max_tokens_full: 8192,
     }),
     gemini: Object.freeze({
         fileName: 'Cadence-Gemini.json',
@@ -258,20 +271,24 @@ export const PROVIDER_SAMPLING = Object.freeze({
         presence_penalty: 0,
         reasoning_effort: 'low',
         openai_max_tokens: 6144,
+        max_tokens_full: 8192,
         chat_completion_source: 'makersuite',
     }),
     claude: Object.freeze({
         fileName: 'Cadence-Claude.json',
         label: 'Claude Opus 5.5',
         temperature: 1.0,
+        temperature_no_thinking: 0.9,
         top_p: 1,
         min_p: 0,
         frequency_penalty: 0,
         presence_penalty: 0,
         reasoning_effort: 'low',
         openai_max_tokens: 6144,
+        max_tokens_full: 8192,
         chat_completion_source: 'claude',
         omitTopP: true,
+        omitPenalties: true,
     }),
     gpt: Object.freeze({
         fileName: 'Cadence-GPT.json',
@@ -283,6 +300,7 @@ export const PROVIDER_SAMPLING = Object.freeze({
         presence_penalty: 0,
         reasoning_effort: 'low',
         openai_max_tokens: 6144,
+        max_tokens_full: 8192,
         chat_completion_source: 'openai',
     }),
     deepseek: Object.freeze({
@@ -295,6 +313,7 @@ export const PROVIDER_SAMPLING = Object.freeze({
         presence_penalty: 0,
         reasoning_effort: 'low',
         openai_max_tokens: 6144,
+        max_tokens_full: 8192,
         chat_completion_source: 'deepseek',
     }),
     glm: Object.freeze({
@@ -307,19 +326,20 @@ export const PROVIDER_SAMPLING = Object.freeze({
         presence_penalty: 0,
         reasoning_effort: 'low',
         openai_max_tokens: 6144,
+        max_tokens_full: 8192,
         chat_completion_source: 'openai',
     }),
 });
 
 /**
- * Builds a SillyTavern Chat Completion preset JSON (Thin-Core or provider clone)
- * with Cache-First sentinel markers and legacy jailbreak disabled.
+ * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.1.json")
+ * or an optional provider-specific snapshot with Cache-First sentinel markers and legacy jailbreak disabled.
  */
 export function buildProviderPreset(familyId = 'core') {
     const cfg = PROVIDER_SAMPLING[familyId] || PROVIDER_SAMPLING.core;
 
     const preset = {
-        chat_completion_source: cfg.chat_completion_source,
+        ...(cfg.chat_completion_source ? { chat_completion_source: cfg.chat_completion_source } : {}),
         temperature: cfg.temperature,
         frequency_penalty: cfg.frequency_penalty,
         presence_penalty: cfg.presence_penalty,
