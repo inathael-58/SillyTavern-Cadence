@@ -38,7 +38,7 @@
       "name": "Cadence Zone A (Static Prefix)",
       "system_prompt": true,
       "role": "system",
-      "content": "<!-- CADENCE:ZONE_A -->",
+      "content": "[[CADENCE:ZONE_A]]",
       "marker": false,
       "injection_position": 0,
       "injection_depth": 4,
@@ -162,7 +162,7 @@
       "name": "Cadence Zone C (Dynamic Tail)",
       "system_prompt": true,
       "role": "system",
-      "content": "<!-- CADENCE:ZONE_C -->",
+      "content": "[[CADENCE:ZONE_C]]",
       "marker": false,
       "injection_position": 0,
       "injection_depth": 4,
@@ -171,6 +171,67 @@
     }
   ],
   "prompt_order": [
+    {
+      "character_id": 100000,
+      "order": [
+        {
+          "identifier": "cadence_zone_a",
+          "enabled": true
+        },
+        {
+          "identifier": "main",
+          "enabled": false
+        },
+        {
+          "identifier": "worldInfoBefore",
+          "enabled": true
+        },
+        {
+          "identifier": "personaDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charPersonality",
+          "enabled": true
+        },
+        {
+          "identifier": "scenario",
+          "enabled": true
+        },
+        {
+          "identifier": "worldInfoAfter",
+          "enabled": true
+        },
+        {
+          "identifier": "dialogueExamples",
+          "enabled": true
+        },
+        {
+          "identifier": "chatHistory",
+          "enabled": true
+        },
+        {
+          "identifier": "cadence_zone_c",
+          "enabled": true
+        },
+        {
+          "identifier": "nsfw",
+          "enabled": false
+        },
+        {
+          "identifier": "jailbreak",
+          "enabled": false
+        },
+        {
+          "identifier": "enhanceDefinitions",
+          "enabled": false
+        }
+      ]
+    },
     {
       "character_id": 100001,
       "order": [

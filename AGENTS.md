@@ -1,12 +1,12 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.3.2** · default branch `main` · handoff written 2026-12-18.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.3.3** · default branch `main` · handoff written 2026-12-18.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
 ## What it does
 
-Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT_COMPLETION_PROMPT_READY` composer + `CHAT_COMPLETION_SETTINGS_READY` per-model Auto-Sampling) for Thai roleplay & long-form fiction. Ships all 3 phases: Cache-First 3-zone prompt composition, Core Prompt 80%, 5-family Model Adapter 20% + Flash-tier patch + Zone C gate, automatic per-model sampling parameters (with per-family user overrides), Thai Prose Guard, 3-tier toggle cascade (`Global -> Bot -> Chat`), 5-state Beat Mode launcher, Composable `<hud>` (4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, `#cad_hud` Bottom Sheet), Thai-tuned 6-rule Anti-Rut Detector with Slop Guard Nudge Budget & AYC bypass, Local Coverage Meter + AI Pre-Flight Profiler, 3×3 AI Opposition Generator with Ouroboros Seed isolation, and `globalThis.Cadence` bridge.
+Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT_COMPLETION_PROMPT_READY` composer + `CHAT_COMPLETION_SETTINGS_READY` per-model Auto-Sampling) for Thai roleplay & long-form fiction. Ships all 3 phases: Cache-First 3-zone prompt composition, Core Prompt 80%, 5-family Model Adapter 20% + `gemini-4-helium` variant swap + Flash-tier patch + Zone C gate, automatic per-model & variant sampling parameters (with per-family user overrides), Thai Prose Guard, 3-tier toggle cascade (`Global -> Bot -> Chat`), 5-state Beat Mode launcher, Composable `<hud>` (4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, `#cad_hud` Bottom Sheet), Thai-tuned 6-rule Anti-Rut Detector with Slop Guard Nudge Budget & AYC bypass, Local Coverage Meter + AI Pre-Flight Profiler, 3×3 AI Opposition Generator with Ouroboros Seed isolation, and `globalThis.Cadence` bridge.
 
 ## Where its data lives
 
@@ -17,7 +17,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 ## Talks to
 
-- Exposes `globalThis.Cadence` (`version`, `open`, `close`, `openHud`, `closeHud`, `isHudOpen`, `getBeatMode`, `setBeatMode`, `getBeatSignal`, `getOppositionSeed`, `getAntiRutStatus`, `getHudState`, `getHudSchema`, `getEffectiveConfig`, `lastTrace`, `maskChatNow`, `reload`, `diag`).
+- Exposes `globalThis.Cadence` (`version`, `open`, `close`, `openHud`, `closeHud`, `isHudOpen`, `getBeatMode`, `setBeatMode`, `getBeatSignal`, `getOppositionSeed`, `getAntiRutStatus`, `getHudState`, `getHudSchema`, `getEffectiveConfig`, `getPresetStatus`, `lastTrace`, `maskChatNow`, `reload`, `diag`).
 - Emits `cadence:beat_mode_changed` (Ouroboros), `cadence:opposition_updated` (Ouroboros), and `cadence:tags_updated` (Memory Hub).
 - Reads `ctx().extensionPrompts['slop_guard']` for Nudge Budget and `ctx().extensionPrompts['as_you_command']` / `globalThis.AsYouCommand.lastTrace()` for Anti-Rut bypass.
 - Floating launcher `#cad_launcher` is Quick Dock compatible (`#qd_panel, #qd_arc`).
@@ -27,16 +27,16 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.3.2"`).
+- `manifest.json` — ST extension manifest (`version: "0.3.3"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
-- `presets/Cadence v0.1.json` — Universal Cache-First Chat Completion preset with `<!-- CADENCE:ZONE_A -->` and `<!-- CADENCE:ZONE_C -->` sentinels (no locked `chat_completion_source`).
-- `prompts.js` — Pure prompt templates, 5-family adapters + Flash-tier patch, Thai Prose Guard, provider sampling table, and `buildProviderPreset()`.
+- `presets/Cadence v0.1.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`).
+- `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, Thai Prose Guard, provider/variant sampling tables, and `buildProviderPreset()`.
 - `hud.js` — Pure Phase 2 `<hud>` tolerant parser, fold engine, Zone A/C formatters, EOF-safe masks, Cache-Safe API strip, and Auto-Yield detector.
 - `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and Lust pause.
-- `preflight.js` — Pure Phase 3 HTML/CSS noise stripper, Local Coverage Meter (`core`/`full`/`custom`), Pre-Flight Profiler & Opposition Generator prompt builders and strict JSON parsers, Ouroboros timing check.
+- `preflight.js` — Pure Phase 3 HTML/CSS noise stripper, Local Coverage Meter (`core`/`full`/`custom`), Pre-Flight Profiler & Opposition Generator prompt builders, strict JSON parsers + `sanitizeGroundingField()`, Ouroboros timing check.
 - `ai.js` — Connection Manager profile listing/calling (`sendRequest` / `generateRaw`) and linked Lorebook loader (`loadWorldInfo`).
-- `lib.js` — Pure state sanitization, model detection, 3-tier cascade, Beat Mode signals, Zone A/C composers, Type A Safe Auto-Yield sentinel injector, and per-model Auto-Sampling (`const VERSION` lives here).
-- `index.js` — ST runtime hooks (`CHAT_COMPLETION_PROMPT_READY`, `CHAT_COMPLETION_SETTINGS_READY`), Zero-Flash DOM masking, Anti-Rut integration, Pre-Flight/Opposition runners, card tag bridge, version check & reload, slash commands, `globalThis.Cadence`.
+- `lib.js` — Pure state sanitization, model/variant detection, 3-tier cascade, Beat Mode signals, Zone A/C composers, live preset inspector (`inspectActivePresetForCadence`), Type A sentinel + fallback injector (string & multimodal array), and per-model/variant Auto-Sampling (`const VERSION` lives here).
+- `index.js` — ST runtime hooks (`CHAT_COMPLETION_PROMPT_READY`, `CHAT_COMPLETION_SETTINGS_READY`), live preset status & event refresh, Zero-Flash DOM masking, Anti-Rut integration, Pre-Flight/Opposition runners, card tag bridge, version check & reload, slash commands, `globalThis.Cadence`.
 - `launcher.js` — Floating Beat Mode launcher (`#cad_launcher`), `visualViewport` px placement, edge-snapping drag, long-press `skipClick`.
 - `ui.js` — Settings drawer (`#cad_settings`) with Universal preset export & per-family sampling tuner, full-screen mobile overlay (`#cad_overlay`) with In-Panel Sub-Views (Pre-Flight & Opposition), and Bottom Sheet (`#cad_hud`).
 - `style.css` — One Visual System via `theme-palette.js` (`--cad-p-*`), `contain: inline-size` settings root, `100vh/100dvh` overlay & bottom sheet, zero `transform` on `position: fixed`.
@@ -56,7 +56,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 - **Never** register `CHAT_COMPLETION_PROMPT_READY` or `CHAT_COMPLETION_SETTINGS_READY` with `eventSource.makeLast()` — `As you command` owns the absolute bottom slot.
 - Always guard `CHAT_COMPLETION_SETTINGS_READY` with `makePromptAnchor(data.messages) === pendingSamplingTurn.anchor` so unrelated background `generateRaw()` calls (Ouroboros, Memory Hub, Slop Guard, Pre-Flight) are never modified.
 - Always skip `genQuiet` (`type === 'quiet'`) so background calls are untouched.
-- Strip Zone B `<hud>` blocks **before** replacing Zone A/C sentinels so Zone A instructions and Zone C `[Current Scene State]` stay intact.
+- Strip Zone B `<hud>` blocks **before** replacing Zone A/C sentinels or running fallback injection so Zone A instructions and Zone C `[Current Scene State]` stay intact.
 - Never mutate `ctx().chat[i].mes` when hiding `<hud>` in the DOM — Edit must keep showing the raw block.
 - Pre-Flight & Opposition Generator are In-Panel Sub-Views (never nested dialogs); `Escape` returns from sub-view before closing `#cad_overlay`.
 - One-shot `ready` Beat Mode must only bounce back to `auto` on a real `MESSAGE_RECEIVED`, never during `dryRun`.
@@ -67,6 +67,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-18 Cadence 0.3.3: Plain-text `[[CADENCE:ZONE_A/C]]` sentinels + preset fallback & live UI detection, `gemini-4-helium` adapter swap + Auto-Sampling, and Pre-Flight/Opposition Zone A hygiene sanitizer
 - 2026-12-18 Cadence 0.3.2: Cover all 12 Memory Hub modules in `STANDARD_TAGS`, auto-pair `Status` with `romance`/`rpg` HUD in Pre-Flight, and merge embedded card tags in `getBotTagNames()`
 - 2026-12-18 Cadence 0.3.1: Rename preset to Universal `Cadence v0.1.json` and auto-apply per-model sampling parameters via `CHAT_COMPLETION_SETTINGS_READY`
 - 2026-12-18 Cadence 0.3.0 (Phase 3): 6-rule Thai Anti-Rut + Nudge Budget, Local Coverage Meter, AI Pre-Flight Profiler, 3×3 Opposition Generator sub-views, Ecosystem Bridge
