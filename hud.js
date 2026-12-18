@@ -564,6 +564,80 @@ export function maskHudTextForDisplay(text, { streaming = false } = {}) {
 }
 
 /**
+ * Extracts non-empty lines from the LAST <hud> block in raw message text (outside thinking tags).
+ * Returns `null` when no <hud> block exists so DOM masking never guesses on normal prose.
+ */
+export function extractHudMaskLines(rawText, { streaming = false } = {}) {
+    const visible = stripThinkingBlocks(rawText);
+    const re = streaming
+        ? /<hud\b[^>]*>([\s\S]*?)(?:<\/hud>|$)/gi
+        : /<hud\b[^>]*>([\s\S]*?)<\/hud>/gi;
+
+    let last = null;
+    let match;
+    while ((match = re.exec(visible)) !== null) {
+        last = match[1];
+    }
+    if (last === null) return null;
+
+    const cleaned = last
+        .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
+        .replace(/\n?\s*(?:```|~~~)\s*$/i, '');
+
+    return cleaned
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line.length > 0 && !/^(?:```|~~~)[a-z0-9_-]*$/i.test(line));
+}
+
+/**
+ * Normalizes text for DOMPurify-safe HUD line comparison (strips Markdown markers Showdown may remove).
+ */
+export function normalizeForHudMatch(text) {
+    return String(text ?? '')
+        .replace(/[*_~`]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
+/**
+ * Returns true if `domText` matches a line (or contiguous lines) from `rawHudLines`.
+ * Supports single-line <p>, multi-line <p> joined by whitespace or <br>, and streaming prefixes.
+ */
+export function isDomTextPartOfHud(domText, rawHudLines, { streaming = false } = {}) {
+    if (!Array.isArray(rawHudLines) || !rawHudLines.length) return false;
+    const normDom = normalizeForHudMatch(domText);
+    if (!normDom) return false;
+
+    const normLines = rawHudLines.map(normalizeForHudMatch).filter(Boolean);
+    if (!normLines.length) return false;
+
+    // 1. Exact single-line match
+    if (normLines.includes(normDom)) return true;
+
+    // 2. Contiguous multi-line match (covers <p> with <br> with or without newlines)
+    for (let i = 0; i < normLines.length; i++) {
+        let joinedSpace = normLines[i];
+        let joinedCompact = normLines[i];
+        for (let j = i + 1; j < normLines.length; j++) {
+            joinedSpace += ' ' + normLines[j];
+            joinedCompact += normLines[j];
+            if (normDom === joinedSpace || normDom === joinedCompact) return true;
+        }
+        // 3. Streaming prefix check against any suffix ending at the last HUD line
+        if (streaming) {
+            const matchesPrefix = target =>
+                (normDom.length >= 2 && target.startsWith(normDom))
+                || (target.length >= 3 && normDom.startsWith(target) && normDom.length <= target.length + 32);
+            if (matchesPrefix(joinedSpace) || matchesPrefix(joinedCompact)) return true;
+        }
+    }
+
+    return false;
+}
+
+/**
  * Cache-Safe API Strip: strips <hud>...</hud> from ALL chat history messages in the API payload
  * (including the latest assistant message) so Zone B prefix stays byte-identical across turns.
  * Must run BEFORE Zone A / Zone C sentinel replacement.

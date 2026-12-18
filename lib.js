@@ -33,7 +33,7 @@ import {
     stripHudFromPromptMessages,
 } from './hud.js';
 
-export const VERSION = '0.3.3';
+export const VERSION = '0.3.4';
 export const INHERIT = 'inherit';
 
 /**
