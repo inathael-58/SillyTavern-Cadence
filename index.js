@@ -1,0 +1,561 @@
+/**
+ * SillyTavern-Cadence — Phase 1 Runtime Entrypoint
+ * Type A: Thin-Core.json sentinel composer + 3-Tier Cascade + Model Adapter + Beat Mode.
+ * Uses SillyTavern.getContext() only (no internal ST module imports).
+ */
+
+import { installThemePalette } from './theme-palette.js';
+import { createDiagnostics } from './diagnostics.js';
+import {
+    VERSION,
+    INHERIT,
+    BEAT_MODES,
+    sanitizeSettings,
+    sanitizeBotEntry,
+    sanitizeChatMeta,
+    resolveEffectiveConfig,
+    resolveWorldData,
+    beatModeSignal,
+    nextBeatModeAfterReply,
+    composeZoneA,
+    composeZoneC,
+    applyCadenceToPromptMessages,
+} from './lib.js';
+import {
+    initLauncher,
+    renderLauncher,
+    updateLauncher,
+    resetLauncherPos,
+} from './launcher.js';
+import { initUI, mountSettings, openOverlay, closeOverlay, isOverlayOpen, refreshUI } from './ui.js';
+
+const MODULE = 'cadence';
+const LOG = '[Cadence]';
+const BASE_URL = new URL('.', import.meta.url);
+const FILES = [
+    'manifest.json',
+    'index.js',
+    'lib.js',
+    'prompts.js',
+    'launcher.js',
+    'ui.js',
+    'style.css',
+    'theme-palette.js',
+    'float-colors.js',
+    'diagnostics.js',
+];
+
+const ctx = () => globalThis.SillyTavern?.getContext?.() ?? {};
+
+let genQuiet = false;
+let remoteVersion = null;
+let lastTrace = {
+    ts: 0,
+    status: 'idle', // idle | applied | yielded | disabled | quiet
+    reason: 'ยังไม่มีการส่งข้อความในรอบนี้',
+    model: '',
+    adapter: null,
+    isFlash: false,
+    thaiGuard: 'light',
+    beatMode: 'auto',
+    zoneAChars: 0,
+    zoneCChars: 0,
+    dryRun: false,
+};
+
+// ───────────────────────── state & context helpers ─────────────────────────
+
+function getSettings() {
+    const c = ctx();
+    const store = c.extensionSettings || (c.extensionSettings = {});
+    if (!store[MODULE] || typeof store[MODULE] !== 'object') {
+        store[MODULE] = sanitizeSettings({});
+    }
+    return store[MODULE];
+}
+
+function saveSettings() {
+    const c = ctx();
+    try { c.saveSettingsDebounced?.(); } catch { /* ignore */ }
+}
+
+function currentChar() {
+    const c = ctx();
+    if (c.groupId) return null;
+    const idx = Number(c.characterId);
+    if (!Number.isFinite(idx) || idx < 0) return null;
+    return c.characters?.[idx] ?? null;
+}
+
+function currentBotInfo() {
+    const c = ctx();
+    if (c.groupId) {
+        const g = (c.groups ?? []).find(x => x.id === c.groupId);
+        return { key: `group:${c.groupId}`, name: g?.name || 'กลุ่มแชท', isGroup: true, char: null };
+    }
+    const ch = currentChar();
+    if (ch?.avatar) {
+        return { key: ch.avatar, name: ch.name || ch.avatar, isGroup: false, char: ch };
+    }
+    return { key: '', name: '', isGroup: false, char: null };
+}
+
+function hasChat() {
+    const c = ctx();
+    return Boolean(c.getCurrentChatId?.());
+}
+
+function getBotEntry(botKey, { create = false } = {}) {
+    if (!botKey) return null;
+    const s = getSettings();
+    if (!s.bots || typeof s.bots !== 'object') s.bots = {};
+    if (!s.bots[botKey]) {
+        if (!create) return null;
+        s.bots[botKey] = sanitizeBotEntry({});
+    }
+    return s.bots[botKey];
+}
+
+function getChatMeta({ create = false } = {}) {
+    const c = ctx();
+    if (!hasChat() || !c.chatMetadata) return null;
+    if (!c.chatMetadata[MODULE]) {
+        if (!create) return null;
+        c.chatMetadata[MODULE] = sanitizeChatMeta({});
+    }
+    return c.chatMetadata[MODULE];
+}
+
+function saveChatMeta() {
+    const c = ctx();
+    try {
+        if (hasChat() && typeof c.saveMetadata === 'function') {
+            Promise.resolve(c.saveMetadata()).catch(() => null);
+        }
+    } catch { /* ignore */ }
+}
+
+function currentModelName() {
+    const c = ctx();
+    try {
+        if (c.mainApi === 'openai') {
+            const m = c.getChatCompletionModel?.();
+            if (m) return String(m);
+        }
+    } catch { /* fall through */ }
+    const status = String(c.onlineStatus ?? '');
+    return status === 'no_connection' ? '' : status;
+}
+
+function getBeatMode() {
+    const cm = getChatMeta({ create: false });
+    const mode = cm?.beatMode;
+    return BEAT_MODES.some(m => m.id === mode) ? mode : 'auto';
+}
+
+function setBeatMode(mode, { silent = false } = {}) {
+    const valid = BEAT_MODES.some(m => m.id === mode) ? mode : 'auto';
+    if (!hasChat()) {
+        if (!silent) globalThis.toastr?.info('เปิดแชทก่อนจึงจะเปลี่ยนโหมดจังหวะได้', 'Cadence', { timeOut: 2500 });
+        return false;
+    }
+    const cm = getChatMeta({ create: true });
+    const prev = cm.beatMode || 'auto';
+    cm.beatMode = valid;
+    saveChatMeta();
+
+    const sig = beatModeSignal(valid);
+    try {
+        ctx().eventSource?.emit?.('cadence:beat_mode_changed', { prev, mode: valid, signal: sig });
+    } catch { /* ignore */ }
+
+    updateLauncher();
+    refreshUI();
+
+    if (!silent && prev !== valid) {
+        const def = BEAT_MODES.find(m => m.id === valid);
+        globalThis.toastr?.info(`โหมดจังหวะ: ${def?.label || valid}`, 'Cadence', { timeOut: 1800 });
+    }
+    return true;
+}
+
+function getCurrentResolved() {
+    const s = getSettings();
+    const bot = currentBotInfo();
+    const botEntry = getBotEntry(bot.key, { create: false });
+    const chatMeta = getChatMeta({ create: false });
+    const modelName = currentModelName();
+    const resolved = resolveEffectiveConfig({
+        global: s.global,
+        bot: botEntry?.toggles,
+        chat: chatMeta?.toggles,
+        modelName,
+    });
+    const world = resolveWorldData(botEntry, chatMeta);
+    const beatMode = getBeatMode();
+    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode };
+}
+
+function getOppositionSeed() {
+    const { world } = getCurrentResolved();
+    const seed = String(world.opposition?.ouroboros_seed_en ?? '').trim();
+    if (!seed) return null;
+    return {
+        kind: world.opposition.kind,
+        depth: world.opposition.depth,
+        seed,
+    };
+}
+
+// ───────────────────────── ST Card Tags bridge (Memory Hub compatible) ─────────────────────────
+
+const lc = s => String(s ?? '').trim().toLowerCase();
+
+function getBotTagNames() {
+    const c = ctx();
+    const ch = currentChar();
+    if (!ch?.avatar) return [];
+    const ids = c.tagMap?.[ch.avatar] ?? [];
+    const allTags = c.tags ?? [];
+    const fromMap = ids
+        .map(id => allTags.find(t => t.id === id)?.name)
+        .filter(Boolean);
+    if (fromMap.length) return fromMap;
+    return Array.isArray(ch.tags) ? ch.tags.filter(Boolean) : [];
+}
+
+async function toggleBotCardTag(tagName) {
+    const c = ctx();
+    const ch = currentChar();
+    if (!ch?.avatar) {
+        globalThis.toastr?.info('แท็กการ์ดใช้ได้กับแชทบอทเดี่ยวเท่านั้น', 'Cadence', { timeOut: 2200 });
+        return false;
+    }
+
+    const existing = getBotTagNames();
+    const hasTag = existing.some(t => lc(t) === lc(tagName));
+    const add = hasTag ? [] : [tagName];
+    const remove = hasTag ? [tagName] : [];
+
+    const map = c.tagMap;
+    const tags = c.tags;
+    if (map && tags) {
+        const gone = new Set(remove.map(lc));
+        map[ch.avatar] = (map[ch.avatar] ?? []).filter(id => !gone.has(lc(tags.find(t => t.id === id)?.name)));
+        for (const name of add) {
+            let tag = tags.find(t => lc(t.name) === lc(name));
+            if (!tag) {
+                tag = {
+                    id: globalThis.crypto?.randomUUID?.() ?? `cad_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                    name,
+                    folder_type: 'NONE',
+                    filter_state: 'UNDEFINED',
+                    sort_order: Math.max(0, ...tags.map(t => t.sort_order ?? 0)) + 1,
+                    is_hidden_on_character_card: false,
+                    color: '',
+                    color2: '',
+                    create_date: Date.now(),
+                };
+                tags.push(tag);
+            }
+            if (!map[ch.avatar].includes(tag.id)) map[ch.avatar].push(tag.id);
+        }
+        saveSettings();
+    }
+
+    // Mirror onto card attributes in background (keeps user's other tags intact)
+    const gone = new Set(remove.map(lc));
+    const nextNames = [
+        ...existing.filter(t => !gone.has(lc(t))),
+        ...add.filter(t => !existing.some(x => lc(x) === lc(t))),
+    ];
+    try {
+        ch.tags = nextNames;
+        if (ch.data) ch.data.tags = nextNames;
+        if (typeof c.getRequestHeaders === 'function') {
+            await fetch('/api/characters/merge-attributes', {
+                method: 'POST',
+                headers: c.getRequestHeaders(),
+                body: JSON.stringify({ avatar: ch.avatar, tags: nextNames, data: { tags: nextNames } }),
+            });
+        }
+    } catch { /* keep ST install tagMap update even if file merge fails */ }
+
+    try {
+        c.eventSource?.emit?.('cadence:tags_updated', { avatar: ch.avatar, added: add, removed: remove, tags: nextNames });
+    } catch { /* ignore */ }
+
+    refreshUI();
+    return true;
+}
+
+// ───────────────────────── Type A Prompt Composition Hook ─────────────────────────
+
+/**
+ * Registered normally (never makeLast) so As you command always stays at the very bottom.
+ * Yields safely whenever the active preset does not contain Cadence sentinel markers.
+ */
+function onChatCompletionPromptReady(data) {
+    try {
+        const s = getSettings();
+        const isDry = Boolean(data?.dryRun);
+
+        if (!s.enabled) {
+            lastTrace = { ...lastTrace, ts: Date.now(), status: 'disabled', reason: 'ปิดใช้งาน Cadence อยู่', dryRun: isDry };
+            return;
+        }
+        if (genQuiet) {
+            lastTrace = { ...lastTrace, ts: Date.now(), status: 'quiet', reason: 'ข้าม background / quiet generation', dryRun: isDry };
+            return;
+        }
+        if (!Array.isArray(data?.chat)) return;
+
+        const { resolved, world, beatMode, modelName } = getCurrentResolved();
+        const zoneA = composeZoneA(resolved, {
+            grounding: world.grounding,
+            opposition: world.opposition,
+            thinkingHygiene: s.thinkingHygiene,
+        });
+        const zoneC = composeZoneC(resolved, { beatMode });
+
+        const res = applyCadenceToPromptMessages(data.chat, { zoneA, zoneC });
+
+        lastTrace = {
+            ts: Date.now(),
+            status: res.applied ? 'applied' : 'yielded',
+            reason: res.applied
+                ? `ทำงานปกติ (Zone A ${res.zoneAChars} อักษร · Zone C ${res.zoneCChars} อักษร)`
+                : 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
+            model: modelName,
+            adapter: resolved.effective.activeAdapter,
+            isFlash: resolved.effective.useFlashPatch,
+            thaiGuard: resolved.effective.activeThaiGuard,
+            beatMode,
+            zoneAChars: res.zoneAChars || 0,
+            zoneCChars: res.zoneCChars || 0,
+            dryRun: isDry,
+        };
+        diagnostics?.diag(`prompt ${lastTrace.status}${isDry ? ' (dry)' : ''} model=${modelName || '-'} adapter=${lastTrace.adapter || 'none'} beat=${beatMode}`);
+        if (!isDry) refreshUI();
+    } catch (err) {
+        diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
+    }
+}
+
+function onMessageReceived() {
+    if (genQuiet) return;
+    // One-shot Ready bounces back to Auto after a real reply finishes.
+    const current = getBeatMode();
+    const next = nextBeatModeAfterReply(current);
+    if (next !== current) {
+        setBeatMode(next, { silent: true });
+        diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
+    }
+}
+
+// ───────────────────────── version check & cache-busting reload ─────────────────────────
+
+async function fetchRemoteVersion() {
+    try {
+        const res = await fetch(new URL('manifest.json', BASE_URL), { cache: 'no-store' });
+        if (!res.ok) return null;
+        const j = await res.json();
+        return j?.version ? String(j.version) : null;
+    } catch {
+        return null;
+    }
+}
+
+async function checkVersion() {
+    remoteVersion = await fetchRemoteVersion();
+    const line = document.getElementById('cad_version_line');
+    if (line) {
+        line.textContent = remoteVersion && remoteVersion !== VERSION
+            ? `กำลังรัน v${VERSION} · ติดตั้งไว้ v${remoteVersion} (กด โหลดเวอร์ชันล่าสุด)`
+            : `กำลังรัน v${VERSION}`;
+    }
+    if (remoteVersion && remoteVersion !== VERSION) {
+        globalThis.toastr?.info(
+            `ติดตั้ง v${remoteVersion} ไว้แล้ว แต่หน้านี้ยังรัน v${VERSION}<br>แตะที่นี่เพื่อโหลดเวอร์ชันใหม่`,
+            'Cadence',
+            { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: false, onclick: reloadWithFreshFiles },
+        );
+    }
+}
+
+async function reloadWithFreshFiles() {
+    try {
+        globalThis.toastr?.info('กำลังดึงไฟล์ใหม่…', 'Cadence', { timeOut: 2000 });
+        const c = ctx();
+        await Promise.all([
+            Promise.resolve(typeof c.saveSettings === 'function' ? c.saveSettings() : null).catch(() => null),
+            Promise.resolve(typeof c.saveMetadata === 'function' && hasChat() ? c.saveMetadata() : null).catch(() => null),
+            ...FILES.map(f => fetch(new URL(f, BASE_URL), { cache: 'reload' }).catch(() => null)),
+        ]);
+    } finally {
+        location.reload();
+    }
+}
+
+// ───────────────────────── diagnostics, wand menu, slash commands ─────────────────────────
+
+let diagnostics = null;
+
+function mountWandMenu() {
+    const menu = document.getElementById('extensionsMenu');
+    if (!menu || document.getElementById('cad_wand_btn')) return;
+    const item = document.createElement('div');
+    item.id = 'cad_wand_btn';
+    item.className = 'list-group-item flex-container flexGap5 interactable';
+    item.tabIndex = 0;
+    item.innerHTML = '<i class="fa-solid fa-wave-square"></i><span>Cadence</span>';
+    item.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        openOverlay();
+    });
+    menu.appendChild(item);
+}
+
+function registerCommands() {
+    const { SlashCommandParser, SlashCommand } = ctx();
+    if (!SlashCommandParser?.addCommandObject || !SlashCommand?.fromProps) return;
+    try {
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'cad',
+            helpString: 'เปิดแผงควบคุม Cadence',
+            returns: 'nothing',
+            callback: () => { openOverlay(); return ''; },
+        }));
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'cad-hud',
+            helpString: 'เปิดหน้า HUD ของ Cadence',
+            returns: 'nothing',
+            callback: () => { openOverlay('hud'); return ''; },
+        }));
+    } catch (err) {
+        console.warn(LOG, 'registerCommands', err);
+    }
+    diagnostics?.registerCommand(ctx(), 'cad-debug');
+}
+
+// ───────────────────────── bootstrap ─────────────────────────
+
+function init() {
+    try {
+        installThemePalette({ prefix: 'cad' });
+    } catch (err) {
+        console.warn(LOG, 'theme palette', err);
+    }
+
+    // Ensure settings are sanitized on startup
+    const c = ctx();
+    const store = c.extensionSettings || (c.extensionSettings = {});
+    store[MODULE] = sanitizeSettings(store[MODULE]);
+
+    diagnostics = createDiagnostics({
+        name: 'Cadence',
+        version: VERSION,
+        baseUrl: BASE_URL,
+        open: () => openOverlay(),
+        close: () => closeOverlay(),
+        isOpen: () => isOverlayOpen(),
+        overlay: () => document.getElementById('cad_overlay'),
+        frame: () => document.querySelector('#cad_overlay .cad-sheet'),
+        state: () => {
+            const { resolved, beatMode, modelName } = getCurrentResolved();
+            return `enabled=${getSettings().enabled} trace=${lastTrace.status} model=${modelName || '-'} adapter=${resolved.effective.activeAdapter || 'none'}${resolved.effective.useFlashPatch ? '+flash' : ''} guard=${resolved.effective.activeThaiGuard} beat=${beatMode}`;
+        },
+    });
+
+    initUI({
+        version: VERSION,
+        getSettings,
+        saveSettings,
+        currentBotInfo,
+        hasChat,
+        getBotEntry,
+        getChatMeta,
+        saveChatMeta,
+        getCurrentResolved,
+        getBeatMode,
+        setBeatMode,
+        getBotTagNames,
+        toggleBotCardTag,
+        getLastTrace: () => lastTrace,
+        diagnostics,
+        reloadWithFreshFiles,
+        renderLauncher,
+        resetLauncherPos,
+        checkVersion,
+        inheritToken: INHERIT,
+    });
+
+    initLauncher({
+        settings: getSettings,
+        save: saveSettings,
+        open: () => openOverlay(),
+        beatMode: getBeatMode,
+        title: () => {
+            const def = BEAT_MODES.find(m => m.id === getBeatMode()) || BEAT_MODES[0];
+            return `Cadence · ${def.label}`;
+        },
+    });
+
+    mountSettings();
+    mountWandMenu();
+    renderLauncher();
+    registerCommands();
+
+    const { eventSource, eventTypes: E } = ctx();
+    if (eventSource && E) {
+        if (E.GENERATION_STARTED) {
+            eventSource.on(E.GENERATION_STARTED, type => { genQuiet = type === 'quiet'; });
+        }
+        if (E.GENERATION_ENDED) {
+            eventSource.on(E.GENERATION_ENDED, () => { genQuiet = false; });
+        }
+        if (E.GENERATION_STOPPED) {
+            eventSource.on(E.GENERATION_STOPPED, () => { genQuiet = false; });
+        }
+        if (E.CHAT_COMPLETION_PROMPT_READY) {
+            // Normal .on() — never makeLast so As you command stays last
+            eventSource.on(E.CHAT_COMPLETION_PROMPT_READY, onChatCompletionPromptReady);
+        }
+        if (E.MESSAGE_RECEIVED) {
+            eventSource.on(E.MESSAGE_RECEIVED, onMessageReceived);
+        }
+        if (E.CHAT_CHANGED) {
+            eventSource.on(E.CHAT_CHANGED, () => {
+                genQuiet = false;
+                updateLauncher();
+                refreshUI();
+                checkVersion();
+            });
+        }
+    }
+
+    globalThis.Cadence = {
+        version: VERSION,
+        open: openOverlay,
+        close: closeOverlay,
+        getBeatMode,
+        setBeatMode,
+        getBeatSignal: () => beatModeSignal(getBeatMode()),
+        getOppositionSeed,
+        getEffectiveConfig: () => getCurrentResolved().resolved,
+        lastTrace: () => ({ ...lastTrace }),
+        reload: reloadWithFreshFiles,
+        diag: () => diagnostics?.run(),
+    };
+
+    checkVersion();
+}
+
+if (typeof globalThis.jQuery === 'function') {
+    globalThis.jQuery(() => init());
+} else if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => init(), { once: true });
+} else {
+    init();
+}

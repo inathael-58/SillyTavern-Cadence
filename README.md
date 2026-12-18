@@ -1,0 +1,47 @@
+# Cadence (SillyTavern-Cadence)
+
+แกนกลางด้านภาษา จังหวะ และสถานะหน้าฉากสำหรับนิยายและโรลเพลย์ภาษาไทยบน **SillyTavern** และ **TauriTavern** (ออกแบบเพื่อใช้งานบนมือถือ iPhone/iPad เป็นหลัก)
+
+ทำงานแบบ **Type A (`Thin-Core.json` + Extension Composer)** เพื่อให้ Prompt Cache ติดเต็มทุกเทิร์น หลบทางอัตโนมัติเมื่อสลับไปใช้พรีเซตอื่น และแบ่งเขตการทำงานกับ **Memory Hub**, **Ouroboros**, **Slop Guard**, **As you command** และ **Preset Formatting** โดยไม่ตีกัน
+
+---
+
+## ความสามารถในเฟส 1 (v0.1.0)
+
+- **Cache-First 3 Zones (`Thin-Core.json`):** วางส่วนคงที่ไว้โซน A บนสุดก่อน World Info และส่งเฉพาะส่วนที่เปลี่ยนรายเทิร์นลงโซน C หลังประวัติแชท
+- **Safe Auto-Yield:** หากแชทสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะพรอมต์
+- **Core Prompt 80% + Thai-Native Craft:** เน้นอิสระโครงสร้างย่อหน้า ไม่ยึดสูตรตายตัว ขยายฉากแนวตั้งโดยไม่โรลแทน `{{user}}`
+- **Model Adapter 20% + Flash-Tier Sub-Patch + Zone C Gate:** ตรวจจับชื่อโมเดลอัตโนมัติ 5 ค่าย (**Gemini 3.6–4.x**, **Claude Opus 5.5**, **GPT 5.5**, **DeepSeek 4.1 Flash**, **GLM 5.2**) พร้อมเสริมวินัยสำหรับรุ่น `flash / mini / lite` และบรรทัดเตือนความจำในโซน C
+- **Thinking Language & Hygiene:** บังคับให้ Native Reasoning คิดเป็นอังกฤษย่อแบบกระชับแล้วเขียนคำตอบเป็นภาษาไทยธรรมชาติ
+- **เกราะภาษาไทย (`เบา` / `เต็ม` / `ปิด`):** จับคู่อัตโนมัติตามค่ายโมเดล (`Gemini/Claude → เบา`, `GPT/DeepSeek/GLM → เต็ม`)
+- **ระบบ Toggle 3 ชั้น (`ค่าฐาน → บอทนี้ → แชทนี้`):** ปรับสไตล์การเขียน แรงต้านตัวละคร ความยาวต่อเทิร์นแบบไทย มุมมอง (POV) และโมดูลย่อยแยกรายบอทและรายแชทได้
+- **Beat Mode 5 สถานะบนปุ่มลอย:** `Auto` · `Hold Beat` · `Ready` *(One-shot ดีดกลับ Auto หลังจบ 1 เทิร์น)* · `Drive` · `Lust` — เปลี่ยนได้ใน 2 แตะ พร้อมส่งสัญญาณเชื่อม Ouroboros
+- **World Grounding, แท็กการ์ดมาตรฐาน 8 คำ และ Opposition Seed:** กรอกเองได้ฟรี 100% ติด/ถอดแท็กการ์ดเชื่อม Memory Hub และแยกความลึกฝ่ายตรงข้าม (`ตื้น` / `กลาง` / `ลึก`) ไม่หลุดสปอยล์ลงโซน A
+- **ส่งออกไฟล์พรีเซตรายค่ายได้ทันที:** กดส่งออก `Thin-Core.json` หรือรุ่นปรับ Sampling สำหรับทั้ง 5 ค่ายได้จากหน้าตั้งค่า
+
+---
+
+## การติดตั้งและเริ่มใช้งาน
+
+1. เปิด SillyTavern → **Extensions** → **Install extension** แล้ววาง URL ของรีโปนี้:
+   ```text
+   https://github.com/inathael-58/SillyTavern-Cadence
+   ```
+2. เปิด **Extensions → Cadence → ไฟล์พรีเซต Thin-Core** เลือกรุ่นที่ต้องการ (`Thin-Core` หรือรุ่นประจำค่าย) แล้วกด **ส่งออก**
+3. นำไฟล์ `.json` ที่ได้ไป Import ในหน้า **Chat Completion Presets** ของ SillyTavern (หรือใช้ไฟล์ `presets/Thin-Core.json` จากรีโปนี้โดยตรง)
+4. หากใช้ **Preset Formatting** สามารถโคลนพรีเซตรายค่ายแล้วล็อกประจำแชท/บอทได้ตามปกติ
+
+---
+
+## คำสั่ง Slash Commands
+
+- `/cad` — เปิดแผงควบคุม Cadence
+- `/cad-hud` — เปิดแท็บ HUD ของ Cadence
+- `/cad-debug` — รันรายงานตรวจปัญหาบนจอ (หรือกดปุ่ม **ตรวจปัญหา** ใน Extensions → Cadence)
+
+---
+
+## แผนเฟสถัดไป
+
+- **เฟส 2:** ระบบ `<hud>` 4 โมดูลถอดประกอบ (`Scene`, `Vibe`, `RPG`, `Custom`), Fold Engine ตรงไทม์ไลน์เวลา Swipe/Edit และ Zero-Flash Streaming Mask
+- **เฟส 3:** Pre-Flight Profiler + Local Coverage Meter, AI Opposition Generator (3×3), Anti-Rut Detector 6 กฎเกณฑ์ไทย และสะพานเชื่อมเต็มรูปแบบกับ Ouroboros / Slop Guard

@@ -1,0 +1,237 @@
+{
+  "chat_completion_source": "openai",
+  "temperature": 0.9,
+  "frequency_penalty": 0,
+  "presence_penalty": 0,
+  "top_p": 0.95,
+  "top_k": 0,
+  "top_a": 0,
+  "min_p": 0,
+  "repetition_penalty": 1,
+  "openai_max_context": 128000,
+  "openai_max_tokens": 6144,
+  "wrap_in_quotes": false,
+  "names_behavior": 0,
+  "send_if_empty": "",
+  "impersonation_prompt": "[Write your next reply from the point of view of {{user}}, using the chat history so far as a guideline for the writing style of {{user}}. Write 1 reply only in internet RP style. Don't write as {{char}} or system. Don't describe actions of {{char}}.]",
+  "new_chat_prompt": "",
+  "new_group_chat_prompt": "",
+  "new_example_chat_prompt": "[Example Chat]",
+  "continue_nudge_prompt": "[Continue the following message. Do not include ANY parts of the original message. Use capitalization and punctuation as if your reply is a part of the original message: {{lastChatMessage}}]",
+  "bias_preset_selected": "Default (none)",
+  "max_context_unlocked": true,
+  "wi_format": "{0}",
+  "scenario_format": "{{scenario}}",
+  "personality_format": "{{personality}}",
+  "group_nudge_prompt": "[Write the next reply only as {{char}}.]",
+  "stream_openai": true,
+  "squash_system_messages": false,
+  "use_sysprompt": true,
+  "show_thoughts": true,
+  "reasoning_effort": "low",
+  "enable_web_search": false,
+  "request_images": false,
+  "seed": -1,
+  "n": 1,
+  "prompts": [
+    {
+      "identifier": "cadence_zone_a",
+      "name": "Cadence Zone A (Static Prefix)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "<!-- CADENCE:ZONE_A -->",
+      "marker": false,
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "main",
+      "name": "Main Prompt (Unused by Cadence)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": false,
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "nsfw",
+      "name": "Auxiliary Prompt (Disabled)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": false,
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "jailbreak",
+      "name": "Post-History Instructions (Disabled)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": false,
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "enhanceDefinitions",
+      "name": "Enhance Definitions (Disabled)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": false,
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "worldInfoBefore",
+      "name": "World Info (before)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "personaDescription",
+      "name": "Persona Description",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "charDescription",
+      "name": "Char Description",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "charPersonality",
+      "name": "Char Personality",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "scenario",
+      "name": "Scenario",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "worldInfoAfter",
+      "name": "World Info (after)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "dialogueExamples",
+      "name": "Chat Examples",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "chatHistory",
+      "name": "Chat History",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": true
+    },
+    {
+      "identifier": "cadence_zone_c",
+      "name": "Cadence Zone C (Dynamic Tail)",
+      "system_prompt": true,
+      "role": "system",
+      "content": "<!-- CADENCE:ZONE_C -->",
+      "marker": false,
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "forbid_overrides": false
+    }
+  ],
+  "prompt_order": [
+    {
+      "character_id": 100001,
+      "order": [
+        {
+          "identifier": "cadence_zone_a",
+          "enabled": true
+        },
+        {
+          "identifier": "main",
+          "enabled": false
+        },
+        {
+          "identifier": "worldInfoBefore",
+          "enabled": true
+        },
+        {
+          "identifier": "personaDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charPersonality",
+          "enabled": true
+        },
+        {
+          "identifier": "scenario",
+          "enabled": true
+        },
+        {
+          "identifier": "worldInfoAfter",
+          "enabled": true
+        },
+        {
+          "identifier": "dialogueExamples",
+          "enabled": true
+        },
+        {
+          "identifier": "chatHistory",
+          "enabled": true
+        },
+        {
+          "identifier": "cadence_zone_c",
+          "enabled": true
+        },
+        {
+          "identifier": "nsfw",
+          "enabled": false
+        },
+        {
+          "identifier": "jailbreak",
+          "enabled": false
+        },
+        {
+          "identifier": "enhanceDefinitions",
+          "enabled": false
+        }
+      ]
+    }
+  ]
+}

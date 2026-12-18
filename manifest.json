@@ -1,0 +1,12 @@
+{
+    "display_name": "Cadence",
+    "loading_order": 20,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Kitima",
+    "version": "0.1.0",
+    "homePage": "https://github.com/inathael-58/SillyTavern-Cadence",
+    "auto_update": false
+}

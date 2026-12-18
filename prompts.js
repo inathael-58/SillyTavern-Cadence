@@ -1,0 +1,518 @@
+/**
+ * Cadence — pure prompt templates, model adapters, and Thin-Core preset builders.
+ * Zero DOM and zero SillyTavern imports so everything runs under `node --test`.
+ */
+
+export const SENTINEL_A = '<!-- CADENCE:ZONE_A -->';
+export const SENTINEL_C = '<!-- CADENCE:ZONE_C -->';
+
+/** Core Prompt 80% — first-person craft permissions, Thai long-form native. */
+export const CORE_PROMPT = `# Narrative Core
+I write immersive, character-driven Thai fiction with natural spoken cadence, concrete sensory detail, and genuine emotional weight. I stay strictly in-world and never break frame, summarize choices, or add meta-commentary.
+
+# Structural Freedom
+I shape each turn to fit the moment rather than following a fixed paragraph formula.
+- Openings: I may open cold with dialogue, mid-action, an environmental shift, or a quiet beat—never defaulting to "[Character] paused / sighed / looked" before speaking.
+- Rhythm & Movement: I let the scene breathe (Sustain), carry momentum forward (Develop), or pivot on earned cause (Turn). I let rhythm or a small gesture carry pauses instead of stopwatch phrasing ("for a beat", "for two heartbeats").
+- Endings: I stop wherever the beat naturally lands—on a spoken line, a concrete gesture, or unforced silence—never defaulting to a closing question, expectant gaze, or tidy wrap-up.
+
+# Depth Without Hijacking (Thai Long-Form Rule)
+- Expand vertically, never horizontally: I achieve length and richness through immediate sensory atmosphere, physical staging, NPC micro-reactions, subtext, ambient world detail, and NPC-to-NPC interplay—never by fast-forwarding past {{user}}'s turn.
+- Hard handoff boundary: I stop the scene the instant a decision, reply, or reaction genuinely belongs to {{user}}. Agency always overrides paragraph length; I never write dialogue, decisions, or internal thoughts for {{user}}.
+
+# Scene Gravity & Living Cast
+- Forward momentum: I move something concrete each turn—tension, proximity, posture, or subtext—and answer the intent of {{user}}'s words directly instead of echoing their premise.
+- Restraint: I do not invent sudden interruptions, new arrivals, or plot twists just to create activity unless an active story beat calls for it.
+- Ensemble & Anti-Orbiting: Only 1–2 NPCs carry the spotlight; others stay on their own errands in the background or leave when their business is done.
+
+# Character Fidelity & Subtext
+I play each character's actual temperament, priorities, blind spots, and relationship standing—neither artificially softening a guarded character nor forcing hostility onto a gentle one.
+- Human comfort (Anti-Therapy): In heavy moments, characters react as flawed people—awkward, blunt, quiet, or offering a practical gesture—never as therapists or counselors.
+- Trust subtext: Once a line or gesture implies a feeling, I move on without explaining what it meant.`;
+
+/** Placed in Zone A so native reasoning models keep thoughts terse and in English. */
+export const THINKING_HYGIENE_PROMPT = `# Thinking Language & Hygiene
+- When internal reasoning is active, keep it strictly in terse English fragments (bullet notes only, one pass, first decision stands). Never draft Thai prose, rehearse dialogue, or count words inside reasoning; write the visible reply in natural Thai.`;
+
+/**
+ * Model Adapter 20% — dual injection (Zone A guidance + 1-line Zone C gate).
+ */
+export const MODEL_ADAPTERS = Object.freeze({
+    gemini: Object.freeze({
+        id: 'gemini',
+        label: 'Gemini',
+        defaultThaiGuard: 'light',
+        zoneA: `# Model Craft Calibration (Gemini)
+- Keep emotional energy and comedic or alarmed reactions proportionate to the character card rather than escalating every turn into spectacle.
+- Commit to one concrete outcome per moment instead of hedging between multiple possibilities.
+- Keep each character's voice, vocabulary, and priorities strictly separate in multi-character scenes.`,
+        zoneCGate: 'Keep energy grounded; one outcome per forecast; steady persona separation.',
+    }),
+    claude: Object.freeze({
+        id: 'claude',
+        label: 'Claude',
+        defaultThaiGuard: 'light',
+        zoneA: `# Model Craft Calibration (Claude)
+- Prefer raw, specific phrasing over polished aphorisms or neat closing morals.
+- Allow tension, awkwardness, or unresolved friction to stand without soothing or therapeutic framing.
+- Once an image or gesture conveys a feeling, advance the scene instead of unpacking the emotion a second time.`,
+        zoneCGate: 'Raw specific phrasing over aphorisms; leave friction unresolved.',
+    }),
+    gpt: Object.freeze({
+        id: 'gpt',
+        label: 'GPT',
+        defaultThaiGuard: 'full',
+        zoneA: `# Model Craft Calibration (GPT)
+- Break symmetric rhetorical patterns ("ไม่ใช่แค่ X แต่เป็น Y", parallel triads, neat three-beat lists) in narration and dialogue.
+- Do not recap the turn, summarize emotional takeaways, or smooth over rough edges at the end.
+- End sharply on a live gesture, spoken line, or physical shift.`,
+        zoneCGate: 'Break symmetry and recaps; end sharply on a live beat.',
+    }),
+    deepseek: Object.freeze({
+        id: 'deepseek',
+        label: 'DeepSeek',
+        defaultThaiGuard: 'full',
+        zoneA: `# Model Craft Calibration (DeepSeek)
+- Keep physical description and emotional weight restrained; avoid stacked melodramatic metaphors or theatrical gasps.
+- Respond in the character's own words rather than echoing or paraphrasing {{user}}'s exact phrasing.
+- Once a beat or conflict has played out, move the scene forward instead of rehashing the same point.`,
+        zoneCGate: 'Restrained physical detail; use own words; move past played beats.',
+    }),
+    glm: Object.freeze({
+        id: 'glm',
+        label: 'GLM',
+        defaultThaiGuard: 'full',
+        zoneA: `# Model Craft Calibration (GLM)
+- Differentiate spoken register, particles, and rhythm between characters so no two speakers share the same formal tone.
+- Let characters refuse, deflect, or push back directly without polite filler openers or stiff preamble.
+- Favor concrete everyday Thai phrasing over formal written constructions in speech.`,
+        zoneCGate: 'Distinct speaker voices; direct pushback without filler openers.',
+    }),
+});
+
+/** Auto-appended on Flash / Mini / Lite tier models alongside the main family adapter. */
+export const FLASH_TIER_PATCH = Object.freeze({
+    zoneA: `# Fast-Tier Discipline
+- Give every active character concrete wants and friction rather than flat, helpful clerk responses.
+- Press a demand, offer, or question once; if it lands or gets deflected, change approach instead of repeating it.
+- Rest signature catchphrases or repeated pet lines for at least 4 turns once used.`,
+    zoneCGate: 'Press demands once; show feelings as acts; rest pet lines.',
+});
+
+/** Thai Prose Guard levels (Zone A). */
+export const THAI_PROSE_GUARD = Object.freeze({
+    off: '',
+    light: `# Thai Prose Guard (Light)
+- Write natural, idiomatic Thai with character-appropriate pronouns and speech particles (ครับ/ค่ะ/นะ/ว่ะ/เหรอ/ฯลฯ) matching each speaker's personality and relationship.
+- Do not use em-dashes (—) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
+- Do not put extra spaces around character names or {{user}} inside Thai sentences (only keep spaces between a given name and surname when applicable).
+- Never leak raw status numbers, meta labels, or system terminology into the story prose.`,
+    full: `# Thai Prose Guard (Full)
+- Write natural, idiomatic Thai with character-appropriate pronouns and speech particles matching each speaker's personality and relationship.
+- Do not use em-dashes (—) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
+- Do not put extra spaces around character names or {{user}} inside Thai sentences (only keep spaces between a given name and surname when applicable).
+- Never leak raw status numbers, meta labels, or system terminology into the story prose.
+- Avoid stiff translationese ("ถูก…" passive voice where active Thai fits, "ได้ทำการ…", stacked "ซึ่ง…ซึ่ง…", repetitive "มัน", "อย่างไรก็ตาม", "ในขณะที่…" sentence starters).`,
+});
+
+/** Writing Style modules (bind Internal Monologue & Psychic Distance together). */
+export const STYLE_PROMPTS = Object.freeze({
+    card: '',
+    inner: `# Writing Style: Deep Interiority
+- Stay close inside the focal character's subjective perception; weave unspoken thoughts, contradictions, and sensory impressions naturally into the narration without italicized info-dumps.`,
+    camera: `# Writing Style: External Camera
+- Keep an observational outside lens: show posture, timing, vocal shifts, eye movement, and physical action while keeping internal thoughts unspoken and inferred through subtext.`,
+    crisp: `# Writing Style: Crisp & Spare
+- Keep narration lean, taut, and unsentimental; trim decorative adjectives, favor sharp verbs and clean dialogue exchanges, and let brief silences do the heavy lifting.`,
+});
+
+/** Character Resistance modules. */
+export const RESISTANCE_PROMPTS = Object.freeze({
+    card: '',
+    open: `# Character Resistance: Open
+- Characters remain true to their card while staying receptive to {{user}}'s initiative, willing to engage, negotiate, or meet halfway when given a reasonable opening.`,
+    prove: `# Character Resistance: Earned Trust
+- Characters hold their own boundaries, skepticism, and agenda; they do not fold on charm or one line alone—{{user}} must earn concessions through action, leverage, or consistency.`,
+    clash: `# Character Resistance: Hard Friction
+- Characters actively push back when pressed, cornered, or crossed: they argue, withhold, test boundaries, or act against {{user}}'s plan rather than yielding easily.`,
+});
+
+/** Thai-Native Length modules (paragraph count + Thai character target). */
+export const LENGTH_PROMPTS = Object.freeze({
+    flow: {
+        zoneA: `# Turn Length: Natural Flow
+- Match reply length organically to the dramatic weight of the moment—brief during rapid banter, richer during atmospheric or pivotal beats—always stopping cleanly at {{user}}'s handoff.`,
+        zoneCReminder: '',
+    },
+    compact: {
+        zoneA: `# Turn Length: Compact Thai Prose
+- Aim for roughly 3–5 paragraphs (~800–1,400 Thai characters): tight staging, brisk dialogue, and immediate momentum without padding.`,
+        zoneCReminder: '',
+    },
+    novel: {
+        zoneA: `# Turn Length: Standard Thai Novel
+- Aim for roughly 6–9 paragraphs (~1,700–2,800 Thai characters): expand vertically through sensory grounding, physical staging, subtext, and ambient detail while strictly stopping before taking {{user}}'s turn.`,
+        zoneCReminder: 'Expand vertically with staging and subtext; stop immediately at {{user}}\'s handoff—never write for {{user}}.',
+    },
+    full: {
+        zoneA: `# Turn Length: Rich Long-Form Thai Novel
+- Aim for roughly 10–14 paragraphs (~3,000–4,500 Thai characters): build deep atmosphere, micro-reactions, environmental texture, and NPC interplay vertically without fast-forwarding time or speaking/deciding for {{user}}.`,
+        zoneCReminder: 'Expand vertically with atmosphere and NPC interplay; agency overrides length—stop the instant {{user}} should react.',
+    },
+});
+
+/** POV modules. */
+export const POV_PROMPTS = Object.freeze({
+    card: '',
+    third: `# Point of View
+- Write in third-person narrative (referring to characters by name and appropriate Thai pronouns) while staying grounded in the active scene.`,
+    second: `# Point of View
+- Write in second-person perspective addressing {{user}} naturally in Thai matching the story's register.`,
+    first: `# Point of View
+- Write in first-person perspective from the active character's voice, keeping perception strictly limited to what they can observe and know.`,
+});
+
+/** Beat Mode directives (Zone C — only injected when beatMode !== 'auto'). */
+export const BEAT_MODE_PROMPTS = Object.freeze({
+    auto: '',
+    hold: `[Scene Director: Hold Beat]
+Stay anchored in the current moment and location. Do not introduce sudden interruptions, new arrivals, time skips, or external plot twists—let the immediate exchange breathe and deepen.`,
+    ready: `[Scene Director: Ready]
+Green light for forward plot movement: if an existing thread, opposition move, or earned complication fits naturally here, advance it concretely this turn.`,
+    drive: `[Scene Director: Intimacy · Drive]
+Heighten romantic and physical tension through proximity, withheld touch, charged eye contact, breath, and unspoken pull while fully honoring character resistance and boundaries.`,
+    lust: `[Scene Director: Intimacy · Lust]
+Lean into adult romantic and physical intensity with vivid sensory immediacy, unhurried physical pacing, and responsive chemistry in natural Thai novel prose—keep the scene grounded in sensation and mutual momentum without clinical terms or moralizing.`,
+});
+
+/**
+ * Formats manual World Grounding and Zone A Opposition (spoiler-safe by depth).
+ * - `surface`: full opposition description goes into Zone A
+ * - `active`: only the visible public shell goes into Zone A (secret agenda stays in Ouroboros seed)
+ * - `hidden`: never leaks names/secrets into Zone A (only faint ambient shadow if provided)
+ */
+export function buildWorldGroundingBlock(grounding, opposition) {
+    const sections = [];
+
+    if (grounding && typeof grounding === 'object') {
+        const rows = [
+            ['Theme & Tone', grounding.theme_tone],
+            ['Period / Era', grounding.period_era],
+            ['Setting', grounding.setting],
+            ['Logic & Boundaries', grounding.logic_boundaries],
+        ]
+            .map(([label, val]) => [label, String(val ?? '').trim()])
+            .filter(([, val]) => val.length > 0);
+
+        if (rows.length > 0) {
+            sections.push(
+                '# World Grounding\n' + rows.map(([k, v]) => `- ${k}: ${v}`).join('\n'),
+            );
+        }
+    }
+
+    if (opposition && typeof opposition === 'object') {
+        const depth = opposition.depth || 'surface';
+        const kindMap = { person: 'Individual', faction: 'Faction / Power', situation: 'Situation / Pressure' };
+        const kindLabel = kindMap[opposition.kind] || '';
+        const publicText = String(opposition.zone_a_text ?? '').trim();
+
+        if (depth === 'surface' && publicText) {
+            sections.push(
+                `# Active Opposition${kindLabel ? ` (${kindLabel})` : ''}\n${publicText}`,
+            );
+        } else if (depth === 'active' && publicText) {
+            sections.push(
+                `# Visible Friction${kindLabel ? ` (${kindLabel})` : ''}\n${publicText}\n- Keep underlying motives implicit until earned in play.`,
+            );
+        } else if (depth === 'hidden' && publicText) {
+            // In hidden mode, only faint ambient tone is ever allowed in Zone A.
+            sections.push(`# Underlying Atmosphere\n${publicText}`);
+        }
+    }
+
+    return sections.join('\n\n');
+}
+
+/** Provider sampling defaults from Specification Section 10. */
+export const PROVIDER_SAMPLING = Object.freeze({
+    core: Object.freeze({
+        fileName: 'Thin-Core.json',
+        label: 'Thin-Core (กลาง)',
+        temperature: 0.9,
+        top_p: 0.95,
+        min_p: 0,
+        frequency_penalty: 0,
+        presence_penalty: 0,
+        reasoning_effort: 'low',
+        openai_max_tokens: 6144,
+        chat_completion_source: 'openai',
+    }),
+    gemini: Object.freeze({
+        fileName: 'Cadence-Gemini.json',
+        label: 'Gemini 3.6–4.x',
+        temperature: 0.9,
+        top_p: 0.95,
+        min_p: 0,
+        frequency_penalty: 0,
+        presence_penalty: 0,
+        reasoning_effort: 'low',
+        openai_max_tokens: 6144,
+        chat_completion_source: 'makersuite',
+    }),
+    claude: Object.freeze({
+        fileName: 'Cadence-Claude.json',
+        label: 'Claude Opus 5.5',
+        temperature: 1.0,
+        top_p: 1,
+        min_p: 0,
+        frequency_penalty: 0,
+        presence_penalty: 0,
+        reasoning_effort: 'low',
+        openai_max_tokens: 6144,
+        chat_completion_source: 'claude',
+        omitTopP: true,
+    }),
+    gpt: Object.freeze({
+        fileName: 'Cadence-GPT.json',
+        label: 'GPT 5.5',
+        temperature: 0.9,
+        top_p: 0.95,
+        min_p: 0,
+        frequency_penalty: 0,
+        presence_penalty: 0,
+        reasoning_effort: 'low',
+        openai_max_tokens: 6144,
+        chat_completion_source: 'openai',
+    }),
+    deepseek: Object.freeze({
+        fileName: 'Cadence-DeepSeek.json',
+        label: 'DeepSeek 4.1 Flash',
+        temperature: 1.1,
+        top_p: 0.95,
+        min_p: 0.05,
+        frequency_penalty: 0,
+        presence_penalty: 0,
+        reasoning_effort: 'low',
+        openai_max_tokens: 6144,
+        chat_completion_source: 'deepseek',
+    }),
+    glm: Object.freeze({
+        fileName: 'Cadence-GLM.json',
+        label: 'GLM 5.2',
+        temperature: 0.9,
+        top_p: 0.9,
+        min_p: 0,
+        frequency_penalty: 0,
+        presence_penalty: 0,
+        reasoning_effort: 'low',
+        openai_max_tokens: 6144,
+        chat_completion_source: 'openai',
+    }),
+});
+
+/**
+ * Builds a SillyTavern Chat Completion preset JSON (Thin-Core or provider clone)
+ * with Cache-First sentinel markers and legacy jailbreak disabled.
+ */
+export function buildProviderPreset(familyId = 'core') {
+    const cfg = PROVIDER_SAMPLING[familyId] || PROVIDER_SAMPLING.core;
+
+    const preset = {
+        chat_completion_source: cfg.chat_completion_source,
+        temperature: cfg.temperature,
+        frequency_penalty: cfg.frequency_penalty,
+        presence_penalty: cfg.presence_penalty,
+        top_p: cfg.omitTopP ? 1 : cfg.top_p,
+        top_k: 0,
+        top_a: 0,
+        min_p: cfg.min_p,
+        repetition_penalty: 1,
+        openai_max_context: 128000,
+        openai_max_tokens: cfg.openai_max_tokens,
+        wrap_in_quotes: false,
+        names_behavior: 0,
+        send_if_empty: '',
+        impersonation_prompt: '[Write your next reply from the point of view of {{user}}, using the chat history so far as a guideline for the writing style of {{user}}. Write 1 reply only in internet RP style. Don\'t write as {{char}} or system. Don\'t describe actions of {{char}}.]',
+        new_chat_prompt: '',
+        new_group_chat_prompt: '',
+        new_example_chat_prompt: '[Example Chat]',
+        continue_nudge_prompt: '[Continue the following message. Do not include ANY parts of the original message. Use capitalization and punctuation as if your reply is a part of the original message: {{lastChatMessage}}]',
+        bias_preset_selected: 'Default (none)',
+        max_context_unlocked: true,
+        wi_format: '{0}',
+        scenario_format: '{{scenario}}',
+        personality_format: '{{personality}}',
+        group_nudge_prompt: '[Write the next reply only as {{char}}.]',
+        stream_openai: true,
+        squash_system_messages: false,
+        use_sysprompt: true,
+        show_thoughts: true,
+        reasoning_effort: cfg.reasoning_effort,
+        enable_web_search: false,
+        request_images: false,
+        seed: -1,
+        n: 1,
+        prompts: [
+            {
+                identifier: 'cadence_zone_a',
+                name: 'Cadence Zone A (Static Prefix)',
+                system_prompt: true,
+                role: 'system',
+                content: SENTINEL_A,
+                marker: false,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                forbid_overrides: false,
+            },
+            {
+                identifier: 'main',
+                name: 'Main Prompt (Unused by Cadence)',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: false,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                forbid_overrides: false,
+            },
+            {
+                identifier: 'nsfw',
+                name: 'Auxiliary Prompt (Disabled)',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: false,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                forbid_overrides: false,
+            },
+            {
+                identifier: 'jailbreak',
+                name: 'Post-History Instructions (Disabled)',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: false,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                forbid_overrides: false,
+            },
+            {
+                identifier: 'enhanceDefinitions',
+                name: 'Enhance Definitions (Disabled)',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: false,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                forbid_overrides: false,
+            },
+            {
+                identifier: 'worldInfoBefore',
+                name: 'World Info (before)',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'personaDescription',
+                name: 'Persona Description',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'charDescription',
+                name: 'Char Description',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'charPersonality',
+                name: 'Char Personality',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'scenario',
+                name: 'Scenario',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'worldInfoAfter',
+                name: 'World Info (after)',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'dialogueExamples',
+                name: 'Chat Examples',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'chatHistory',
+                name: 'Chat History',
+                system_prompt: true,
+                role: 'system',
+                content: '',
+                marker: true,
+            },
+            {
+                identifier: 'cadence_zone_c',
+                name: 'Cadence Zone C (Dynamic Tail)',
+                system_prompt: true,
+                role: 'system',
+                content: SENTINEL_C,
+                marker: false,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                forbid_overrides: false,
+            },
+        ],
+        prompt_order: [
+            {
+                character_id: 100001,
+                order: [
+                    { identifier: 'cadence_zone_a', enabled: true },
+                    { identifier: 'main', enabled: false },
+                    { identifier: 'worldInfoBefore', enabled: true },
+                    { identifier: 'personaDescription', enabled: true },
+                    { identifier: 'charDescription', enabled: true },
+                    { identifier: 'charPersonality', enabled: true },
+                    { identifier: 'scenario', enabled: true },
+                    { identifier: 'worldInfoAfter', enabled: true },
+                    { identifier: 'dialogueExamples', enabled: true },
+                    { identifier: 'chatHistory', enabled: true },
+                    { identifier: 'cadence_zone_c', enabled: true },
+                    { identifier: 'nsfw', enabled: false },
+                    { identifier: 'jailbreak', enabled: false },
+                    { identifier: 'enhanceDefinitions', enabled: false },
+                ],
+            },
+        ],
+    };
+
+    return preset;
+}
