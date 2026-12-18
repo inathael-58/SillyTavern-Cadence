@@ -6,6 +6,7 @@ import { VERSION } from '../lib.js';
 test('manifest.json parses and matches VERSION in lib.js', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    assert.equal(VERSION, '0.3.3');
     assert.equal(manifest.version, VERSION, 'manifest.json version must match lib.js VERSION');
     assert.equal(pkg.version, VERSION, 'package.json version must match lib.js VERSION');
     assert.equal(manifest.js, 'index.js');
@@ -18,10 +19,16 @@ test('Cadence v0.1.json parses, stays Universal, and has both Cadence sentinels 
     assert.equal(preset.squash_system_messages, false);
     const zoneA = preset.prompts.find(p => p.identifier === 'cadence_zone_a');
     const zoneC = preset.prompts.find(p => p.identifier === 'cadence_zone_c');
-    assert.ok(zoneA?.content.includes('<!-- CADENCE:ZONE_A -->'));
-    assert.ok(zoneC?.content.includes('<!-- CADENCE:ZONE_C -->'));
+    assert.ok(zoneA?.content.includes('[[CADENCE:ZONE_A]]'));
+    assert.ok(zoneC?.content.includes('[[CADENCE:ZONE_C]]'));
 
-    const order = preset.prompt_order[0].order;
+    const order100000 = preset.prompt_order.find(o => o.character_id === 100000);
+    const order100001 = preset.prompt_order.find(o => o.character_id === 100001);
+    assert.ok(order100000, 'prompt_order must include character_id 100000');
+    assert.ok(order100001, 'prompt_order must include character_id 100001');
+    assert.deepEqual(order100000.order, order100001.order, '100000 and 100001 prompt orders must match');
+
+    const order = order100001.order;
     const idxA = order.findIndex(x => x.identifier === 'cadence_zone_a');
     const idxWI = order.findIndex(x => x.identifier === 'worldInfoBefore');
     const idxHist = order.findIndex(x => x.identifier === 'chatHistory');

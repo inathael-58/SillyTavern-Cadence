@@ -3,8 +3,10 @@
  * Zero DOM and zero SillyTavern imports so everything runs under `node --test`.
  */
 
-export const SENTINEL_A = '<!-- CADENCE:ZONE_A -->';
-export const SENTINEL_C = '<!-- CADENCE:ZONE_C -->';
+export const SENTINEL_A = '[[CADENCE:ZONE_A]]';
+export const SENTINEL_C = '[[CADENCE:ZONE_C]]';
+export const SENTINEL_A_TOKENS = Object.freeze(['[[CADENCE:ZONE_A]]', '<!-- CADENCE:ZONE_A -->']);
+export const SENTINEL_C_TOKENS = Object.freeze(['[[CADENCE:ZONE_C]]', '<!-- CADENCE:ZONE_C -->']);
 
 /** Core Prompt 80% — first-person craft permissions, Thai long-form native. */
 export const CORE_PROMPT = `# Narrative Core
@@ -87,6 +89,20 @@ export const MODEL_ADAPTERS = Object.freeze({
 - Let characters refuse, deflect, or push back directly without polite filler openers or stiff preamble.
 - Favor concrete everyday Thai phrasing over formal written constructions in speech.`,
         zoneCGate: 'Distinct speaker voices; direct pushback without filler openers.',
+    }),
+});
+
+/** Model variant adapters — swapped in place of the base family adapter when matched. */
+export const MODEL_VARIANT_ADAPTERS = Object.freeze({
+    'gemini:helium': Object.freeze({
+        id: 'helium',
+        family: 'gemini',
+        label: 'Gemini · Helium',
+        zoneA: `# Model Craft Calibration (Gemini · Helium)
+- Let each character's emotional color, vocal inflection, humor, awkwardness, or vulnerability show through vividly in line with the character card rather than flattening reactions into deadpan restraint or stiff politeness.
+- Give every scene full narrative weight vertically—through sensory atmosphere, physical staging, micro-reactions, and unhurried dialogue rhythm—instead of cutting beats short with terse summary phrasing, while strictly stopping at {{user}}'s handoff.
+- Commit to one concrete outcome per moment instead of hedging between multiple possibilities, and keep each character's voice, vocabulary, and priorities strictly separate.`,
+        zoneCGate: 'Let character emotion, voice, and sensory texture breathe fully before handoff; one concrete outcome; steady persona separation.',
     }),
 });
 
@@ -331,6 +347,17 @@ export const PROVIDER_SAMPLING = Object.freeze({
     }),
 });
 
+/** Model variant sampling overrides (applied over PROVIDER_SAMPLING, under user overrides). */
+export const VARIANT_SAMPLING = Object.freeze({
+    'gemini:helium': Object.freeze({
+        label: 'Gemini 4 Helium',
+        temperature: 1.0,
+        top_p: 0.95,
+        min_p: 0,
+        reasoning_effort: 'low',
+    }),
+});
+
 /**
  * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.1.json")
  * or an optional provider-specific snapshot with Cache-First sentinel markers and legacy jailbreak disabled.
@@ -512,6 +539,25 @@ export function buildProviderPreset(familyId = 'core') {
             },
         ],
         prompt_order: [
+            {
+                character_id: 100000,
+                order: [
+                    { identifier: 'cadence_zone_a', enabled: true },
+                    { identifier: 'main', enabled: false },
+                    { identifier: 'worldInfoBefore', enabled: true },
+                    { identifier: 'personaDescription', enabled: true },
+                    { identifier: 'charDescription', enabled: true },
+                    { identifier: 'charPersonality', enabled: true },
+                    { identifier: 'scenario', enabled: true },
+                    { identifier: 'worldInfoAfter', enabled: true },
+                    { identifier: 'dialogueExamples', enabled: true },
+                    { identifier: 'chatHistory', enabled: true },
+                    { identifier: 'cadence_zone_c', enabled: true },
+                    { identifier: 'nsfw', enabled: false },
+                    { identifier: 'jailbreak', enabled: false },
+                    { identifier: 'enhanceDefinitions', enabled: false },
+                ],
+            },
             {
                 character_id: 100001,
                 order: [

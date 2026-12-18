@@ -232,3 +232,44 @@ test('checkOuroborosTiming detects active seeds and locked fates cleanly', () =>
     assert.equal(locked.hasLockedFate, true);
     assert.ok(locked.note.includes('ล็อกชะตา'));
 });
+
+test('parsePreflightResponse and parseOppositionResponse sanitize em-dashes and player meta terms without altering Thai UI notes', () => {
+    const pfRaw = JSON.stringify({
+        toggles: { writingStyle: 'inner', length: 'novel' },
+        reason_th: 'เหมาะกับผู้เล่นที่ชอบเนื้อเรื่องเข้มข้น — เดินเรื่องช้าแต่แน่น',
+        grounding: {
+            theme_tone: 'Dark political drama — high stakes for the player',
+            period_era: 'Fictional late-imperial China – turbulent dynasty',
+            setting: 'Capital city where ผู้เล่น arrives under a false name',
+            logic_boundaries: 'Low magic — the player cannot bend physics',
+        },
+        tags: ['Politics', 'Mindgames'],
+        opposition_status: 'weak',
+        opposition_note_th: 'ผู้เล่นยังไม่มีศัตรูหลัก — ควรเพิ่มฝ่ายตรงข้าม',
+    });
+    const pf = parsePreflightResponse(pfRaw);
+    for (const val of Object.values(pf.grounding)) {
+        assert.ok(!val.includes('—'), `grounding must not contain em-dash: ${val}`);
+        assert.ok(!val.includes('–'), `grounding must not contain en-dash: ${val}`);
+        assert.ok(!val.includes('ผู้เล่น'), `grounding must not contain ผู้เล่น: ${val}`);
+        assert.ok(!/\bthe\s+player\b/i.test(val), `grounding must not contain "the player": ${val}`);
+    }
+    assert.ok(pf.grounding.theme_tone.includes('{{user}}'));
+    assert.ok(pf.grounding.setting.includes('{{user}}'));
+    assert.ok(pf.grounding.logic_boundaries.includes('{{user}}'));
+    assert.ok(pf.reason_th.includes('ผู้เล่น') && pf.reason_th.includes('—'), 'reason_th must stay untouched');
+    assert.ok(pf.opposition_note_th.includes('ผู้เล่น') && pf.opposition_note_th.includes('—'), 'opposition_note_th must stay untouched');
+
+    const oppRaw = JSON.stringify({
+        title_th: 'ขุนนางฝ่ายขวา — คู่ปรับผู้เล่น',
+        summary_th: 'คอยจับตาผู้เล่นอย่างใกล้ชิด — ยังไม่ลงมือตรงๆ',
+        zone_a_text: 'Lord Zhao — head of the northern bureau — watches ผู้เล่น and presses the player through tax audits.',
+        ouroboros_seed_en: 'Plans to frame {{user}} at the autumn banquet.',
+    });
+    const opp = parseOppositionResponse(oppRaw, { kind: 'person', depth: 'active' });
+    assert.ok(!opp.zone_a_text.includes('—'));
+    assert.ok(!opp.zone_a_text.includes('ผู้เล่น'));
+    assert.ok(!/\bthe\s+player\b/i.test(opp.zone_a_text));
+    assert.ok(opp.zone_a_text.includes('{{user}}'));
+    assert.ok(opp.summary_th.includes('ผู้เล่น') && opp.summary_th.includes('—'), 'summary_th must stay untouched');
+});

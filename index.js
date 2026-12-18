@@ -24,6 +24,7 @@ import {
     nextBeatModeAfterReply,
     composeZoneA,
     composeZoneC,
+    inspectActivePresetForCadence,
     applyCadenceToPromptMessages,
     makePromptAnchor,
     applyModelSamplingToSettings,
@@ -113,6 +114,7 @@ let lastTrace = {
     reason: 'ยังไม่มีการส่งข้อความในรอบนี้',
     model: '',
     adapter: null,
+    variant: null,
     isFlash: false,
     thaiGuard: 'light',
     beatMode: 'auto',
@@ -126,6 +128,25 @@ let lastTrace = {
     zoneCChars: 0,
     dryRun: false,
 };
+
+function resetLastTrace() {
+    lastTrace = {
+        ...lastTrace,
+        ts: 0,
+        status: 'idle',
+        reason: 'ยังไม่มีการส่งข้อความในรอบนี้',
+        samplingSummary: '',
+        zoneAChars: 0,
+        zoneCChars: 0,
+        dryRun: false,
+    };
+}
+
+function getPresetStatus() {
+    const c = ctx();
+    const oai = c.chatCompletionSettings || c.oai_settings || null;
+    return inspectActivePresetForCadence(oai);
+}
 
 // ───────────────────────── state & context helpers ─────────────────────────
 
@@ -636,7 +657,15 @@ function onChatCompletionPromptReady(data) {
         const extraBlocks = antiRutRes.nudge ? [antiRutRes.nudge] : [];
         const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock, extraBlocks });
 
-        const res = applyCadenceToPromptMessages(data.chat, { zoneA, zoneC, stripHud: true });
+        const presetInfo = getPresetStatus();
+        const res = applyCadenceToPromptMessages(data.chat, {
+            zoneA,
+            zoneC,
+            stripHud: true,
+            allowPresetFallback: presetInfo.hasCadencePreset,
+            fallbackZoneA: presetInfo.zoneAEnabled,
+            fallbackZoneC: presetInfo.zoneCEnabled,
+        });
 
         if (res.applied && !isDry) {
             pendingSamplingTurn = {
@@ -658,14 +687,16 @@ function onChatCompletionPromptReady(data) {
             }
         }
 
+        const fallbackPrefix = res.fallbackInjected ? 'Fallback · ' : '';
         lastTrace = {
             ts: Date.now(),
             status: res.applied ? 'applied' : 'yielded',
             reason: res.applied
-                ? `ทำงานปกติ (Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''})`
+                ? `ทำงานปกติ (${fallbackPrefix}Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''})`
                 : 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
             model: modelName,
             adapter: resolved.effective.activeAdapter,
+            variant: resolved.effective.activeVariant,
             isFlash: resolved.effective.useFlashPatch,
             thaiGuard: resolved.effective.activeThaiGuard,
             beatMode,
@@ -679,7 +710,7 @@ function onChatCompletionPromptReady(data) {
             zoneCChars: res.zoneCChars || 0,
             dryRun: isDry,
         };
-        diagnostics?.diag(`prompt ${lastTrace.status}${isDry ? ' (dry)' : ''} adapter=${lastTrace.adapter || 'none'} hud=${hud.schema.bundle} rut=${antiRutRes.status}(${antiRutRes.ruleId || '-'}) beat=${beatMode}`);
+        diagnostics?.diag(`prompt ${lastTrace.status}${res.fallbackInjected ? '(fallback)' : ''}${isDry ? ' (dry)' : ''} adapter=${lastTrace.adapter || 'none'}${lastTrace.variant ? `+${lastTrace.variant}` : ''} hud=${hud.schema.bundle} rut=${antiRutRes.status}(${antiRutRes.ruleId || '-'}) beat=${beatMode}`);
         if (!isDry) refreshUI();
     } catch (err) {
         diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
@@ -709,21 +740,27 @@ function onChatCompletionSettingsReady(data) {
         pendingSamplingTurn = null;
 
         const liveModel = String(data.model || currentModelName() || '');
+        const liveProfile = detectModelProfile(liveModel);
         const family = resolved.raw.modelAdapter === 'off'
             ? null
             : resolved.raw.modelAdapter === 'auto'
-                ? detectModelProfile(liveModel).family
+                ? liveProfile.family
                 : resolved.raw.modelAdapter;
+        const variant = family === 'gemini'
+            ? (resolved.raw.modelAdapter === 'auto' ? liveProfile.variant : resolved.effective.activeVariant)
+            : null;
 
         const applied = applyModelSamplingToSettings(data, {
             family,
+            variant,
             length: resolved.effective.length,
             overrides: s.modelSampling,
             hudEnabled,
         });
         if (applied.applied) {
-            lastTrace = { ...lastTrace, samplingSummary: `${applied.family}: ${applied.summary}` };
-            diagnostics?.diag(`sampling ${applied.family} ${applied.summary}`);
+            const famTag = applied.variant ? `${applied.family}(${applied.variant})` : applied.family;
+            lastTrace = { ...lastTrace, samplingSummary: `${famTag}: ${applied.summary}` };
+            diagnostics?.diag(`sampling ${famTag} ${applied.summary}`);
             refreshUI();
         }
     } catch (err) {
@@ -863,7 +900,10 @@ function init() {
         frame: () => document.querySelector('#cad_overlay .cad-sheet'),
         state: () => {
             const { resolved, beatMode, modelName, hud, hudState } = getCurrentResolved();
-            return `enabled=${getSettings().enabled} trace=${lastTrace.status} model=${modelName || '-'} adapter=${resolved.effective.activeAdapter || 'none'}${resolved.effective.useFlashPatch ? '+flash' : ''} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount} rut=${lastAntiRut.status}`;
+            const preset = getPresetStatus();
+            const adapterTag = `${resolved.effective.activeAdapter || 'none'}${resolved.effective.activeVariant ? `+${resolved.effective.activeVariant}` : ''}${resolved.effective.useFlashPatch ? '+flash' : ''}`;
+            const presetTag = preset.known ? (preset.hasCadencePreset ? 'cadence' : 'other') : 'unknown';
+            return `enabled=${getSettings().enabled} trace=${lastTrace.status} preset=${presetTag} model=${modelName || '-'} adapter=${adapterTag} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount} rut=${lastAntiRut.status}`;
         },
     });
 
@@ -877,6 +917,7 @@ function init() {
         getChatMeta,
         saveChatMeta,
         getCurrentResolved,
+        getPresetStatus,
         getBeatMode,
         setBeatMode,
         getBotTagNames,
@@ -921,6 +962,10 @@ function init() {
     renderLauncher();
     registerCommands();
     maskVisibleChatMessages({ streaming: false });
+
+    const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}`;
+    let lastPresetSig = presetSignature(getPresetStatus());
+    let settingsRefreshTimer = null;
 
     const { eventSource, eventTypes: E } = ctx();
     if (eventSource && E) {
@@ -972,11 +1017,34 @@ function init() {
                 eventSource.on(E[evName], onChatTimelineChanged);
             }
         }
+        if (E.OAI_PRESET_CHANGED_AFTER) {
+            eventSource.on(E.OAI_PRESET_CHANGED_AFTER, () => {
+                resetLastTrace();
+                lastPresetSig = presetSignature(getPresetStatus());
+                refreshUI();
+            });
+        }
+        if (E.SETTINGS_UPDATED) {
+            eventSource.on(E.SETTINGS_UPDATED, () => {
+                if (settingsRefreshTimer) clearTimeout(settingsRefreshTimer);
+                settingsRefreshTimer = setTimeout(() => {
+                    settingsRefreshTimer = null;
+                    const nextSig = presetSignature(getPresetStatus());
+                    if (nextSig !== lastPresetSig) {
+                        lastPresetSig = nextSig;
+                        resetLastTrace();
+                        refreshUI();
+                    }
+                }, 180);
+            });
+        }
         if (E.CHAT_CHANGED) {
             eventSource.on(E.CHAT_CHANGED, () => {
                 genQuiet = false;
                 isGenerating = false;
                 pendingSamplingTurn = null;
+                resetLastTrace();
+                lastPresetSig = presetSignature(getPresetStatus());
                 stopStreamMaskObserver();
                 maskVisibleChatMessages({ streaming: false });
                 updateLauncher();
@@ -1001,6 +1069,7 @@ function init() {
         getHudState: () => getCurrentResolved().hudState,
         getHudSchema: () => getCurrentResolved().hud.schema,
         getEffectiveConfig: () => getCurrentResolved().resolved,
+        getPresetStatus,
         lastTrace: () => ({ ...lastTrace }),
         maskChatNow: () => maskVisibleChatMessages({ streaming: false }),
         reload: reloadWithFreshFiles,

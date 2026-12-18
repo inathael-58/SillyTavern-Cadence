@@ -10,6 +10,7 @@ import {
     nextBeatModeAfterReply,
     composeZoneA,
     composeZoneC,
+    inspectActivePresetForCadence,
     applyCadenceToPromptMessages,
     sanitizeSettings,
     exportConfigBundle,
@@ -288,4 +289,226 @@ test('collectBotTagNames unions ST tagMap and embedded card tags without case du
     assert.deepEqual(res, ['Romance', 'Slow-Burn', 'Cultivation', 'Mindgames', 'Status']);
     assert.deepEqual(collectBotTagNames({ char: null }), []);
 });
+
+test('applyCadenceToPromptMessages supports plain-text sentinels, legacy HTML sentinels, and multimodal array content', () => {
+    // Plain-text [[CADENCE:ZONE_A/C]]
+    const plain = [
+        { role: 'system', content: '[[CADENCE:ZONE_A]]' },
+        { role: 'user', content: 'สวัสดี' },
+        { role: 'system', content: '[[CADENCE:ZONE_C]]' },
+    ];
+    const rPlain = applyCadenceToPromptMessages(plain, { zoneA: 'A_BODY', zoneC: 'C_BODY' });
+    assert.equal(rPlain.applied, true);
+    assert.equal(rPlain.fallbackInjected, false);
+    assert.equal(plain[0].content, 'A_BODY');
+    assert.equal(plain[2].content, 'C_BODY');
+
+    // Legacy HTML comment sentinels
+    const legacy = [
+        { role: 'system', content: '<!-- CADENCE:ZONE_A -->' },
+        { role: 'user', content: 'สวัสดี' },
+        { role: 'system', content: '<!-- CADENCE:ZONE_C -->' },
+    ];
+    const rLegacy = applyCadenceToPromptMessages(legacy, { zoneA: 'A_OLD', zoneC: 'C_OLD' });
+    assert.equal(rLegacy.applied, true);
+    assert.equal(legacy[0].content, 'A_OLD');
+    assert.equal(legacy[2].content, 'C_OLD');
+
+    // Multimodal array content
+    const multi = [
+        { role: 'system', content: [{ type: 'text', text: '[[CADENCE:ZONE_A]]' }] },
+        { role: 'user', content: [{ type: 'text', text: 'ดูภาพนี้สิ' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }] },
+        { role: 'system', content: [{ type: 'text', text: '<!-- CADENCE:ZONE_C -->' }] },
+    ];
+    const rMulti = applyCadenceToPromptMessages(multi, { zoneA: 'A_MULTI', zoneC: '' });
+    assert.equal(rMulti.applied, true);
+    assert.equal(rMulti.replacedA, 1);
+    assert.equal(rMulti.replacedC, 1);
+    assert.equal(rMulti.removedEmptyC, 1);
+    assert.equal(multi.length, 2);
+    assert.equal(multi[0].content[0].text, 'A_MULTI');
+});
+
+test('inspectActivePresetForCadence distinguishes active Cadence preset, disabled switches, third-party preset, and 100000/100001 orders', () => {
+    assert.deepEqual(inspectActivePresetForCadence(null), {
+        known: false,
+        hasCadencePreset: false,
+        zoneAEnabled: false,
+        zoneCEnabled: false,
+        usesLegacySentinel: false,
+    });
+
+    const activePreset = buildProviderPreset('core');
+    const rActive = inspectActivePresetForCadence(activePreset);
+    assert.deepEqual(rActive, {
+        known: true,
+        hasCadencePreset: true,
+        zoneAEnabled: true,
+        zoneCEnabled: true,
+        usesLegacySentinel: false,
+    });
+
+    // Legacy preset with character_id 100000 only
+    const legacy100000 = {
+        prompts: [
+            { identifier: 'cadence_zone_a', content: '<!-- CADENCE:ZONE_A -->' },
+            { identifier: 'cadence_zone_c', content: '<!-- CADENCE:ZONE_C -->' },
+        ],
+        prompt_order: [
+            {
+                character_id: 100000,
+                order: [
+                    { identifier: 'cadence_zone_a', enabled: true },
+                    { identifier: 'cadence_zone_c', enabled: false },
+                ],
+            },
+        ],
+    };
+    const rLegacy = inspectActivePresetForCadence(legacy100000);
+    assert.deepEqual(rLegacy, {
+        known: true,
+        hasCadencePreset: true,
+        zoneAEnabled: true,
+        zoneCEnabled: false,
+        usesLegacySentinel: true,
+    });
+
+    // Cadence preset with both switches disabled
+    const disabledPreset = {
+        prompts: [
+            { identifier: 'cadence_zone_a', content: '[[CADENCE:ZONE_A]]' },
+            { identifier: 'cadence_zone_c', content: '[[CADENCE:ZONE_C]]' },
+        ],
+        prompt_order: [
+            {
+                character_id: 100001,
+                order: [
+                    { identifier: 'cadence_zone_a', enabled: false },
+                    { identifier: 'cadence_zone_c', enabled: false },
+                ],
+            },
+        ],
+    };
+    const rDisabled = inspectActivePresetForCadence(disabledPreset);
+    assert.equal(rDisabled.known, true);
+    assert.equal(rDisabled.hasCadencePreset, false);
+    assert.equal(rDisabled.zoneAEnabled, false);
+    assert.equal(rDisabled.zoneCEnabled, false);
+
+    // Third-party preset
+    const thirdParty = {
+        prompts: [{ identifier: 'main', content: 'You are a helpful roleplay assistant.' }],
+        prompt_order: [{ character_id: 100001, order: [{ identifier: 'main', enabled: true }] }],
+    };
+    const rThird = inspectActivePresetForCadence(thirdParty);
+    assert.equal(rThird.known, true);
+    assert.equal(rThird.hasCadencePreset, false);
+});
+
+test('applyCadenceToPromptMessages fallback injection strips Zone B <hud> first and injects Zone A/C, while Safe Auto-Yield stays intact when fallback is off', () => {
+    const strippedMsgs = [
+        { role: 'user', content: 'เดินเข้าห้อง' },
+        { role: 'assistant', content: 'เขาหันมามอง\n<hud>loc: ห้องโถง</hud>' },
+    ];
+
+    // Fallback OFF -> Safe Auto-Yield (does not touch messages)
+    const snap = JSON.stringify(strippedMsgs);
+    const rYield = applyCadenceToPromptMessages(strippedMsgs, {
+        zoneA: 'ZONE_A_RULE <hud>keep me</hud>',
+        zoneC: '[Current Scene State]\nloc: ห้องโถง',
+        allowPresetFallback: false,
+    });
+    assert.equal(rYield.applied, false);
+    assert.equal(rYield.yielded, true);
+    assert.equal(rYield.fallbackInjected, false);
+    assert.equal(JSON.stringify(strippedMsgs), snap);
+
+    // Fallback ON -> strips Zone B <hud> first, then unshifts Zone A and pushes Zone C
+    const rFallback = applyCadenceToPromptMessages(strippedMsgs, {
+        zoneA: 'ZONE_A_RULE <hud>keep me</hud>',
+        zoneC: '[Current Scene State]\nloc: ห้องโถง',
+        allowPresetFallback: true,
+        fallbackZoneA: true,
+        fallbackZoneC: true,
+    });
+    assert.equal(rFallback.applied, true);
+    assert.equal(rFallback.yielded, false);
+    assert.equal(rFallback.fallbackInjected, true);
+    assert.equal(rFallback.reason, 'ok_fallback');
+    assert.equal(rFallback.strippedHudCount, 1);
+    assert.equal(strippedMsgs[0].role, 'system');
+    assert.ok(strippedMsgs[0].content.includes('<hud>keep me</hud>'), 'Zone A <hud> example must remain intact');
+    assert.ok(!strippedMsgs[2].content.includes('<hud>'), 'Zone B assistant <hud> must be stripped');
+    assert.equal(strippedMsgs[strippedMsgs.length - 1].role, 'system');
+    assert.ok(strippedMsgs[strippedMsgs.length - 1].content.includes('[Current Scene State]'));
+});
+
+test('detectModelProfile detects Gemini 4 Helium variants without colliding with Hydrogen or Flash', () => {
+    for (const id of ['gemini-4-helium', 'google/gemini-4-helium', '[次]gemini-4-helium']) {
+        const p = detectModelProfile(id);
+        assert.equal(p.family, 'gemini', `${id} family`);
+        assert.equal(p.variant, 'helium', `${id} variant`);
+        assert.equal(p.isFlash, false, `${id} isFlash`);
+    }
+
+    const hydro = detectModelProfile('gemini-4-hydrogen');
+    assert.equal(hydro.family, 'gemini');
+    assert.equal(hydro.variant, null);
+    assert.equal(hydro.isFlash, false);
+
+    const heliumFlash = detectModelProfile('gemini-4-helium-flash');
+    assert.equal(heliumFlash.family, 'gemini');
+    assert.equal(heliumFlash.variant, 'helium');
+    assert.equal(heliumFlash.isFlash, true);
+});
+
+test('composeZoneA and composeZoneC swap in Gemini Helium adapter and omit base Gemini adapter (respecting modelAdapter off)', () => {
+    const resolvedHelium = resolveEffectiveConfig({
+        global: { modelAdapter: 'auto', length: 'novel' },
+        modelName: 'google/gemini-4-helium',
+    });
+    assert.equal(resolvedHelium.effective.activeAdapter, 'gemini');
+    assert.equal(resolvedHelium.effective.activeVariant, 'helium');
+
+    const zoneA = composeZoneA(resolvedHelium);
+    const zoneC = composeZoneC(resolvedHelium);
+    assert.ok(zoneA.includes('# Model Craft Calibration (Gemini · Helium)'));
+    assert.ok(!zoneA.includes('# Model Craft Calibration (Gemini)\n'), 'Base Gemini adapter must not be injected alongside Helium');
+    assert.ok(!zoneC.includes('Keep energy grounded'), 'Base Gemini Zone C gate must be replaced by Helium gate');
+    assert.ok(zoneC.includes('Let character emotion, voice, and sensory texture breathe fully'));
+
+    const resolvedOff = resolveEffectiveConfig({
+        global: { modelAdapter: 'off', length: 'novel' },
+        modelName: 'gemini-4-helium',
+    });
+    assert.equal(resolvedOff.effective.activeVariant, null);
+    const zoneAOff = composeZoneA(resolvedOff);
+    assert.ok(!zoneAOff.includes('Gemini · Helium'));
+});
+
+test('applyModelSamplingToSettings auto-tunes Gemini 4 Helium defaults and lets user overrides win', () => {
+    const payload = { model: 'gemini-4-helium' };
+    const r = applyModelSamplingToSettings(payload, { family: 'gemini', variant: 'helium', length: 'novel' });
+    assert.equal(r.applied, true);
+    assert.equal(r.family, 'gemini');
+    assert.equal(r.variant, 'helium');
+    assert.equal(payload.temperature, 1.0);
+    assert.equal(payload.top_p, 0.95);
+    assert.equal(payload.reasoning_effort, 'low');
+    assert.equal(payload.max_tokens, 6144);
+
+    // User override for gemini wins over VARIANT_SAMPLING
+    const payloadOv = { model: 'gemini-4-helium' };
+    const rOv = applyModelSamplingToSettings(payloadOv, {
+        family: 'gemini',
+        variant: 'helium',
+        length: 'novel',
+        overrides: { gemini: { temperature: 0.85 } },
+    });
+    assert.equal(rOv.applied, true);
+    assert.equal(payloadOv.temperature, 0.85);
+    assert.equal(payloadOv.top_p, 0.95);
+    assert.equal(payloadOv.reasoning_effort, 'low');
+});
+
 

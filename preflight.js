@@ -203,6 +203,19 @@ export function extractJsonObject(raw) {
 }
 
 /**
+ * Defensive sanitizer for Zone A grounding and opposition fields:
+ * removes em/en-dashes and replaces meta player terms with `{{user}}`.
+ */
+export function sanitizeGroundingField(raw) {
+    return String(raw ?? '')
+        .replace(/\s*[—–]\s*/g, ', ')
+        .replace(/ผู้เล่น/g, '{{user}}')
+        .replace(/\bthe\s+player\b/gi, '{{user}}')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim();
+}
+
+/**
  * Builds API Round 1 (Pre-Flight Profiler) system + user prompts.
  */
 export function buildPreflightPrompts(scanPacket) {
@@ -219,16 +232,19 @@ Read the character card and lore packet carefully and return ONLY one valid JSON
   },
   "reason_th": "Short 1-2 sentence Thai explanation of why these toggles fit the bot",
   "grounding": {
-    "theme_tone": "Concise Thai/EN theme and tone (1 short line)",
-    "period_era": "Concise period/era (1 short line)",
-    "setting": "Main starting setting and social atmosphere (1-2 short lines)",
-    "logic_boundaries": "World rules, power limits, or realism constraints (1-2 short lines)"
+    "theme_tone": "Concise English theme and tone (1 short line; keep Thai proper nouns in parentheses if present on the card, e.g. Kingdom of Eldor (ราชอาณาจักรเอลดอร์))",
+    "period_era": "Concise English period/era (1 short line; keep Thai proper nouns in parentheses if present)",
+    "setting": "Concise English main starting setting and social atmosphere (1-2 short lines; keep Thai proper nouns in parentheses if present)",
+    "logic_boundaries": "Concise English world rules, power limits, or realism constraints (1-2 short lines; keep Thai proper nouns in parentheses if present)"
   },
   "tags": ["1 to 3 core genre/theme tags chosen STRICTLY from: ${tagList} (add \"Status\" whenever hudBundle is \"romance\" or \"rpg\" or the card uses a status/affection panel)"],
   "opposition_status": "found" | "weak" | "none",
   "opposition_note_th": "Short 1-sentence Thai note on whether a concrete antagonist/conflict exists"
 }
 CRITICAL RULES:
+- Write all "grounding" values in concise English so they blend seamlessly with Zone A, preserving Thai proper nouns/titles in parentheses when present in the card.
+- Never use em-dashes (—) or semicolons (;) inside "grounding" values.
+- Always refer to the protagonist as {{user}}—never write "ผู้เล่น" or "the player".
 - Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding". Keep grounding strictly spoiler-free and surface-level.
 - Choose "tags" strictly from the allowed ${STANDARD_TAGS.length} names.
 - Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
@@ -256,10 +272,10 @@ export function parsePreflightResponse(raw) {
 
     const g = obj.grounding && typeof obj.grounding === 'object' ? obj.grounding : {};
     const grounding = {
-        theme_tone: String(g.theme_tone ?? '').trim(),
-        period_era: String(g.period_era ?? '').trim(),
-        setting: String(g.setting ?? '').trim(),
-        logic_boundaries: String(g.logic_boundaries ?? '').trim(),
+        theme_tone: sanitizeGroundingField(g.theme_tone),
+        period_era: sanitizeGroundingField(g.period_era),
+        setting: sanitizeGroundingField(g.setting),
+        logic_boundaries: sanitizeGroundingField(g.logic_boundaries),
     };
 
     const tags = [];
@@ -302,22 +318,23 @@ export function buildOppositionPrompts({ kind = 'person', depth = 'surface', gro
     const validDepth = ['surface', 'active', 'hidden'].includes(depth) ? depth : 'surface';
 
     const depthRules = validDepth === 'surface'
-        ? `- depth is "surface": Put the complete visible opposition profile in "zone_a_text" (concise Thai/EN, 2-4 lines) and set "ouroboros_seed_en" to null.`
+        ? `- depth is "surface": Put the complete visible opposition profile in "zone_a_text" (concise English, 2-4 lines) and set "ouroboros_seed_en" to null.`
         : validDepth === 'active'
-            ? `- depth is "active": Put ONLY the publicly visible shell/friction in "zone_a_text" (2-3 lines, no secret agenda) and seal the hidden agenda, real leverage, and escalation beats in "ouroboros_seed_en" (terse English, 3-5 lines).`
-            : `- depth is "hidden": Keep "zone_a_text" 100% spoiler-free and nameless (either empty string "" or 1 subtle line of faint atmosphere only—NEVER mention any name, mastermind, or secret!). Seal the true identity, motive, clues, and reveal arc in "ouroboros_seed_en" (terse English, 4-6 lines).`;
+            ? `- depth is "active": Put ONLY the publicly visible shell/friction in "zone_a_text" (concise English, 2-3 lines, no secret agenda) and seal the hidden agenda, real leverage, and escalation beats in "ouroboros_seed_en" (terse English, 3-5 lines).`
+            : `- depth is "hidden": Keep "zone_a_text" 100% spoiler-free and nameless (either empty string "" or 1 subtle line of faint atmosphere in concise English only; NEVER mention any name, mastermind, or secret!). Seal the true identity, motive, clues, and reveal arc in "ouroboros_seed_en" (terse English, 4-6 lines).`;
 
     const system = `You are a story architect crafting an organic opposition force for a Thai roleplay story.
 Return ONLY one valid JSON object (no prose outside JSON):
 {
   "title_th": "Short Thai label for this opposition",
   "summary_th": "1-2 sentence Thai summary for the player preview (spoiler-safe if hidden)",
-  "zone_a_text": "Text injected into Zone A according to depth rules",
+  "zone_a_text": "Concise English text injected into Zone A according to depth rules (preserve Thai proper nouns in parentheses if present)",
   "ouroboros_seed_en": "Terse English hidden seed for Ouroboros, or null when depth is surface"
 }
 Rules:
 - Kind: "${validKind}" (person = individual rival/antagonist, faction = institution/guild/house, situation = systemic threat/countdown/scarcity).
 ${depthRules}
+- Write "zone_a_text" in concise English (keeping Thai proper nouns in parentheses if present), never use em-dashes (—), and always use {{user}} instead of "ผู้เล่น" or "the player".
 - Fit the World Grounding and logic boundaries strictly. Do not break genre or era.`;
 
     const groundingLines = [
@@ -345,7 +362,7 @@ export function parseOppositionResponse(raw, { kind = 'person', depth = 'surface
     const validKind = ['person', 'faction', 'situation'].includes(kind) ? kind : 'person';
     const validDepth = ['surface', 'active', 'hidden'].includes(depth) ? depth : 'surface';
 
-    const zoneAText = String(obj.zone_a_text ?? '').trim();
+    const zoneAText = sanitizeGroundingField(obj.zone_a_text);
     const rawSeed = obj.ouroboros_seed_en == null ? '' : String(obj.ouroboros_seed_en).trim();
 
     return {

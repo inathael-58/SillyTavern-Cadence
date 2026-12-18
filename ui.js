@@ -505,12 +505,21 @@ export function mountSettings() {
     refreshSettingsDrawer();
 }
 
+function formatAdapterLabel(eff) {
+    if (!eff?.activeAdapter) return 'ปิด Adapter';
+    const parts = [eff.activeAdapter.toUpperCase()];
+    if (eff.activeVariant === 'helium') parts.push('Helium');
+    if (eff.useFlashPatch) parts.push('Flash');
+    return parts.join(' + ');
+}
+
 export function refreshSettingsDrawer() {
     const root = document.getElementById(SETTINGS_ID);
     if (!root || !H) return;
 
     const { s, resolved, modelName, beatMode, hud } = H.getCurrentResolved();
     const trace = H.getLastTrace();
+    const presetStatus = H.getPresetStatus?.() || { known: false, hasCadencePreset: false };
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '' };
 
     const setChecked = (id, v) => { const el = root.querySelector(id); if (el) el.checked = Boolean(v); };
@@ -534,19 +543,23 @@ export function refreshSettingsDrawer() {
 
     const statusEl = root.querySelector('#cad_drawer_status');
     if (statusEl) {
-        const badgeClass = trace.status === 'applied'
-            ? 'cad-pill-ok'
-            : (trace.status === 'yielded' || !s.enabled ? 'cad-pill-warn' : 'cad-pill-muted');
+        const isPresetYielded = presetStatus.known ? !presetStatus.hasCadencePreset : trace.status === 'yielded';
+        const badgeClass = !s.enabled || isPresetYielded
+            ? 'cad-pill-warn'
+            : (trace.status === 'applied' ? 'cad-pill-ok' : 'cad-pill-muted');
         const statusText = !s.enabled
             ? 'ปิดใช้งาน'
-            : trace.status === 'applied'
-                ? `ทำงานกับ ${UNIVERSAL_PRESET_NAME}`
-                : trace.status === 'yielded'
-                    ? 'หลบทางอัตโนมัติ'
+            : isPresetYielded
+                ? 'หลบทางอัตโนมัติ'
+                : trace.status === 'applied'
+                    ? `ทำงานกับ ${UNIVERSAL_PRESET_NAME}`
                     : 'พร้อมทำงาน';
-        const adapterText = resolved.effective.activeAdapter
-            ? `${resolved.effective.activeAdapter.toUpperCase()}${resolved.effective.useFlashPatch ? ' + Flash' : ''}`
-            : 'ปิด Adapter';
+        const statusNote = isPresetYielded && trace.status !== 'yielded'
+            ? 'พรีเซตปัจจุบันไม่มีหมุด Cadence — ระบบจะหลบทางอัตโนมัติ'
+            : !isPresetYielded && trace.status === 'yielded'
+                ? 'พรีเซตปัจจุบันมีหมุด Cadence แล้ว — พร้อมทำงานในรอบถัดไป'
+                : trace.reason;
+        const adapterText = formatAdapterLabel(resolved.effective);
         const beatDef = BEAT_MODES.find(m => m.id === beatMode) || BEAT_MODES[0];
         const hudText = hud.autoYielded
             ? `หลบทาง (${hud.autoYieldReason})`
@@ -557,12 +570,15 @@ export function refreshSettingsDrawer() {
 
         const sp = resolveSamplingProfile({
             family: resolved.effective.activeAdapter,
+            variant: resolved.effective.activeVariant,
             length: resolved.effective.length,
             overrides: s.modelSampling,
             hudEnabled: hud.schema.enabled,
         });
+        const spFamTag = sp.variant ? `${sp.family}(${sp.variant})` : sp.family;
+        const spEffort = sp.reasoning_effort !== 'keep' ? ` · Effort=${sp.reasoning_effort}` : '';
         const samplingText = s.autoSampling
-            ? (trace.samplingSummary || `${sp.family}: T=${sp.temperature} · ${sp.omitTopP ? 'P=off' : `P=${sp.top_p}`}${sp.min_p > 0 ? ` · minP=${sp.min_p}` : ''} · Max=${sp.max_tokens}`)
+            ? (trace.samplingSummary || `${spFamTag}: T=${sp.temperature} · ${sp.omitTopP ? 'P=off' : `P=${sp.top_p}`}${sp.min_p > 0 ? ` · minP=${sp.min_p}` : ''} · Max=${sp.max_tokens}${spEffort}`)
             : 'ปิด (ใช้ค่าจาก ST)';
 
         statusEl.innerHTML = `
@@ -577,7 +593,7 @@ export function refreshSettingsDrawer() {
                 <span>Adapter: <b>${esc(adapterText)}</b> · เกราะไทย: <b>${esc(optionLabel('thaiGuard', resolved.effective.activeThaiGuard))}</b></span>
                 <span>Sampling: <b>${esc(samplingText)}</b></span>
             </div>
-            <div class="cad-status-note">${esc(trace.reason)}</div>
+            <div class="cad-status-note">${esc(statusNote)}</div>
         `;
     }
 }
@@ -1087,10 +1103,7 @@ function renderOverlay() {
         if (inSub) {
             subEl.textContent = `${bot.name || 'ไม่มีบอท'} · ${activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้'}`;
         } else {
-            const adapter = resolved.effective.activeAdapter
-                ? `${resolved.effective.activeAdapter.toUpperCase()}${resolved.effective.useFlashPatch ? ' + Flash' : ''}`
-                : 'ปิด Adapter';
-            subEl.textContent = `${modelName || 'ยังไม่เชื่อมต่อ'} · ${adapter}`;
+            subEl.textContent = `${modelName || 'ยังไม่เชื่อมต่อ'} · ${formatAdapterLabel(resolved.effective)}`;
         }
     }
 
@@ -1190,9 +1203,14 @@ function sourceBadge(src) {
 function renderRhythmTab(body, data) {
     const { s, resolved, world, beatMode, hud, hudState } = data;
     const trace = H.getLastTrace();
+    const presetStatus = H.getPresetStatus?.() || { known: false, hasCadencePreset: false };
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '', slopGuardLines: 0 };
 
-    const traceBanner = trace.status === 'yielded'
+    const showYieldBanner = presetStatus.known
+        ? !presetStatus.hasCadencePreset
+        : trace.status === 'yielded';
+
+    const traceBanner = showYieldBanner
         ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-circle-info"></i> <span>พรีเซตปัจจุบันไม่มีหมุด Cadence — ระบบหลบทางอัตโนมัติอยู่ นำเข้า <b>${esc(UNIVERSAL_PRESET_FILENAME)}</b> เพื่อเปิดใช้</span></div>`
         : !s.enabled
             ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-pause"></i> <span>Cadence ถูกปิดใช้งานอยู่ในหน้าตั้งค่า</span></div>`

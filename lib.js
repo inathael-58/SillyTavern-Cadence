@@ -6,9 +6,12 @@
 import {
     SENTINEL_A,
     SENTINEL_C,
+    SENTINEL_A_TOKENS,
+    SENTINEL_C_TOKENS,
     CORE_PROMPT,
     THINKING_HYGIENE_PROMPT,
     MODEL_ADAPTERS,
+    MODEL_VARIANT_ADAPTERS,
     FLASH_TIER_PATCH,
     THAI_PROSE_GUARD,
     STYLE_PROMPTS,
@@ -19,6 +22,7 @@ import {
     buildWorldGroundingBlock,
     MODEL_FAMILIES,
     PROVIDER_SAMPLING,
+    VARIANT_SAMPLING,
     REASONING_EFFORT_OPTIONS,
 } from './prompts.js';
 import {
@@ -29,7 +33,7 @@ import {
     stripHudFromPromptMessages,
 } from './hud.js';
 
-export const VERSION = '0.3.2';
+export const VERSION = '0.3.3';
 export const INHERIT = 'inherit';
 
 /**
@@ -241,7 +245,7 @@ export const DEFAULTS = Object.freeze({
 export function detectModelProfile(modelName) {
     const raw = String(modelName ?? '').trim();
     if (!raw) {
-        return { raw: '', family: null, isFlash: false, defaultThaiGuard: 'light' };
+        return { raw: '', family: null, variant: null, isFlash: false, defaultThaiGuard: 'light' };
     }
 
     // Strip provider prefixes (keep last path segment for clean family matching,
@@ -256,11 +260,15 @@ export function detectModelProfile(modelName) {
     else if (/deepseek/i.test(target) || /deepseek/i.test(raw)) family = 'deepseek';
     else if (/\bglm[-_]?|chatglm/i.test(target) || /\bglm[-_]?|chatglm/i.test(raw)) family = 'glm';
 
+    const isHelium = /(?:^|[^a-z])helium(?:$|[^a-z])/i.test(target)
+        || /(?:^|[^a-z])helium(?:$|[^a-z])/i.test(raw);
+    const variant = family === 'gemini' && isHelium ? 'helium' : null;
+
     // Require non-letter boundaries so "gemini" never false-matches "mini".
     const isFlash = /(?:^|[^a-z])(flash|mini|lite)(?:$|[^a-z])/i.test(target);
     const defaultThaiGuard = family ? MODEL_ADAPTERS[family].defaultThaiGuard : 'light';
 
-    return { raw, family, isFlash, defaultThaiGuard };
+    return { raw, family, variant, isFlash, defaultThaiGuard };
 }
 
 /** Validates a toggle option value for a given key (optionally allowing 'inherit'). */
@@ -445,6 +453,10 @@ export function resolveEffectiveConfig({ global: globalLayer, bot: botLayer, cha
             ? detectedModel.family
             : rawEffective.modelAdapter;
 
+    const activeVariant = activeAdapter === 'gemini' && detectedModel.variant === 'helium'
+        ? 'helium'
+        : null;
+
     // Flash-tier patch applies when modelAdapter is not 'off' and detected model is flash/mini/lite
     const useFlashPatch = rawEffective.modelAdapter !== 'off' && detectedModel.isFlash;
 
@@ -461,6 +473,7 @@ export function resolveEffectiveConfig({ global: globalLayer, bot: botLayer, cha
         effective: {
             ...rawEffective,
             activeAdapter,
+            activeVariant,
             useFlashPatch,
             activeThaiGuard,
         },
@@ -535,6 +548,14 @@ export function nextBeatModeAfterReply(mode = 'auto') {
     return mode === 'ready' ? 'auto' : (BEAT_MODES.some(m => m.id === mode) ? mode : 'auto');
 }
 
+/** Resolves the active adapter spec, swapping in a variant adapter (e.g. gemini:helium) when matched. */
+function resolveAdapterSpec(eff) {
+    const variantKey = eff.activeAdapter && eff.activeVariant ? `${eff.activeAdapter}:${eff.activeVariant}` : '';
+    return (variantKey && MODEL_VARIANT_ADAPTERS[variantKey])
+        || (eff.activeAdapter && MODEL_ADAPTERS[eff.activeAdapter])
+        || null;
+}
+
 /**
  * Composes Zone A (Static Prefix — stays identical across turns for full prompt caching).
  */
@@ -546,8 +567,9 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
         blocks.push(THINKING_HYGIENE_PROMPT);
     }
 
-    if (eff.activeAdapter && MODEL_ADAPTERS[eff.activeAdapter]) {
-        blocks.push(MODEL_ADAPTERS[eff.activeAdapter].zoneA);
+    const adapterSpec = resolveAdapterSpec(eff);
+    if (adapterSpec?.zoneA) {
+        blocks.push(adapterSpec.zoneA);
     }
     if (eff.useFlashPatch) {
         blocks.push(FLASH_TIER_PATCH.zoneA);
@@ -594,8 +616,9 @@ export function composeZoneC(resolved, { beatMode = 'auto', hudStateBlock = '', 
     if (beatText) blocks.push(beatText);
 
     const gateParts = [];
-    if (eff.activeAdapter && MODEL_ADAPTERS[eff.activeAdapter]?.zoneCGate) {
-        gateParts.push(MODEL_ADAPTERS[eff.activeAdapter].zoneCGate);
+    const adapterSpec = resolveAdapterSpec(eff);
+    if (adapterSpec?.zoneCGate) {
+        gateParts.push(adapterSpec.zoneCGate);
     }
     if (eff.useFlashPatch && FLASH_TIER_PATCH.zoneCGate) {
         gateParts.push(FLASH_TIER_PATCH.zoneCGate);
@@ -615,22 +638,157 @@ export function composeZoneC(resolved, { beatMode = 'auto', hudStateBlock = '', 
     return blocks.filter(Boolean).join('\n\n');
 }
 
+const LEGACY_SENTINEL_A = '<!-- CADENCE:ZONE_A -->';
+const LEGACY_SENTINEL_C = '<!-- CADENCE:ZONE_C -->';
+
+function textHasToken(text, tokens) {
+    return typeof text === 'string' && tokens.some(t => text.includes(t));
+}
+
+function replaceAllTokens(text, tokens, replacement) {
+    let next = text;
+    let hits = 0;
+    for (const tok of tokens) {
+        if (next.includes(tok)) {
+            next = next.split(tok).join(replacement);
+            hits++;
+        }
+    }
+    return { next, hits };
+}
+
+function messageHasAnySentinel(msg) {
+    if (!msg) return false;
+    if (typeof msg.content === 'string') {
+        return textHasToken(msg.content, SENTINEL_A_TOKENS) || textHasToken(msg.content, SENTINEL_C_TOKENS);
+    }
+    if (Array.isArray(msg.content)) {
+        return msg.content.some(part =>
+            part && part.type === 'text' && typeof part.text === 'string'
+            && (textHasToken(part.text, SENTINEL_A_TOKENS) || textHasToken(part.text, SENTINEL_C_TOKENS)),
+        );
+    }
+    return false;
+}
+
 /**
- * Type A Sentinel Injection with Safe Auto-Yield + Cache-Safe Zone B <hud> Strip.
- * Mutates `messages` in-place ONLY if at least one Cadence sentinel marker is present.
- * Strips <hud> from chat history BEFORE replacing Zone A / Zone C sentinels so Zone A/C stay intact.
- *
- * @param {Array<{role?:string, content?:string|Array}>} messages
- * @param {{ zoneA: string, zoneC: string, stripHud?: boolean }} payload
+ * Inspects the active SillyTavern Chat Completion preset (`chatCompletionSettings` / `oai_settings`)
+ * to determine whether Cadence Zone A / Zone C prompt entries are present and enabled.
  */
-export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '', stripHud = true } = {}) {
-    if (!Array.isArray(messages)) {
-        return { applied: false, yielded: true, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
+export function inspectActivePresetForCadence(oaiSettings) {
+    if (!oaiSettings || typeof oaiSettings !== 'object' || !Array.isArray(oaiSettings.prompts)) {
+        return {
+            known: false,
+            hasCadencePreset: false,
+            zoneAEnabled: false,
+            zoneCEnabled: false,
+            usesLegacySentinel: false,
+        };
     }
 
-    const hasSentinel = messages.some(m => typeof m?.content === 'string' && (m.content.includes(SENTINEL_A) || m.content.includes(SENTINEL_C)));
+    const prompts = oaiSettings.prompts;
+    const zoneAPrompts = prompts.filter(p =>
+        p && typeof p === 'object' && (
+            p.identifier === 'cadence_zone_a'
+            || textHasToken(p.content, SENTINEL_A_TOKENS)
+        ),
+    );
+    const zoneCPrompts = prompts.filter(p =>
+        p && typeof p === 'object' && (
+            p.identifier === 'cadence_zone_c'
+            || textHasToken(p.content, SENTINEL_C_TOKENS)
+        ),
+    );
+
+    const usesLegacySentinel = [...zoneAPrompts, ...zoneCPrompts].some(p =>
+        typeof p.content === 'string'
+        && (p.content.includes(LEGACY_SENTINEL_A) || p.content.includes(LEGACY_SENTINEL_C)),
+    );
+
+    const promptOrders = Array.isArray(oaiSettings.prompt_order) ? oaiSettings.prompt_order : [];
+    const orderEntry = promptOrders.find(o => Number(o?.character_id) === 100001)
+        || promptOrders.find(o => Number(o?.character_id) === 100000)
+        || promptOrders[0]
+        || null;
+    const orderList = Array.isArray(orderEntry?.order) ? orderEntry.order : null;
+
+    const isEntryEnabled = entry => {
+        if (orderList) {
+            const ord = orderList.find(o => o && o.identifier === entry.identifier);
+            return ord ? ord.enabled !== false : false;
+        }
+        return entry.enabled !== false;
+    };
+
+    const zoneAEnabled = zoneAPrompts.some(isEntryEnabled);
+    const zoneCEnabled = zoneCPrompts.some(isEntryEnabled);
+
+    return {
+        known: true,
+        hasCadencePreset: Boolean(zoneAEnabled || zoneCEnabled),
+        zoneAEnabled,
+        zoneCEnabled,
+        usesLegacySentinel,
+    };
+}
+
+/**
+ * Type A Sentinel Injection with Safe Auto-Yield, Zero-Reimport Fallback, and Cache-Safe Zone B <hud> Strip.
+ * Supports both string and multimodal array `content`, and both new (`[[CADENCE:ZONE_A/C]]`) and legacy
+ * (`<!-- CADENCE:ZONE_A/C -->`) sentinels.
+ * Strips <hud> from chat history BEFORE replacing Zone A / Zone C sentinels or running fallback injection.
+ *
+ * @param {Array<{role?:string, content?:string|Array}>} messages
+ * @param {{ zoneA?: string, zoneC?: string, stripHud?: boolean, allowPresetFallback?: boolean, fallbackZoneA?: boolean, fallbackZoneC?: boolean }} payload
+ */
+export function applyCadenceToPromptMessages(
+    messages,
+    {
+        zoneA = '',
+        zoneC = '',
+        stripHud = true,
+        allowPresetFallback = false,
+        fallbackZoneA = true,
+        fallbackZoneC = true,
+    } = {},
+) {
+    if (!Array.isArray(messages)) {
+        return { applied: false, yielded: true, fallbackInjected: false, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
+    }
+
+    const hasSentinel = messages.some(messageHasAnySentinel);
     if (!hasSentinel) {
-        return { applied: false, yielded: true, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
+        if (allowPresetFallback) {
+            // Strip all <hud> blocks from Zone B chat history BEFORE fallback injection (keeps Zone A/C untouched)
+            const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages) : { strippedCount: 0 };
+            let replacedA = 0;
+            let replacedC = 0;
+            const trimmedA = String(zoneA ?? '').trim();
+            const trimmedC = String(zoneC ?? '').trim();
+
+            if (fallbackZoneA && trimmedA) {
+                messages.unshift({ role: 'system', content: trimmedA });
+                replacedA = 1;
+            }
+            if (fallbackZoneC && trimmedC) {
+                messages.push({ role: 'system', content: trimmedC });
+                replacedC = 1;
+            }
+
+            return {
+                applied: true,
+                yielded: false,
+                fallbackInjected: true,
+                reason: 'ok_fallback',
+                replacedA,
+                replacedC,
+                removedEmptyC: 0,
+                strippedHudCount,
+                zoneAChars: replacedA ? trimmedA.length : 0,
+                zoneCChars: replacedC ? trimmedC.length : 0,
+            };
+        }
+        return { applied: false, yielded: true, fallbackInjected: false, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
     }
 
     // Strip all <hud> blocks from Zone B chat history BEFORE sentinel replacement (keeps Zone A/C untouched)
@@ -642,29 +800,70 @@ export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '',
 
     for (let i = messages.length - 1; i >= 0; i--) {
         const msg = messages[i];
-        if (typeof msg?.content !== 'string') continue;
+        if (typeof msg?.content === 'string') {
+            let next = msg.content;
+            let touchedC = false;
 
-        let next = msg.content;
-        let touchedC = false;
+            const rA = replaceAllTokens(next, SENTINEL_A_TOKENS, zoneA);
+            if (rA.hits > 0) {
+                next = rA.next;
+                replacedA++;
+            }
+            const rC = replaceAllTokens(next, SENTINEL_C_TOKENS, zoneC);
+            if (rC.hits > 0) {
+                next = rC.next;
+                replacedC++;
+                touchedC = true;
+            }
 
-        if (next.includes(SENTINEL_A)) {
-            next = next.split(SENTINEL_A).join(zoneA);
-            replacedA++;
-        }
-        if (next.includes(SENTINEL_C)) {
-            next = next.split(SENTINEL_C).join(zoneC);
-            replacedC++;
-            touchedC = true;
-        }
+            if (next !== msg.content) {
+                const trimmed = next.trim();
+                if (!trimmed && touchedC && !zoneC.trim()) {
+                    // Remove empty Zone C shell cleanly so no blank system message is sent
+                    messages.splice(i, 1);
+                    removedEmptyC++;
+                } else {
+                    msg.content = trimmed;
+                }
+            }
+        } else if (Array.isArray(msg?.content)) {
+            let touchedC = false;
+            let modified = false;
 
-        if (next !== msg.content) {
-            const trimmed = next.trim();
-            if (!trimmed && touchedC && !zoneC.trim()) {
-                // Remove empty Zone C shell cleanly so no blank system message is sent
+            for (let j = msg.content.length - 1; j >= 0; j--) {
+                const part = msg.content[j];
+                if (!part || part.type !== 'text' || typeof part.text !== 'string') continue;
+
+                let next = part.text;
+                let partTouchedC = false;
+
+                const rA = replaceAllTokens(next, SENTINEL_A_TOKENS, zoneA);
+                if (rA.hits > 0) {
+                    next = rA.next;
+                    replacedA++;
+                }
+                const rC = replaceAllTokens(next, SENTINEL_C_TOKENS, zoneC);
+                if (rC.hits > 0) {
+                    next = rC.next;
+                    replacedC++;
+                    touchedC = true;
+                    partTouchedC = true;
+                }
+
+                if (next !== part.text) {
+                    modified = true;
+                    const trimmed = next.trim();
+                    if (!trimmed && partTouchedC && !zoneC.trim()) {
+                        msg.content.splice(j, 1);
+                    } else {
+                        part.text = trimmed;
+                    }
+                }
+            }
+
+            if (modified && touchedC && !zoneC.trim() && msg.content.length === 0) {
                 messages.splice(i, 1);
                 removedEmptyC++;
-            } else {
-                msg.content = trimmed;
             }
         }
     }
@@ -672,6 +871,7 @@ export function applyCadenceToPromptMessages(messages, { zoneA = '', zoneC = '',
     return {
         applied: true,
         yielded: false,
+        fallbackInjected: false,
         reason: 'ok',
         replacedA,
         replacedC,
@@ -689,17 +889,25 @@ export function makePromptAnchor(messages) {
         if (typeof m?.content === 'string' && m.content.trim()) {
             return m.content.trim().slice(0, 160);
         }
+        if (Array.isArray(m?.content)) {
+            const tp = m.content.find(p => p && p.type === 'text' && typeof p.text === 'string' && p.text.trim());
+            if (tp) return tp.text.trim().slice(0, 160);
+        }
     }
     return '';
 }
 
 /**
- * Resolves effective per-model sampling parameters from PROVIDER_SAMPLING defaults + user overrides + Thai-Native length.
- * @param {{ family: string|null, length?: string, overrides?: Record<string, any>, hudEnabled?: boolean }} opts
+ * Resolves effective per-model sampling parameters from PROVIDER_SAMPLING defaults
+ * + VARIANT_SAMPLING (e.g. gemini:helium) + user overrides + Thai-Native length.
+ * Priority: user overrides > VARIANT_SAMPLING > PROVIDER_SAMPLING.
+ * @param {{ family?: string|null, variant?: string|null, length?: string, overrides?: Record<string, any>, hudEnabled?: boolean }} opts
  */
-export function resolveSamplingProfile({ family = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
+export function resolveSamplingProfile({ family = null, variant = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
     const famKey = family && PROVIDER_SAMPLING[family] ? family : 'core';
-    const base = PROVIDER_SAMPLING[famKey];
+    const famBase = PROVIDER_SAMPLING[famKey];
+    const vBase = (family && variant && VARIANT_SAMPLING[`${family}:${variant}`]) || null;
+    const base = vBase ? { ...famBase, ...vBase } : famBase;
     const ov = (family && overrides && typeof overrides === 'object' && overrides[family]) ? overrides[family] : {};
 
     const reasoningEffort = ov.reasoning_effort || base.reasoning_effort || 'low';
@@ -728,6 +936,7 @@ export function resolveSamplingProfile({ family = null, length = 'novel', overri
 
     return {
         family: famKey,
+        variant: vBase ? variant : null,
         label: base.label,
         temperature,
         top_p: topP,
@@ -745,12 +954,12 @@ export function resolveSamplingProfile({ family = null, length = 'novel', overri
  * Applies resolved per-model sampling parameters onto a SillyTavern CHAT_COMPLETION_SETTINGS_READY payload.
  * Provider-safe: omits top_p and penalties on Claude, omits min_p when 0, handles reasoning_effort cleanly.
  */
-export function applyModelSamplingToSettings(payload, { family = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
+export function applyModelSamplingToSettings(payload, { family = null, variant = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
     if (!payload || typeof payload !== 'object') {
         return { applied: false, reason: 'invalid_payload', summary: '' };
     }
 
-    const p = resolveSamplingProfile({ family, length, overrides, hudEnabled });
+    const p = resolveSamplingProfile({ family, variant, length, overrides, hudEnabled });
 
     payload.temperature = p.temperature;
 
@@ -797,6 +1006,7 @@ export function applyModelSamplingToSettings(payload, { family = null, length = 
     return {
         applied: true,
         family: p.family,
+        variant: p.variant,
         params: p,
         summary: parts.join(' · '),
     };

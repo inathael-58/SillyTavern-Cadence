@@ -6,14 +6,14 @@
 
 ---
 
-## ความสามารถปัจจุบัน (v0.3.2 — Universal Preset + เชื่อม Memory Hub ครบทุกโมดูล)
+## ความสามารถปัจจุบัน (v0.3.3 — หมุดกันโดนกวาด + จูนเฉพาะ Gemini 4 Helium + Pre-Flight Zone A Hygiene)
 
 ### เฟส 1 — Core Engine, Universal Auto-Sampling & Beat Mode
-- **Universal Preset (`Cadence v0.1.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — Extension เก็บค่า Sampling ที่จูนไว้สำหรับทั้ง 5 ค่าย (Temp, Top P, Min P, Penalties, Max Tokens ตามโหมดความยาว, Reasoning Effort) แล้วสลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) พร้อมปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า
+- **Universal Preset (`Cadence v0.1.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — ใช้หมุดข้อความล้วน `[[CADENCE:ZONE_A]]` / `[[CADENCE:ZONE_C]]` (ไม่โดน comment stripper กวาดทิ้ง และยังรองรับหมุดเก่าพร้อม Preset Fallback อัตโนมัติ) พร้อม Auto-Sampling 5 ค่าย + ค่าจูนเฉพาะ **Gemini 4 Helium** (`T=1.0`, `P=0.95`, `Effort=low`) ที่สลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) ปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า
 - **Cache-First 3 Zones:** วางส่วนคงที่ไว้โซน A บนสุดก่อน World Info และส่งเฉพาะส่วนที่เปลี่ยนรายเทิร์นลงโซน C หลังประวัติแชท
-- **Safe Auto-Yield:** หากแชทสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะทั้งพรอมต์และค่า Sampling
+- **Safe Auto-Yield + Live Preset Check:** ตรวจพรีเซตปัจจุบันแบบเรียลไทม์ หากสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะทั้งพรอมต์และค่า Sampling
 - **Core Prompt 80% + Thai-Native Craft:** เน้นอิสระโครงสร้างย่อหน้า ไม่ยึดสูตรตายตัว ขยายฉากแนวตั้งโดยไม่โรลแทน `{{user}}`
-- **Model Adapter 20% + Flash-Tier Sub-Patch + Zone C Gate:** ตรวจจับชื่อโมเดลอัตโนมัติ 5 ค่าย (**Gemini 3.6–4.x**, **Claude Opus 5.5**, **GPT 5.5**, **DeepSeek 4.1 Flash**, **GLM 5.2**) พร้อมเสริมวินัยสำหรับรุ่น `flash / mini / lite` และบรรทัดเตือนความจำในโซน C
+- **Model Adapter 20% + Helium Variant Swap + Flash-Tier Sub-Patch + Zone C Gate:** ตรวจจับชื่อโมเดลอัตโนมัติ 5 ค่าย (**Gemini 3.6–4.x** พร้อมสลับก้อนจูนเฉพาะ **Gemini 4 Helium**, **Claude Opus 5.5**, **GPT 5.5**, **DeepSeek 4.1 Flash**, **GLM 5.2**) พร้อมเสริมวินัยสำหรับรุ่น `flash / mini / lite` และบรรทัดเตือนความจำในโซน C
 - **Thinking Language & Hygiene:** บังคับให้ Native Reasoning คิดเป็นอังกฤษย่อแบบกระชับแล้วเขียนคำตอบเป็นภาษาไทยธรรมชาติ
 - **เกราะภาษาไทย (`เบา` / `เต็ม` / `ปิด`):** จับคู่อัตโนมัติตามค่ายโมเดล (`Gemini/Claude → เบา`, `GPT/DeepSeek/GLM → เต็ม`)
 - **ระบบ Toggle 3 ชั้น (`ค่าฐาน → บอทนี้ → แชทนี้`):** ปรับสไตล์การเขียน แรงต้านตัวละคร ความยาวต่อเทิร์นแบบไทย มุมมอง (POV) และโมดูลย่อยแยกรายบอทและรายแชทได้
