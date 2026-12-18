@@ -248,6 +248,7 @@ CRITICAL RULES:
 - Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding". Keep grounding strictly spoiler-free and surface-level.
 - Choose "tags" strictly from the allowed ${STANDARD_TAGS.length} names.
 - Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
+- Choose "novel" as the baseline "length" for general Thai novel/roleplay bots; pick "flow" or "compact" only for bots designed specifically for short, rapid chat banter.
 - Output raw JSON only.`;
 
     const user = `Analyze this character packet (coverage ${scanPacket.coveragePct}%):\n\n${scanPacket.packetText || '(empty card)'}`;

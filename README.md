@@ -6,7 +6,15 @@
 
 ---
 
-## ความสามารถปัจจุบัน (v0.3.3 — หมุดกันโดนกวาด + จูนเฉพาะ Gemini 4 Helium + Pre-Flight Zone A Hygiene)
+## ความสามารถปัจจุบัน (v0.4.0 — Standalone-First, Adaptive Reasoning, Fresh Swipe & Adult Craft Guard)
+
+### ใหม่ใน v0.4.0
+- **ขยายเพดานความยาวนิยายไทย & `max_tokens` + Earned Callbacks:** `compact` 4–6 ย่อหน้า (`6144`), `flow`/`novel` 8–12 ย่อหน้า (`8192`), `full` 12–18 ย่อหน้า (`12288`) พร้อมสิทธิ์หยิบปมเก่า/คำสัญญา/บาดแผลเดิมมาขยี้ต่อในฉาก
+- **Multi-Model Adaptive Reasoning + ปุ่ม `คิดลึก` + Strategic Intimacy:** ปรับระดับ Reasoning 3 ชั้นตามค่ายโมเดล แท็กการ์ด (`Mystery`/`Mindgames`/`Politics`) ความซับซ้อนรายเทิร์น และปุ่ม One-Shot **คิดลึก** บนแถบ Beat Bar พร้อมแยก `Drive` และ `Lust` (หวานล้วน vs คลื่นใต้น้ำ)
+- **เกราะฉากผู้ใหญ่ (Adult Fiction Frame) & CoT Literary Craft Steering:** Toggle ที่ 9 (`อัตโนมัติ` / `เปิดตลอด` / `ปิด`) ส่ง Cooperative Handshake ต่อท้าย Zone C แบบไม่ทำลาย Prompt Cache และบังคับ CoT ให้ทุ่มเทกับซับเท็กซ์และวรรณศิลป์ไทย
+- **OOC Refusal Guard:** ตรวจจับข้อความปฏิเสธแบบ AI โดยไม่จับผิดบทสนทนาตัวละคร พร้อมปุ่ม 1 แตะลบแล้วเจนใหม่ และดักลบซาก OOC อัตโนมัติตอนกด Regenerate/Swipe
+- **Clean Swipe Timeline + Fresh Swipe Divergence:** แก้บั๊คสถานะ `<hud>` รั่วจาก Swipe เก่า พร้อมหมุนเลนส์แตกทางเลือกใหม่ 3 แบบ + Opening-Phrase Anti-Clone + Temperature Micro-Boost (ยกเว้น Claude ตอนเปิด Thinking)
+- **Standalone Auto-Pacer & โหมดปิดตาสุ่มปม (0 API Call):** นาฬิกาปล่อยปมลับ 3 ขั้น (`foreshadow` → `pressure` → `reveal`) + ปลุกฉากนิ่งอัตโนมัติ + ย้อนไทม์ไลน์ตรงเป๊ะเมื่อลบ/Swipe + โหมดปิดตาซ่อนสปอยล์ และหลบทางให้ Ouroboros อัตโนมัติ
 
 ### เฟส 1 — Core Engine, Universal Auto-Sampling & Beat Mode
 - **Universal Preset (`Cadence v0.1.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — ใช้หมุดข้อความล้วน `[[CADENCE:ZONE_A]]` / `[[CADENCE:ZONE_C]]` (ไม่โดน comment stripper กวาดทิ้ง และยังรองรับหมุดเก่าพร้อม Preset Fallback อัตโนมัติ) พร้อม Auto-Sampling 5 ค่าย + ค่าจูนเฉพาะ **Gemini 4 Helium** (`T=1.0`, `P=0.95`, `Effort=low`) ที่สลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) ปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า

@@ -224,8 +224,8 @@ test('buildProviderPreset generates valid sampling presets for all 6 profiles', 
     }
 });
 
-test('applyModelSamplingToSettings auto-tunes Claude (omit top_p/penalties), DeepSeek (min_p 0.05), and full length (8192)', () => {
-    // Claude with thinking ON -> temp 1.0, deletes top_p and penalties, full length -> 8192
+test('applyModelSamplingToSettings auto-tunes Claude (omit top_p/penalties), DeepSeek (min_p 0.05), and full length (12288)', () => {
+    // Claude with thinking ON -> temp 1.0, deletes top_p and penalties, full length -> 12288
     const claudePayload = { model: 'claude-opus-5.5', temperature: 0.5, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0.2, min_p: 0.05 };
     const rClaude = applyModelSamplingToSettings(claudePayload, { family: 'claude', length: 'full', hudEnabled: true });
     assert.equal(rClaude.applied, true);
@@ -233,7 +233,7 @@ test('applyModelSamplingToSettings auto-tunes Claude (omit top_p/penalties), Dee
     assert.equal('top_p' in claudePayload, false, 'Claude must omit top_p when temperature is set');
     assert.equal('frequency_penalty' in claudePayload, false, 'Claude must omit frequency_penalty');
     assert.equal('min_p' in claudePayload, false, 'Claude must omit min_p');
-    assert.equal(claudePayload.max_tokens, 8192);
+    assert.equal(claudePayload.max_tokens, 12288);
     assert.equal(claudePayload.reasoning_effort, 'low');
 
     // Claude with reasoning_effort override 'off' -> temp falls back to 0.9 and include_reasoning=false
@@ -243,13 +243,13 @@ test('applyModelSamplingToSettings auto-tunes Claude (omit top_p/penalties), Dee
     assert.equal(claudeNoThink.include_reasoning, false);
     assert.equal('reasoning_effort' in claudeNoThink, false);
 
-    // DeepSeek -> temp 1.1, top_p 0.95, min_p 0.05, compact -> 4096
+    // DeepSeek -> temp 1.1, top_p 0.95, min_p 0.05, compact -> 6144
     const dsPayload = { model: 'deepseek-4.1-flash' };
     applyModelSamplingToSettings(dsPayload, { family: 'deepseek', length: 'compact' });
     assert.equal(dsPayload.temperature, 1.1);
     assert.equal(dsPayload.top_p, 0.95);
     assert.equal(dsPayload.min_p, 0.05);
-    assert.equal(dsPayload.max_tokens, 4096);
+    assert.equal(dsPayload.max_tokens, 6144);
 
     // User override on Gemini wins cleanly
     const gemPayload = { model: 'gemini-3.6-flash' };
@@ -495,7 +495,7 @@ test('applyModelSamplingToSettings auto-tunes Gemini 4 Helium defaults and lets 
     assert.equal(payload.temperature, 1.0);
     assert.equal(payload.top_p, 0.95);
     assert.equal(payload.reasoning_effort, 'low');
-    assert.equal(payload.max_tokens, 6144);
+    assert.equal(payload.max_tokens, 8192);
 
     // User override for gemini wins over VARIANT_SAMPLING
     const payloadOv = { model: 'gemini-4-helium' };

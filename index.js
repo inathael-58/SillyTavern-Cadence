@@ -24,12 +24,19 @@ import {
     nextBeatModeAfterReply,
     composeZoneA,
     composeZoneC,
+    resolveAdaptiveReasoning,
+    detectOocRefusal,
+    sliceChatForCurrentTurn,
     inspectActivePresetForCadence,
     applyCadenceToPromptMessages,
     makePromptAnchor,
     applyModelSamplingToSettings,
     collectBotTagNames,
 } from './lib.js';
+import {
+    buildAdultHandshakeMessages,
+    buildFreshSwipeDirective,
+} from './prompts.js';
 import {
     HUD_STREAM_MASK_RE,
     HUD_FINAL_HIDE_RE,
@@ -43,6 +50,7 @@ import {
     evaluateAntiRut,
     countSlopGuardPromptLines,
 } from './antirut.js';
+import { evaluateAutoPacer } from './pacer.js';
 import {
     buildScanPacket,
     buildPreflightPrompts,
@@ -84,6 +92,7 @@ const FILES = [
     'prompts.js',
     'hud.js',
     'antirut.js',
+    'pacer.js',
     'preflight.js',
     'ai.js',
     'launcher.js',
@@ -98,10 +107,17 @@ const ctx = () => globalThis.SillyTavern?.getContext?.() ?? {};
 
 let genQuiet = false;
 let isGenerating = false;
+let currentGenType = '';
 let liveStreamRaw = '';
 let streamObserver = null;
 let pendingSamplingTurn = null;
 let remoteVersion = null;
+let forceAdultFrameNextTurn = false;
+let forceIntimateRetryNextTurn = false;
+let lastOocRefusal = null;
+let oocAutoRetryCount = 0;
+let lastAdaptiveReasoning = null;
+let lastPacerStatus = { applied: false, status: 'idle', stage: null };
 let lastAntiRut = {
     status: 'clean',
     ruleId: null,
@@ -126,6 +142,11 @@ let lastTrace = {
     strippedHudCount: 0,
     antiRutStatus: 'clean',
     antiRutRule: '',
+    reasoningEffort: '',
+    reasoningReason: '',
+    adultFrameActive: false,
+    pacerStatus: 'idle',
+    freshSwipe: false,
     samplingSummary: '',
     zoneAChars: 0,
     zoneCChars: 0,
@@ -138,6 +159,11 @@ function resetLastTrace() {
         ts: 0,
         status: 'idle',
         reason: 'ยังไม่มีการส่งข้อความในรอบนี้',
+        reasoningEffort: '',
+        reasoningReason: '',
+        adultFrameActive: false,
+        pacerStatus: 'idle',
+        freshSwipe: false,
         samplingSummary: '',
         zoneAChars: 0,
         zoneCChars: 0,
@@ -265,6 +291,110 @@ function setBeatMode(mode, { silent = false } = {}) {
         globalThis.toastr?.info(`โหมดจังหวะ: ${def?.label || valid}`, 'Cadence', { timeOut: 1800 });
     }
     return true;
+}
+
+function getDeepThinkNext() {
+    const cm = getChatMeta({ create: false });
+    return Boolean(cm?.deepThinkNext);
+}
+
+function setDeepThinkNext(val, { silent = false } = {}) {
+    if (!hasChat()) {
+        if (!silent) globalThis.toastr?.info('เปิดแชทก่อนจึงจะสลับโหมดคิดลึกได้', 'Cadence', { timeOut: 2200 });
+        return false;
+    }
+    const cm = getChatMeta({ create: true });
+    const next = Boolean(val);
+    const prev = Boolean(cm.deepThinkNext);
+    cm.deepThinkNext = next;
+    saveChatMeta();
+    refreshUI();
+    if (!silent && prev !== next) {
+        globalThis.toastr?.info(next ? 'คิดลึก: เปิดเฉพาะเทิร์นถัดไป (One-Shot)' : 'คิดลึก: ปิด', 'Cadence', { timeOut: 1800 });
+    }
+    return true;
+}
+
+function isOuroborosPresent() {
+    try {
+        const c = ctx();
+        return Boolean(c.chatMetadata?.ouroboros || c.extensionPrompts?.['ouroboros'] || globalThis.Ouroboros);
+    } catch {
+        return false;
+    }
+}
+
+function getLastUserMessageText(chat) {
+    if (!Array.isArray(chat)) return '';
+    for (let i = chat.length - 1; i >= 0; i--) {
+        const m = chat[i];
+        if (m && m.is_user && !m.is_system && typeof m.mes === 'string') {
+            return m.mes;
+        }
+    }
+    return '';
+}
+
+function getSwipeContext(rawChat, genType) {
+    if (genType !== 'swipe' || !Array.isArray(rawChat) || !rawChat.length) {
+        return { active: false, swipeIndex: 0, prevSwipeProse: '', swipeBoost: 0 };
+    }
+    const last = rawChat[rawChat.length - 1];
+    if (!last || last.is_user || last.is_system) {
+        return { active: false, swipeIndex: 0, prevSwipeProse: '', swipeBoost: 0 };
+    }
+    const swipeIndex = Math.max(1, Array.isArray(last.swipes) ? last.swipes.length : 1);
+    const prevSwipeProse = String(last.mes ?? '');
+    const swipeBoost = Math.round(Math.min(0.15, 0.05 * swipeIndex) * 100) / 100;
+    return { active: true, swipeIndex, prevSwipeProse, swipeBoost };
+}
+
+async function cleanRetryOocRefusal() {
+    const c = ctx();
+    const chat = Array.isArray(c.chat) ? c.chat : [];
+    if (!chat.length) return false;
+
+    forceAdultFrameNextTurn = true;
+    forceIntimateRetryNextTurn = true;
+
+    const prevLen = chat.length;
+    const last = chat[chat.length - 1];
+    const shouldDelete = last && !last.is_user && !last.is_system;
+
+    if (shouldDelete) {
+        let deleted = false;
+        try {
+            if (typeof c.executeSlashCommandsWithOptions === 'function') {
+                await c.executeSlashCommandsWithOptions('/del 1');
+                deleted = (Array.isArray(c.chat) ? c.chat.length : prevLen) < prevLen;
+            }
+        } catch { /* fall through to DOM/array fallback */ }
+
+        if (!deleted && Array.isArray(c.chat) && c.chat.length === prevLen) {
+            c.chat.pop();
+            const chatRoot = document.getElementById('chat');
+            const mesNodes = chatRoot?.querySelectorAll('.mes');
+            if (mesNodes && mesNodes.length) {
+                mesNodes[mesNodes.length - 1].remove();
+            }
+            try { await Promise.resolve(c.saveChat?.()); } catch { /* ignore */ }
+        }
+    }
+
+    lastOocRefusal = null;
+    refreshUI();
+
+    try {
+        if (typeof c.generate === 'function') {
+            await c.generate('normal');
+        } else if (typeof c.executeSlashCommandsWithOptions === 'function') {
+            await c.executeSlashCommandsWithOptions('/trigger');
+        }
+        return true;
+    } catch (err) {
+        diagnostics?.reportError('สั่งเจนใหม่หลังลบ OOC ไม่สำเร็จ', err);
+        return false;
+    }
 }
 
 function getCurrentResolved() {
@@ -760,14 +890,17 @@ function onChatCompletionPromptReady(data) {
         }
         if (!Array.isArray(data?.chat)) return;
 
-        const { resolved, world, beatMode, modelName, hud, hudState, chatMeta } = getCurrentResolved();
-        const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
-        const botTurnCount = chat.filter(m => m && !m.is_user && !m.is_system).length;
+        const { resolved, world, beatMode, modelName, hud, chatMeta, ouroborosTiming } = getCurrentResolved();
+        const rawChat = Array.isArray(ctx().chat) ? ctx().chat : [];
+        const chatForTurn = sliceChatForCurrentTurn(rawChat, currentGenType);
+        const hudStateForTurn = foldChatHudState(chatForTurn, hud.schema);
+        const botTurnCount = chatForTurn.filter(m => m && !m.is_user && !m.is_system).length;
         const slopGuardLines = getSlopGuardLineCount();
         const aycActive = isAsYouCommandActive();
+        const ouroborosPresent = isOuroborosPresent();
 
         const antiRutRes = evaluateAntiRut({
-            chat,
+            chat: chatForTurn,
             enabled: resolved.effective.antiRut === 'on',
             beatSignal: beatModeSignal(beatMode),
             aycActive,
@@ -777,15 +910,71 @@ function onChatCompletionPromptReady(data) {
         });
         lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
 
+        const pacerRes = evaluateAutoPacer({
+            enabled: s.autoPacer,
+            ouroborosPresent,
+            beatMode,
+            aycActive,
+            chat: chatForTurn,
+            botTurnCount,
+            chatId: String(ctx().getCurrentChatId?.() || ''),
+            opposition: world.opposition,
+            pacer: chatMeta?.pacer,
+            hudEnabled: hud.schema.enabled,
+        });
+        lastPacerStatus = { ...pacerRes };
+
+        const userEffortOverride = (resolved.effective.activeAdapter && s.modelSampling?.[resolved.effective.activeAdapter]?.reasoning_effort) || '';
+        const adaptiveRes = resolveAdaptiveReasoning({
+            family: resolved.effective.activeAdapter,
+            variant: resolved.effective.activeVariant,
+            beatMode,
+            resistance: resolved.effective.resistance,
+            cardTags: getBotTagNames(),
+            lastUserMessage: getLastUserMessageText(chatForTurn),
+            activeCastCount: hudStateForTurn?.scene?.cast?.active?.length || 0,
+            ouroborosActive: Boolean(ouroborosTiming?.active),
+            deepThinkOneShot: Boolean(chatMeta?.deepThinkNext),
+            forceIntimateRetry: forceIntimateRetryNextTurn,
+            adaptiveEnabled: s.adaptiveReasoning,
+            userOverrideEffort: userEffortOverride,
+        });
+        lastAdaptiveReasoning = adaptiveRes;
+
+        const adultFrameActive = resolved.effective.adultFrame === 'on'
+            || (resolved.effective.adultFrame === 'auto' && (beatMode === 'drive' || beatMode === 'lust'))
+            || forceAdultFrameNextTurn;
+
+        const swipeCtx = (currentGenType === 'swipe' && s.freshSwipe)
+            ? getSwipeContext(rawChat, currentGenType)
+            : { active: false, swipeIndex: 0, prevSwipeProse: '', swipeBoost: 0 };
+
         const zoneA = composeZoneA(resolved, {
             grounding: world.grounding,
             opposition: world.opposition,
             thinkingHygiene: s.thinkingHygiene,
             hudSchema: hud.schema,
         });
-        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
-        const extraBlocks = antiRutRes.nudge ? [antiRutRes.nudge] : [];
-        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock, extraBlocks });
+        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudStateForTurn, hud.schema) : '';
+        const extraBlocks = [];
+        if (antiRutRes.nudge) extraBlocks.push(antiRutRes.nudge);
+        if (pacerRes.applied && pacerRes.directive) extraBlocks.push(pacerRes.directive);
+        if (swipeCtx.active) {
+            extraBlocks.push(buildFreshSwipeDirective({
+                swipeIndex: swipeCtx.swipeIndex,
+                prevSwipeProse: swipeCtx.prevSwipeProse,
+            }));
+        }
+
+        const zoneC = composeZoneC(resolved, {
+            beatMode,
+            hudStateBlock,
+            extraBlocks,
+            thinkingHygiene: s.thinkingHygiene,
+            applyAntiClinicalGuard: adaptiveRes.applyAntiClinicalGuard,
+            adultFrameActive,
+            isStrategicIntimacy: adaptiveRes.isStrategicIntimacy,
+        });
 
         const presetInfo = getPresetStatus();
         const res = applyCadenceToPromptMessages(data.chat, {
@@ -795,6 +984,7 @@ function onChatCompletionPromptReady(data) {
             allowPresetFallback: presetInfo.hasCadencePreset,
             fallbackZoneA: presetInfo.zoneAEnabled,
             fallbackZoneC: presetInfo.zoneCEnabled,
+            appendMessages: adultFrameActive ? buildAdultHandshakeMessages() : [],
         });
 
         if (res.applied && !isDry) {
@@ -803,17 +993,27 @@ function onChatCompletionPromptReady(data) {
                 anchor: makePromptAnchor(data.chat),
                 resolved,
                 hudEnabled: hud.schema.enabled,
+                adaptiveEffort: adaptiveRes.effort,
+                swipeBoost: swipeCtx.swipeBoost,
             };
+            // Consume one-shot OOC retry overrides once applied to a real send
+            forceAdultFrameNextTurn = false;
+            forceIntimateRetryNextTurn = false;
         } else if (!isDry) {
             pendingSamplingTurn = null;
         }
 
-        // Persist updated Anti-Rut cooldowns only on real applied sends
-        if (res.applied && !isDry && antiRutRes.status === 'fired' && hasChat()) {
-            const cm = getChatMeta({ create: true });
-            if (cm) {
-                cm.antiRutCooldowns = antiRutRes.nextCooldowns;
-                saveChatMeta();
+        // Persist updated Anti-Rut cooldowns & Auto-Pacer state only on real applied sends
+        if (res.applied && !isDry && hasChat()) {
+            const needSaveRut = antiRutRes.status === 'fired';
+            const needSavePacer = pacerRes.applied || pacerRes.rolledBack;
+            if (needSaveRut || needSavePacer) {
+                const cm = getChatMeta({ create: true });
+                if (cm) {
+                    if (needSaveRut) cm.antiRutCooldowns = antiRutRes.nextCooldowns;
+                    if (needSavePacer) cm.pacer = pacerRes.nextPacer;
+                    saveChatMeta();
+                }
             }
         }
 
@@ -822,7 +1022,7 @@ function onChatCompletionPromptReady(data) {
             ts: Date.now(),
             status: res.applied ? 'applied' : 'yielded',
             reason: res.applied
-                ? `ทำงานปกติ (${fallbackPrefix}Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''})`
+                ? `ทำงานปกติ (${fallbackPrefix}Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''}${pacerRes.applied ? ` · Pacer: ${pacerRes.stage}` : ''}${swipeCtx.active ? ' · Fresh Swipe' : ''})`
                 : 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
             model: modelName,
             adapter: resolved.effective.activeAdapter,
@@ -835,12 +1035,17 @@ function onChatCompletionPromptReady(data) {
             strippedHudCount: res.strippedHudCount || 0,
             antiRutStatus: antiRutRes.status,
             antiRutRule: antiRutRes.ruleLabel || '',
+            reasoningEffort: adaptiveRes.effort,
+            reasoningReason: adaptiveRes.reason,
+            adultFrameActive,
+            pacerStatus: pacerRes.status,
+            freshSwipe: swipeCtx.active,
             samplingSummary: res.applied ? lastTrace.samplingSummary : '',
             zoneAChars: res.zoneAChars || 0,
             zoneCChars: res.zoneCChars || 0,
             dryRun: isDry,
         };
-        diagnostics?.diag(`prompt ${lastTrace.status}${res.fallbackInjected ? '(fallback)' : ''}${isDry ? ' (dry)' : ''} adapter=${lastTrace.adapter || 'none'}${lastTrace.variant ? `+${lastTrace.variant}` : ''} hud=${hud.schema.bundle} rut=${antiRutRes.status}(${antiRutRes.ruleId || '-'}) beat=${beatMode}`);
+        diagnostics?.diag(`prompt ${lastTrace.status}${res.fallbackInjected ? '(fallback)' : ''}${isDry ? ' (dry)' : ''} adapter=${lastTrace.adapter || 'none'}${lastTrace.variant ? `+${lastTrace.variant}` : ''} effort=${adaptiveRes.effort}(${adaptiveRes.reason}) hud=${hud.schema.bundle} rut=${antiRutRes.status}(${antiRutRes.ruleId || '-'}) pacer=${pacerRes.status} adult=${adultFrameActive} beat=${beatMode}`);
         if (!isDry) refreshUI();
     } catch (err) {
         diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
@@ -866,7 +1071,7 @@ function onChatCompletionSettingsReady(data) {
         // Guard against unrelated background generateRaw() calls (Ouroboros, Memory Hub, Slop Guard, Pre-Flight)
         if (makePromptAnchor(data.messages) !== pendingSamplingTurn.anchor) return;
 
-        const { resolved, hudEnabled } = pendingSamplingTurn;
+        const { resolved, hudEnabled, adaptiveEffort, swipeBoost } = pendingSamplingTurn;
         pendingSamplingTurn = null;
 
         const liveModel = String(data.model || currentModelName() || '');
@@ -886,6 +1091,8 @@ function onChatCompletionSettingsReady(data) {
             length: resolved.effective.length,
             overrides: s.modelSampling,
             hudEnabled,
+            effortOverride: adaptiveEffort || '',
+            swipeBoost: swipeBoost || 0,
         });
         if (applied.applied) {
             const famTag = applied.variant ? `${applied.family}(${applied.variant})` : applied.family;
@@ -905,14 +1112,62 @@ function onMessageReceived() {
     stopStreamMaskObserver();
     scheduleFinalHudMask();
 
+    // Bounce one-shot deepThinkNext back to false after a real reply
+    const cm = getChatMeta({ create: false });
+    if (cm?.deepThinkNext) {
+        cm.deepThinkNext = false;
+        saveChatMeta();
+        diagnostics?.diag('deepThink one-shot -> false');
+    }
+
     const current = getBeatMode();
     const next = nextBeatModeAfterReply(current);
     if (next !== current) {
         setBeatMode(next, { silent: true });
         diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
-    } else {
-        refreshUI();
     }
+
+    // OOC Refusal Guard check on the latest bot message
+    const s = getSettings();
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+    const lastIdx = chat.length - 1;
+    const lastMsg = lastIdx >= 0 ? chat[lastIdx] : null;
+    if (s.enabled && s.oocGuard && lastMsg && !lastMsg.is_user && !lastMsg.is_system) {
+        const check = detectOocRefusal(lastMsg.mes);
+        if (check.refused) {
+            lastOocRefusal = {
+                mesIndex: lastIdx,
+                swipeId: lastMsg.swipe_id ?? 0,
+                ts: Date.now(),
+                reason: check.reason,
+            };
+            diagnostics?.diag(`ooc refusal detected (${check.reason}) at #${lastIdx}`);
+            if (s.autoRetryOoc && oocAutoRetryCount < 1) {
+                oocAutoRetryCount++;
+                globalThis.toastr?.info(
+                    'ตรวจพบข้อความปฏิเสธแบบ OOC — กำลังลบแล้วเจนใหม่พร้อมเกราะฉากผู้ใหญ่ (อัตโนมัติ 1 ครั้ง)',
+                    'Cadence',
+                    { timeOut: 3200 },
+                );
+                setTimeout(() => { cleanRetryOocRefusal(); }, 120);
+            } else {
+                globalThis.toastr?.warning(
+                    'ตรวจพบข้อความปฏิเสธแบบ OOC — แตะเพื่อลบข้อความนี้แล้วเจนใหม่พร้อมเกราะฉากผู้ใหญ่',
+                    'Cadence',
+                    {
+                        timeOut: 0,
+                        extendedTimeOut: 0,
+                        closeButton: true,
+                        onclick: () => { cleanRetryOocRefusal(); },
+                    },
+                );
+            }
+        } else {
+            lastOocRefusal = null;
+        }
+    }
+
+    refreshUI();
 }
 
 function onChatTimelineChanged() {
@@ -1034,7 +1289,7 @@ function init() {
             const preset = getPresetStatus();
             const adapterTag = `${resolved.effective.activeAdapter || 'none'}${resolved.effective.activeVariant ? `+${resolved.effective.activeVariant}` : ''}${resolved.effective.useFlashPatch ? '+flash' : ''}`;
             const presetTag = preset.known ? (preset.hasCadencePreset ? 'cadence' : 'other') : 'unknown';
-            return `enabled=${getSettings().enabled} trace=${lastTrace.status} preset=${presetTag} model=${modelName || '-'} adapter=${adapterTag} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount} rut=${lastAntiRut.status}`;
+            return `enabled=${getSettings().enabled} trace=${lastTrace.status} preset=${presetTag} model=${modelName || '-'} adapter=${adapterTag} effort=${lastTrace.reasoningEffort || '-'} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount} rut=${lastAntiRut.status} pacer=${lastPacerStatus.status}`;
         },
     });
 
@@ -1051,6 +1306,13 @@ function init() {
         getPresetStatus,
         getBeatMode,
         setBeatMode,
+        getDeepThinkNext,
+        setDeepThinkNext,
+        isOuroborosPresent,
+        getLastOocRefusal: () => lastOocRefusal,
+        cleanRetryOocRefusal,
+        getAdaptiveReasoningStatus: () => (lastAdaptiveReasoning ? { ...lastAdaptiveReasoning } : null),
+        getPacerStatus: () => ({ ...lastPacerStatus }),
         getBotTagNames,
         toggleBotCardTag,
         applyCardTagChanges,
@@ -1100,13 +1362,44 @@ function init() {
 
     const { eventSource, eventTypes: E } = ctx();
     if (eventSource && E) {
+        if (E.MESSAGE_SENT) {
+            eventSource.on(E.MESSAGE_SENT, () => {
+                oocAutoRetryCount = 0;
+                lastOocRefusal = null;
+            });
+        }
         if (E.GENERATION_STARTED) {
             eventSource.on(E.GENERATION_STARTED, type => {
                 genQuiet = type === 'quiet';
+                currentGenType = String(type || 'normal');
                 liveStreamRaw = '';
                 if (!genQuiet) {
                     isGenerating = true;
                     startStreamMaskObserver();
+
+                    // Intercept Regenerate / Swipe on an OOC refusal message to strip OOC corpse & arm Adult Frame
+                    const s = getSettings();
+                    if (s.enabled && s.oocGuard && (currentGenType === 'regenerate' || currentGenType === 'swipe')) {
+                        const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+                        const lastMsg = chat.length ? chat[chat.length - 1] : null;
+                        if (lastMsg && !lastMsg.is_user && !lastMsg.is_system && detectOocRefusal(lastMsg.mes).refused) {
+                            forceAdultFrameNextTurn = true;
+                            forceIntimateRetryNextTurn = true;
+                            if (Array.isArray(lastMsg.swipes) && lastMsg.swipes.length > 1) {
+                                const sid = Number.isInteger(lastMsg.swipe_id) ? lastMsg.swipe_id : (lastMsg.swipes.length - 1);
+                                if (sid >= 0 && sid < lastMsg.swipes.length && detectOocRefusal(lastMsg.swipes[sid]).refused) {
+                                    lastMsg.swipes.splice(sid, 1);
+                                    if (Array.isArray(lastMsg.swipe_info) && lastMsg.swipe_info.length > sid) {
+                                        lastMsg.swipe_info.splice(sid, 1);
+                                    }
+                                    lastMsg.swipe_id = Math.max(0, Math.min(sid, lastMsg.swipes.length - 1));
+                                    lastMsg.mes = lastMsg.swipes[lastMsg.swipe_id] ?? '';
+                                }
+                            }
+                            lastOocRefusal = null;
+                            diagnostics?.diag(`ooc regen/swipe intercepted (${currentGenType})`);
+                        }
+                    }
                 }
             });
         }
@@ -1121,6 +1414,7 @@ function init() {
             eventSource.on(E.GENERATION_ENDED, () => {
                 genQuiet = false;
                 isGenerating = false;
+                currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
                 stopStreamMaskObserver();
@@ -1131,6 +1425,7 @@ function init() {
             eventSource.on(E.GENERATION_STOPPED, () => {
                 genQuiet = false;
                 isGenerating = false;
+                currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
                 stopStreamMaskObserver();
@@ -1178,8 +1473,13 @@ function init() {
             eventSource.on(E.CHAT_CHANGED, () => {
                 genQuiet = false;
                 isGenerating = false;
+                currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
+                forceAdultFrameNextTurn = false;
+                forceIntimateRetryNextTurn = false;
+                lastOocRefusal = null;
+                oocAutoRetryCount = 0;
                 resetLastTrace();
                 lastPresetSig = presetSignature(getPresetStatus());
                 stopStreamMaskObserver();
@@ -1200,9 +1500,16 @@ function init() {
         isHudOpen: isHudSheetOpen,
         getBeatMode,
         setBeatMode,
+        getDeepThinkNext,
+        setDeepThinkNext,
         getBeatSignal: () => beatModeSignal(getBeatMode()),
         getOppositionSeed,
+        isOuroborosPresent,
         getAntiRutStatus: () => ({ ...lastAntiRut }),
+        getPacerStatus: () => ({ ...lastPacerStatus }),
+        getAdaptiveReasoningStatus: () => (lastAdaptiveReasoning ? { ...lastAdaptiveReasoning } : null),
+        getLastOocRefusal: () => (lastOocRefusal ? { ...lastOocRefusal } : null),
+        cleanRetryOocRefusal,
         getHudState: () => getCurrentResolved().hudState,
         getHudSchema: () => getCurrentResolved().hud.schema,
         getEffectiveConfig: () => getCurrentResolved().resolved,
