@@ -16,10 +16,19 @@ import {
     sanitizeBotEntry,
     sanitizeChatMeta,
     sanitizeHudCustom,
+    sanitizeModelSamplingOverrides,
+    resolveSamplingProfile,
 } from './lib.js';
 import { formatCurrentSceneState, CUSTOM_FIELD_TYPES } from './hud.js';
 import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
-import { PROVIDER_SAMPLING, buildProviderPreset } from './prompts.js';
+import {
+    UNIVERSAL_PRESET_NAME,
+    UNIVERSAL_PRESET_FILENAME,
+    MODEL_FAMILIES,
+    REASONING_EFFORT_OPTIONS,
+    PROVIDER_SAMPLING,
+    buildProviderPreset,
+} from './prompts.js';
 import { LAUNCH_SIZE } from './launcher.js';
 
 const SETTINGS_ID = 'cad_settings';
@@ -146,8 +155,12 @@ export function mountSettings() {
     root.id = SETTINGS_ID;
     root.className = 'cad-settings';
 
-    const presetOptions = Object.entries(PROVIDER_SAMPLING)
-        .map(([id, cfg]) => `<option value="${esc(id)}">${esc(cfg.label)}</option>`)
+    const familyOptions = MODEL_FAMILIES
+        .map(id => `<option value="${esc(id)}">${esc(PROVIDER_SAMPLING[id].label)}</option>`)
+        .join('');
+
+    const effortOptions = REASONING_EFFORT_OPTIONS
+        .map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`)
         .join('');
 
     const globalRowsHtml = TOGGLE_DEFS.map(def => `
@@ -186,9 +199,60 @@ export function mountSettings() {
                         <span>เปิดใช้งาน Cadence (Type A)</span>
                     </label>
                     <label class="cad-check-row">
+                        <input type="checkbox" id="cad_set_autosampling">
+                        <span>จูน Sampling ตามโมเดลอัตโนมัติ</span>
+                    </label>
+                    <label class="cad-check-row">
                         <input type="checkbox" id="cad_set_thinking">
                         <span>Thinking Hygiene (คิดเป็นอังกฤษย่อ)</span>
                     </label>
+
+                    <div class="cad-section-title">พรีเซต Universal (${esc(UNIVERSAL_PRESET_NAME)})</div>
+                    <small class="cad-hint">ใช้ไฟล์เดียวกับทุกค่ายโมเดล — Extension จะสลับ Adapter และค่า Sampling ให้เองเมื่อเปลี่ยนโมเดล</small>
+                    <div class="cad-actions-row">
+                        <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_export_preset_btn">
+                            <i class="fa-solid fa-file-export"></i> ส่งออก
+                        </button>
+                    </div>
+
+                    <details class="cad-details" id="cad_sampling_details">
+                        <summary>ปรับพารามิเตอร์รายค่าย (ไม่บังคับ)</summary>
+                        <div class="cad-stack" style="margin-top:8px">
+                            <div class="cad-row">
+                                <label class="cad-label" for="cad_ms_family">ค่ายโมเดล</label>
+                                <select id="cad_ms_family" class="text_pole cad-select">${familyOptions}</select>
+                            </div>
+                            <div class="cad-row">
+                                <label class="cad-label" for="cad_ms_temp">Temperature</label>
+                                <input id="cad_ms_temp" type="number" class="text_pole cad-input" min="0" max="2" step="0.05">
+                            </div>
+                            <div class="cad-row">
+                                <label class="cad-label" for="cad_ms_topp">Top P</label>
+                                <input id="cad_ms_topp" type="number" class="text_pole cad-input" min="0" max="1" step="0.05">
+                            </div>
+                            <div class="cad-row">
+                                <label class="cad-label" for="cad_ms_minp">Min P</label>
+                                <input id="cad_ms_minp" type="number" class="text_pole cad-input" min="0" max="1" step="0.01">
+                            </div>
+                            <div class="cad-row">
+                                <label class="cad-label" for="cad_ms_max">Max Tokens</label>
+                                <input id="cad_ms_max" type="number" class="text_pole cad-input" min="3072" max="32768" step="256">
+                            </div>
+                            <div class="cad-row">
+                                <label class="cad-label" for="cad_ms_effort">Reasoning</label>
+                                <select id="cad_ms_effort" class="text_pole cad-select">${effortOptions}</select>
+                            </div>
+                            <small class="cad-hint" id="cad_ms_hint"></small>
+                            <div class="cad-actions-row">
+                                <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_ms_save_btn">
+                                    <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                                </button>
+                                <button type="button" class="menu_button cad-btn" id="cad_ms_reset_btn">
+                                    <i class="fa-solid fa-rotate-left"></i> รีเซ็ตค่ายนี้
+                                </button>
+                            </div>
+                        </div>
+                    </details>
 
                     <div class="cad-section-title">ค่าฐานทั้งหมด (Global)</div>
                     <div class="cad-stack">${globalRowsHtml}</div>
@@ -233,18 +297,6 @@ export function mountSettings() {
                         </button>
                     </div>
 
-                    <div class="cad-section-title">ไฟล์พรีเซต Thin-Core</div>
-                    <div class="cad-row">
-                        <label class="cad-label" for="cad_preset_pick">รุ่นสำหรับค่าย</label>
-                        <select id="cad_preset_pick" class="text_pole cad-select">${presetOptions}</select>
-                    </div>
-                    <small class="cad-hint">ส่งออก JSON แล้วนำเข้าที่ Chat Completion Presets (ใช้คู่ Preset Formatting ได้)</small>
-                    <div class="cad-actions-row">
-                        <button type="button" class="menu_button cad-btn" id="cad_export_preset_btn">
-                            <i class="fa-solid fa-file-export"></i> ส่งออก
-                        </button>
-                    </div>
-
                     <div class="cad-section-title">สำรองการตั้งค่า</div>
                     <div class="cad-actions-row">
                         <button type="button" class="menu_button cad-btn" id="cad_export_cfg_btn">
@@ -273,6 +325,31 @@ export function mountSettings() {
     const diagHost = root.querySelector('#cad_diag_host');
     H.diagnostics?.mount(diagHost, diagHost);
 
+    const syncSamplingEditor = () => {
+        const fam = root.querySelector('#cad_ms_family')?.value || 'gemini';
+        const s = H.getSettings();
+        const ov = s.modelSampling?.[fam] || {};
+        const base = PROVIDER_SAMPLING[fam] || PROVIDER_SAMPLING.core;
+        const setInput = (id, v, ph) => {
+            const el = root.querySelector(id);
+            if (!el) return;
+            el.value = v !== undefined ? String(v) : '';
+            if (ph !== undefined) el.placeholder = String(ph);
+        };
+        setInput('#cad_ms_temp', ov.temperature, base.temperature);
+        setInput('#cad_ms_topp', ov.top_p, base.omitTopP ? 'ปิด (ไม่ส่ง)' : base.top_p);
+        setInput('#cad_ms_minp', ov.min_p, base.min_p ?? 0);
+        setInput('#cad_ms_max', ov.max_tokens, base.openai_max_tokens);
+        const effEl = root.querySelector('#cad_ms_effort');
+        if (effEl) effEl.value = ov.reasoning_effort || base.reasoning_effort || 'low';
+        const hintEl = root.querySelector('#cad_ms_hint');
+        if (hintEl) {
+            hintEl.textContent = base.omitTopP
+                ? 'ค่าฐาน Claude: ปิด Top P / Penalties อัตโนมัติ (Temp 1.0 เมื่อเปิด Thinking · 0.9 เมื่อปิด) — เว้นว่างเพื่อใช้ค่าฐาน'
+                : `ค่าฐาน ${base.label}: T=${base.temperature} · P=${base.top_p}${base.min_p ? ` · minP=${base.min_p}` : ''} · Max=${base.openai_max_tokens} (จัดเต็ม 8192) — เว้นว่างเพื่อใช้ค่าฐาน`;
+        }
+    };
+
     root.querySelector('#cad_open_panel_btn')?.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -291,10 +368,50 @@ export function mountSettings() {
         refreshSettingsDrawer();
     });
 
+    root.querySelector('#cad_set_autosampling')?.addEventListener('change', e => {
+        H.getSettings().autoSampling = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
+    });
+
     root.querySelector('#cad_set_thinking')?.addEventListener('change', e => {
         H.getSettings().thinkingHygiene = Boolean(e.target.checked);
         H.saveSettings();
         refreshUI();
+    });
+
+    root.querySelector('#cad_ms_family')?.addEventListener('change', syncSamplingEditor);
+
+    root.querySelector('#cad_ms_save_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        const fam = root.querySelector('#cad_ms_family')?.value || 'gemini';
+        const s = H.getSettings();
+        const nextAll = { ...(s.modelSampling || {}) };
+        nextAll[fam] = {
+            temperature: root.querySelector('#cad_ms_temp')?.value,
+            top_p: root.querySelector('#cad_ms_topp')?.value,
+            min_p: root.querySelector('#cad_ms_minp')?.value,
+            max_tokens: root.querySelector('#cad_ms_max')?.value,
+            reasoning_effort: root.querySelector('#cad_ms_effort')?.value,
+        };
+        s.modelSampling = sanitizeModelSamplingOverrides(nextAll);
+        H.saveSettings();
+        syncSamplingEditor();
+        refreshSettingsDrawer();
+        globalThis.toastr?.success(`บันทึกพารามิเตอร์ ${PROVIDER_SAMPLING[fam]?.label || fam} แล้ว`, 'Cadence', { timeOut: 1800 });
+    });
+
+    root.querySelector('#cad_ms_reset_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        const fam = root.querySelector('#cad_ms_family')?.value || 'gemini';
+        const s = H.getSettings();
+        if (s.modelSampling && fam in s.modelSampling) {
+            delete s.modelSampling[fam];
+            H.saveSettings();
+        }
+        syncSamplingEditor();
+        refreshSettingsDrawer();
+        globalThis.toastr?.info(`รีเซ็ตค่า ${PROVIDER_SAMPLING[fam]?.label || fam} กลับเป็นค่าเริ่มต้นแล้ว`, 'Cadence', { timeOut: 1800 });
     });
 
     root.querySelectorAll('[data-cad-global]').forEach(sel => {
@@ -345,10 +462,8 @@ export function mountSettings() {
 
     root.querySelector('#cad_export_preset_btn')?.addEventListener('click', e => {
         e.preventDefault();
-        const pick = root.querySelector('#cad_preset_pick')?.value || 'core';
-        const cfg = PROVIDER_SAMPLING[pick] || PROVIDER_SAMPLING.core;
-        downloadJson(cfg.fileName, buildProviderPreset(pick));
-        globalThis.toastr?.success(`ส่งออก ${cfg.fileName} แล้ว`, 'Cadence', { timeOut: 2200 });
+        downloadJson(UNIVERSAL_PRESET_FILENAME, buildProviderPreset('core'));
+        globalThis.toastr?.success(`ส่งออก ${UNIVERSAL_PRESET_FILENAME} แล้ว`, 'Cadence', { timeOut: 2200 });
     });
 
     root.querySelector('#cad_export_cfg_btn')?.addEventListener('click', e => {
@@ -373,6 +488,7 @@ export function mountSettings() {
             Object.assign(s, parsed);
             H.saveSettings();
             H.renderLauncher();
+            syncSamplingEditor();
             refreshUI();
             globalThis.toastr?.success('นำเข้าการตั้งค่า Cadence แล้ว', 'Cadence', { timeOut: 2200 });
         } catch (err) {
@@ -385,6 +501,7 @@ export function mountSettings() {
         H.reloadWithFreshFiles();
     });
 
+    syncSamplingEditor();
     refreshSettingsDrawer();
 }
 
@@ -400,6 +517,7 @@ export function refreshSettingsDrawer() {
     const setVal = (id, v) => { const el = root.querySelector(id); if (el) el.value = String(v ?? ''); };
 
     setChecked('#cad_set_enabled', s.enabled);
+    setChecked('#cad_set_autosampling', s.autoSampling);
     setChecked('#cad_set_thinking', s.thinkingHygiene);
     setChecked('#cad_set_launcher', s.launcher);
     setVal('#cad_set_lsize', s.launcherSize);
@@ -422,7 +540,7 @@ export function refreshSettingsDrawer() {
         const statusText = !s.enabled
             ? 'ปิดใช้งาน'
             : trace.status === 'applied'
-                ? 'ทำงานกับ Thin-Core'
+                ? `ทำงานกับ ${UNIVERSAL_PRESET_NAME}`
                 : trace.status === 'yielded'
                     ? 'หลบทางอัตโนมัติ'
                     : 'พร้อมทำงาน';
@@ -437,6 +555,16 @@ export function refreshSettingsDrawer() {
             ? `Anti-Rut: ${antiRut.ruleLabel}`
             : `Anti-Rut: ${ANTIRUT_STATUS_TH[antiRut.status] || antiRut.status}`;
 
+        const sp = resolveSamplingProfile({
+            family: resolved.effective.activeAdapter,
+            length: resolved.effective.length,
+            overrides: s.modelSampling,
+            hudEnabled: hud.schema.enabled,
+        });
+        const samplingText = s.autoSampling
+            ? (trace.samplingSummary || `${sp.family}: T=${sp.temperature} · ${sp.omitTopP ? 'P=off' : `P=${sp.top_p}`}${sp.min_p > 0 ? ` · minP=${sp.min_p}` : ''} · Max=${sp.max_tokens}`)
+            : 'ปิด (ใช้ค่าจาก ST)';
+
         statusEl.innerHTML = `
             <div class="cad-status-top">
                 <span class="cad-pill ${badgeClass}">${esc(statusText)}</span>
@@ -447,6 +575,7 @@ export function refreshSettingsDrawer() {
             <div class="cad-status-meta">
                 <span>โมเดล: <b>${esc(modelName || 'ยังไม่เชื่อมต่อ')}</b></span>
                 <span>Adapter: <b>${esc(adapterText)}</b> · เกราะไทย: <b>${esc(optionLabel('thaiGuard', resolved.effective.activeThaiGuard))}</b></span>
+                <span>Sampling: <b>${esc(samplingText)}</b></span>
             </div>
             <div class="cad-status-note">${esc(trace.reason)}</div>
         `;
@@ -1064,7 +1193,7 @@ function renderRhythmTab(body, data) {
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '', slopGuardLines: 0 };
 
     const traceBanner = trace.status === 'yielded'
-        ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-circle-info"></i> <span>พรีเซตปัจจุบันไม่มีหมุด Cadence — ระบบหลบทางอัตโนมัติอยู่ นำเข้า <b>Thin-Core.json</b> เพื่อเปิดใช้</span></div>`
+        ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-circle-info"></i> <span>พรีเซตปัจจุบันไม่มีหมุด Cadence — ระบบหลบทางอัตโนมัติอยู่ นำเข้า <b>${esc(UNIVERSAL_PRESET_FILENAME)}</b> เพื่อเปิดใช้</span></div>`
         : !s.enabled
             ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-pause"></i> <span>Cadence ถูกปิดใช้งานอยู่ในหน้าตั้งค่า</span></div>`
             : '';

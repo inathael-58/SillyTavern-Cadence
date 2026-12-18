@@ -2,22 +2,22 @@
 
 แกนกลางด้านภาษา จังหวะ และสถานะหน้าฉากสำหรับนิยายและโรลเพลย์ภาษาไทยบน **SillyTavern** และ **TauriTavern** (ออกแบบเพื่อใช้งานบนมือถือ iPhone/iPad เป็นหลัก)
 
-ทำงานแบบ **Type A (`Thin-Core.json` + Extension Composer)** เพื่อให้ Prompt Cache ติดเต็มทุกเทิร์น หลบทางอัตโนมัติเมื่อสลับไปใช้พรีเซตอื่น และแบ่งเขตการทำงานกับ **Memory Hub**, **Ouroboros**, **Slop Guard**, **As you command** และ **Preset Formatting** โดยไม่ตีกัน
+ทำงานแบบ **Type A (`Cadence v0.1.json` Universal Preset + Extension Composer)** เพื่อให้ Prompt Cache ติดเต็มทุกเทิร์น สลับทั้ง Adapter และค่า Sampling ตามค่ายโมเดลให้อัตโนมัติโดยไม่ต้องเปลี่ยนพรีเซตเอง หลบทางอัตโนมัติเมื่อสลับไปใช้พรีเซตอื่น และแบ่งเขตการทำงานกับ **Memory Hub**, **Ouroboros**, **Slop Guard**, **As you command** และ **Preset Formatting** โดยไม่ตีกัน
 
 ---
 
-## ความสามารถปัจจุบัน (v0.3.0 — ครบทั้ง 3 เฟส)
+## ความสามารถปัจจุบัน (v0.3.1 — Universal Preset ครบทั้ง 3 เฟส)
 
-### เฟส 1 — Core Engine & Beat Mode
-- **Cache-First 3 Zones (`Thin-Core.json`):** วางส่วนคงที่ไว้โซน A บนสุดก่อน World Info และส่งเฉพาะส่วนที่เปลี่ยนรายเทิร์นลงโซน C หลังประวัติแชท
-- **Safe Auto-Yield:** หากแชทสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะพรอมต์
+### เฟส 1 — Core Engine, Universal Auto-Sampling & Beat Mode
+- **Universal Preset (`Cadence v0.1.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — Extension เก็บค่า Sampling ที่จูนไว้สำหรับทั้ง 5 ค่าย (Temp, Top P, Min P, Penalties, Max Tokens ตามโหมดความยาว, Reasoning Effort) แล้วสลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) พร้อมปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า
+- **Cache-First 3 Zones:** วางส่วนคงที่ไว้โซน A บนสุดก่อน World Info และส่งเฉพาะส่วนที่เปลี่ยนรายเทิร์นลงโซน C หลังประวัติแชท
+- **Safe Auto-Yield:** หากแชทสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะทั้งพรอมต์และค่า Sampling
 - **Core Prompt 80% + Thai-Native Craft:** เน้นอิสระโครงสร้างย่อหน้า ไม่ยึดสูตรตายตัว ขยายฉากแนวตั้งโดยไม่โรลแทน `{{user}}`
 - **Model Adapter 20% + Flash-Tier Sub-Patch + Zone C Gate:** ตรวจจับชื่อโมเดลอัตโนมัติ 5 ค่าย (**Gemini 3.6–4.x**, **Claude Opus 5.5**, **GPT 5.5**, **DeepSeek 4.1 Flash**, **GLM 5.2**) พร้อมเสริมวินัยสำหรับรุ่น `flash / mini / lite` และบรรทัดเตือนความจำในโซน C
 - **Thinking Language & Hygiene:** บังคับให้ Native Reasoning คิดเป็นอังกฤษย่อแบบกระชับแล้วเขียนคำตอบเป็นภาษาไทยธรรมชาติ
 - **เกราะภาษาไทย (`เบา` / `เต็ม` / `ปิด`):** จับคู่อัตโนมัติตามค่ายโมเดล (`Gemini/Claude → เบา`, `GPT/DeepSeek/GLM → เต็ม`)
 - **ระบบ Toggle 3 ชั้น (`ค่าฐาน → บอทนี้ → แชทนี้`):** ปรับสไตล์การเขียน แรงต้านตัวละคร ความยาวต่อเทิร์นแบบไทย มุมมอง (POV) และโมดูลย่อยแยกรายบอทและรายแชทได้
 - **Beat Mode 5 สถานะบนปุ่มลอย:** `Auto` · `Hold Beat` · `Ready` *(One-shot ดีดกลับ Auto หลังจบ 1 เทิร์น)* · `Drive` · `Lust` — เปลี่ยนได้ใน 2 แตะ พร้อมส่งสัญญาณเชื่อม Ouroboros
-- **ส่งออกไฟล์พรีเซตรายค่ายได้ทันที:** กดส่งออก `Thin-Core.json` หรือรุ่นปรับ Sampling สำหรับทั้ง 5 ค่ายได้จากหน้าตั้งค่า
 
 ### เฟส 2 — Composable `<hud>` & Zero-Flash Streaming
 - **4 โมดูลถอดประกอบ:** `A. Scene` (`loc`, `time`, `cast` แยก Active/Ambient, `pos`), `B. Vibe` (`outfit`, `mood`, `dist`, `note`), `C. RPG` (`hp`, `mp`, `st`, `hand`, `inv` Delta `+`/`-`, `gold`), `D. Custom` (เพิ่มช่องเองได้ 1–3 ช่อง)
@@ -40,9 +40,8 @@
    ```text
    https://github.com/inathael-58/SillyTavern-Cadence
    ```
-2. เปิด **Extensions → Cadence → ไฟล์พรีเซต Thin-Core** เลือกรุ่นที่ต้องการ (`Thin-Core` หรือรุ่นประจำค่าย) แล้วกด **ส่งออก**
-3. นำไฟล์ `.json` ที่ได้ไป Import ในหน้า **Chat Completion Presets** ของ SillyTavern (หรือใช้ไฟล์ `presets/Thin-Core.json` จากรีโปนี้โดยตรง)
-4. หากใช้ **Preset Formatting** สามารถโคลนพรีเซตรายค่ายแล้วล็อกประจำแชท/บอทได้ตามปกติ
+2. เปิด **Extensions → Cadence → พรีเซต Universal (Cadence v0.1)** แล้วกด **ส่งออก** เพื่อรับไฟล์ `Cadence v0.1.json` (หรือใช้ไฟล์ `presets/Cadence v0.1.json` จากรีโปนี้โดยตรง)
+3. นำเข้า `Cadence v0.1.json` ในหน้า **Chat Completion Presets** ของ SillyTavern ครั้งเดียวจบ — เวลาสลับโมเดลระหว่าง Gemini / Claude / GPT / DeepSeek / GLM ตัว Extension จะปรับทั้ง Adapter และค่า Sampling ให้อัตโนมัติ
 
 ---
 

@@ -1,6 +1,6 @@
 /**
- * SillyTavern-Cadence — Full Runtime Entrypoint (Phase 1 + Phase 2 + Phase 3)
- * Type A: Thin-Core.json sentinel composer + 3-Tier Cascade + Model Adapter + Beat Mode
+ * SillyTavern-Cadence — Full Runtime Entrypoint (Phase 1 + Phase 2 + Phase 3 + Universal Auto-Sampling)
+ * Type A: Cadence v0.1.json sentinel composer + 3-Tier Cascade + Model Adapter + Auto-Sampling + Beat Mode
  *       + Composable <hud> Fold Engine + 3-Layer Zero-Flash Mask + Bottom Sheet #cad_hud
  *       + Thai Anti-Rut Detector (Nudge Budget) + Pre-Flight Profiler + Opposition Generator
  *       + Ecosystem Bridge (globalThis.Cadence).
@@ -13,6 +13,7 @@ import {
     VERSION,
     INHERIT,
     BEAT_MODES,
+    detectModelProfile,
     sanitizeSettings,
     sanitizeBotEntry,
     sanitizeChatMeta,
@@ -24,6 +25,8 @@ import {
     composeZoneA,
     composeZoneC,
     applyCadenceToPromptMessages,
+    makePromptAnchor,
+    applyModelSamplingToSettings,
 } from './lib.js';
 import {
     HUD_STREAM_MASK_RE,
@@ -92,6 +95,7 @@ const ctx = () => globalThis.SillyTavern?.getContext?.() ?? {};
 let genQuiet = false;
 let isGenerating = false;
 let streamObserver = null;
+let pendingSamplingTurn = null;
 let remoteVersion = null;
 let lastAntiRut = {
     status: 'clean',
@@ -116,6 +120,7 @@ let lastTrace = {
     strippedHudCount: 0,
     antiRutStatus: 'clean',
     antiRutRule: '',
+    samplingSummary: '',
     zoneAChars: 0,
     zoneCChars: 0,
     dryRun: false,
@@ -639,6 +644,17 @@ function onChatCompletionPromptReady(data) {
 
         const res = applyCadenceToPromptMessages(data.chat, { zoneA, zoneC, stripHud: true });
 
+        if (res.applied && !isDry) {
+            pendingSamplingTurn = {
+                ts: Date.now(),
+                anchor: makePromptAnchor(data.chat),
+                resolved,
+                hudEnabled: hud.schema.enabled,
+            };
+        } else if (!isDry) {
+            pendingSamplingTurn = null;
+        }
+
         // Persist updated Anti-Rut cooldowns only on real applied sends
         if (res.applied && !isDry && antiRutRes.status === 'fired' && hasChat()) {
             const cm = getChatMeta({ create: true });
@@ -664,6 +680,7 @@ function onChatCompletionPromptReady(data) {
             strippedHudCount: res.strippedHudCount || 0,
             antiRutStatus: antiRutRes.status,
             antiRutRule: antiRutRes.ruleLabel || '',
+            samplingSummary: res.applied ? lastTrace.samplingSummary : '',
             zoneAChars: res.zoneAChars || 0,
             zoneCChars: res.zoneCChars || 0,
             dryRun: isDry,
@@ -672,6 +689,51 @@ function onChatCompletionPromptReady(data) {
         if (!isDry) refreshUI();
     } catch (err) {
         diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
+    }
+}
+
+/**
+ * Universal Auto-Sampling hook: applies per-model tuned parameters (temp, top_p, min_p,
+ * penalties, max_tokens, reasoning_effort) ONLY to real Cadence turns verified by anchor.
+ * Never touches third-party presets or background generateRaw() calls.
+ */
+function onChatCompletionSettingsReady(data) {
+    try {
+        if (!pendingSamplingTurn) return;
+        if (Date.now() - pendingSamplingTurn.ts > 120000) {
+            pendingSamplingTurn = null;
+            return;
+        }
+        const s = getSettings();
+        if (!s.enabled || !s.autoSampling || genQuiet) return;
+        if (!data || typeof data !== 'object' || !Array.isArray(data.messages)) return;
+
+        // Guard against unrelated background generateRaw() calls (Ouroboros, Memory Hub, Slop Guard, Pre-Flight)
+        if (makePromptAnchor(data.messages) !== pendingSamplingTurn.anchor) return;
+
+        const { resolved, hudEnabled } = pendingSamplingTurn;
+        pendingSamplingTurn = null;
+
+        const liveModel = String(data.model || currentModelName() || '');
+        const family = resolved.raw.modelAdapter === 'off'
+            ? null
+            : resolved.raw.modelAdapter === 'auto'
+                ? detectModelProfile(liveModel).family
+                : resolved.raw.modelAdapter;
+
+        const applied = applyModelSamplingToSettings(data, {
+            family,
+            length: resolved.effective.length,
+            overrides: s.modelSampling,
+            hudEnabled,
+        });
+        if (applied.applied) {
+            lastTrace = { ...lastTrace, samplingSummary: `${applied.family}: ${applied.summary}` };
+            diagnostics?.diag(`sampling ${applied.family} ${applied.summary}`);
+            refreshUI();
+        }
+    } catch (err) {
+        diagnostics?.reportError('ปรับ Sampling อัตโนมัติไม่สำเร็จ', err);
     }
 }
 
@@ -886,6 +948,7 @@ function init() {
             eventSource.on(E.GENERATION_ENDED, () => {
                 genQuiet = false;
                 isGenerating = false;
+                pendingSamplingTurn = null;
                 stopStreamMaskObserver();
                 maskVisibleChatMessages({ streaming: false });
             });
@@ -894,6 +957,7 @@ function init() {
             eventSource.on(E.GENERATION_STOPPED, () => {
                 genQuiet = false;
                 isGenerating = false;
+                pendingSamplingTurn = null;
                 stopStreamMaskObserver();
                 maskVisibleChatMessages({ streaming: false });
             });
@@ -901,6 +965,10 @@ function init() {
         if (E.CHAT_COMPLETION_PROMPT_READY) {
             // Normal .on() — never makeLast so As you command stays last
             eventSource.on(E.CHAT_COMPLETION_PROMPT_READY, onChatCompletionPromptReady);
+        }
+        if (E.CHAT_COMPLETION_SETTINGS_READY) {
+            // Normal .on() — never makeLast so As you command stays last
+            eventSource.on(E.CHAT_COMPLETION_SETTINGS_READY, onChatCompletionSettingsReady);
         }
         if (E.MESSAGE_RECEIVED) {
             eventSource.on(E.MESSAGE_RECEIVED, onMessageReceived);
@@ -914,6 +982,7 @@ function init() {
             eventSource.on(E.CHAT_CHANGED, () => {
                 genQuiet = false;
                 isGenerating = false;
+                pendingSamplingTurn = null;
                 stopStreamMaskObserver();
                 maskVisibleChatMessages({ streaming: false });
                 updateLauncher();
