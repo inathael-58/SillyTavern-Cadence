@@ -16,10 +16,10 @@ test('v0.4.4 writingStyle has 5 options with short labels and descriptions', () 
     assert.equal(VERSION, manifest.version);
     const def = TOGGLE_DEFS.find(d => d.key === 'writingStyle');
     assert.ok(def, 'writingStyle toggle definition must exist');
-    assert.deepEqual(
-        def.options.map(o => o.value),
-        ['card', 'inner', 'camera', 'crisp', 'lightnovel'],
-    );
+    const vals = def.options.map(o => o.value);
+    for (const k of ['card', 'inner', 'camera', 'crisp', 'lightnovel']) {
+        assert.ok(vals.includes(k), `writingStyle must include base option "${k}"`);
+    }
     for (const opt of def.options) {
         assert.ok(opt.label.length <= 18, `Label "${opt.label}" must be <= 18 chars for iOS WebKit <select>`);
         assert.ok(typeof opt.desc === 'string' && opt.desc.trim().length > 0, `Option "${opt.value}" must have a non-empty desc`);

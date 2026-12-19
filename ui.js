@@ -747,7 +747,9 @@ function formatDeltaBadge(delta) {
 
 function renderBarRow(label, metric, deltaOverride) {
     if (!metric) return '';
-    const pct = Math.max(0, Math.min(100, Math.round((metric.current / Math.max(1, metric.max)) * 100)));
+    const pct = metric.max > 0
+        ? Math.max(0, Math.min(100, Math.round((metric.current / metric.max) * 100)))
+        : 0;
     const delta = deltaOverride ?? metric.delta ?? 0;
     return `
         <div class="cad-bar-row">
@@ -833,7 +835,8 @@ function renderHudCardsHtml(hud, hudState) {
         },
         rpg: () => {
             if (!hud.schema.modules.includes('rpg')) return '';
-            const hasRpg = rpg.hp || rpg.mp || rpg.st.length || rpg.hand || rpg.inv.length || rpg.gold;
+            const showMp = Boolean(rpg.mp && (rpg.mp.max > 0 || rpg.mp.current > 0));
+            const hasRpg = rpg.hp || showMp || rpg.st.length || rpg.hand || rpg.inv.length || rpg.gold;
             if (!hasRpg) return '';
             const addedSet = new Set((lastDiff.invAdded || []).map(x => x.toLowerCase()));
             const invHtml = rpg.inv.map(item => {
@@ -847,9 +850,9 @@ function renderHudCardsHtml(hud, hudState) {
 
             return `
                 <div class="cad-card">
-                    <div class="cad-card-title"><i class="fa-solid fa-shield"></i> สถานะและไอเทม (RPG)</div>
+                    <div class="cad-card-title"><i class="fa-solid fa-shield"></i> สถานะและไอเทมตัวเอก (RPG)</div>
                     ${renderBarRow('HP', rpg.hp, lastDiff.hpDelta)}
-                    ${renderBarRow('MP', rpg.mp, lastDiff.mpDelta)}
+                    ${showMp ? renderBarRow('MP', rpg.mp, lastDiff.mpDelta) : ''}
                     <div class="cad-kv-list">
                         ${rpg.gold ? `<div class="cad-kv"><span class="cad-k">เงิน</span><span class="cad-v">${esc(rpg.gold.value)}${rpg.gold.unit ? ' ' + esc(rpg.gold.unit) : ''} ${formatDeltaBadge(lastDiff.goldDelta)}</span></div>` : ''}
                         ${rpg.hand ? `<div class="cad-kv"><span class="cad-k">ในมือ</span><span class="cad-v">${esc(rpg.hand)}</span></div>` : ''}

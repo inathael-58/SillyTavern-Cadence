@@ -158,6 +158,42 @@ export const STYLE_PROMPTS = Object.freeze({
     lightnovel: `# Writing Style: Light Novel
 - Keep pacing brisk, lively, and easy to read: lead with snappy dialogue exchanges, crisp comedic timing, expressive inner-voice asides, and punchy paragraph breaks that highlight reactions and banter without bogging down in heavy exposition.
 - SOUND: "เดี๋ยวก่อนนะ นั่นมันหมายความว่ายังไงกันแน่" เขาชะงักมือกลางอากาศ ใบหูแดงก่ำขึ้นมาอย่างไม่มีปี่มีขลุ่ย ขณะที่ในหัวกำลังตีกันให้วุ่นว่าจะแก้ตัวยังไงไม่ให้ดูพิรุธไปกว่าเดิม`,
+    dialogue: `# Writing Style: Dialogue-Driven
+- Let live spoken exchanges carry the scene's momentum, subtext, and characterization; keep narration lean as breathing room and concise body-language beats between spoken lines without slipping into light-novel gag pacing.
+- SOUND: "จะกลับแล้วเหรอ" เขาถามทั้งที่มือยังจับขอบแก้วไว้ไม่ปล่อย "ฝนข้างนอกยังไม่ซาเลยนะ"`,
+    lyrical: `# Writing Style: Atmospheric & Lyrical
+- Slow the cadence and let light, weather, shadow, texture, and lingering silence carry the emotional temperature; allow feelings to seep naturally through concrete sensory details rather than explaining them.
+- SOUND: แสงตะเกียงไหววูบลงบนขอบโต๊ะไม้เก่า เงาของทั้งสองทอดยาวมาบรรจบกันโดยไม่มีใครเอ่ยปากขยับหนี`,
+    wry: `# Writing Style: Wry & Dryly Observant
+- Write with an observant, dryly witty narrative voice that quietly highlights irony, stubborn pride, and the gap between a character's grand intentions and messy reality; stay strictly in-world and never break the fourth wall to chat with the reader.
+- SOUND: แผนการอันแยบยลที่เขาวางไว้ตลอดสามคืนมีจุดอ่อนเพียงข้อเดียว คือไม่มีใครในห้องนั้นยอมทำตามบทที่เขาเขียนให้สักคน`,
+    epic: `# Writing Style: Grand Epic
+- Balance sweeping scale (armies, fleets, empires, starfields, or mythic landscapes) with the concrete physical toll on individual people; use elevated yet grounded prose where every victory carries visible weight and cost.
+- SOUND: ธงรบหมื่นผืนเคลื่อนข้ามสันเขาราวคลื่นเหล็กกล้า ทว่าสิ่งที่ติดตาเขากลับเป็นเพียงมือเปื้อนโคลนของพลส่งสารหนุ่มที่ยังกำตราสั่งไว้แน่น`,
+    action: `# Writing Style: Kinetic Action
+- Drive confrontations with crisp verbs, clear spatial positioning, momentum, and tangible physical cost; trim decorative adjectives mid-exchange so every strike, dodge, recoil, and breath lands with immediate weight.
+- SOUND: เขาเบี่ยงตัวหลบคมดาบเฉียดไหล่ไปเพียงครึ่งคืบ เท้าหลังยันพื้นดินโคลนจนลื่นไถลก่อนจะสวนศอกกลับไปเต็มแรง`,
+    gothic: `# Writing Style: Gothic Dread & Suspense
+- Build creeping unease through thresholds, half-seen shapes, and sounds arriving before sight; tighten longer coiling sentences into a sharp, sudden short line when dread lands, without over-explaining the threat.
+- SOUND: เสียงฝีเท้าชั้นบนหยุดลงตรงหน้าประตูพอดี เงียบสนิทจนได้ยินแม้กระทั่งเสียงน้ำหยดจากรางฝนข้างนอก`,
+    court: `# Writing Style: Court Intrigue & Verbal Fencing
+- Treat etiquette, seating order, titles, and polite phrasing as weapons; layer key lines with double meaning, subtle pressure, and calculated restraint where the sharpest strike arrives in the calmest sentence.
+- SOUND: "ท่านช่างเอ่ยชมได้ไพเราะนัก เสียดายที่คนฟังอย่างข้าพเจ้าไม่ค่อยถนัดรับคำหวานที่ซ่อนหนามไว้ข้างใต้"`,
+    noir: `# Writing Style: Hard-Boiled Noir
+- Favor clipped, weary cadence, concrete urban or shadowed textures, and morally grey perspectives; let sharp observations and understated grit do the work, saving rare similes so each one lands cleanly.
+- SOUND: ฝนคืนนี้ไม่ได้ล้างเมืองให้สะอาดขึ้นเลย มันแค่พัดคราบสกปรกให้ไหลลงไปซ่อนอยู่ในตรอกที่มืดกว่าเดิม`,
+    wuxia: `# Writing Style: Chinese Novel & Jianghu Cadence
+- Use poised Thai wuxia/xianxia phrasing with balanced clauses, crisp transitions (ทว่า, พลัน, ชั่วพริบตา), and sharp awareness of face, seniority, debt, and restraint; convey intensity through subtle gesture and poise rather than modern slang.
+- SOUND: ปลายนิ้วเรียวยาวรินชาลงถ้วยเพียงเจ็ดส่วนพอดี น้ำเสียงเรียบสงบดุจผิวน้ำไร้ระลอก ทว่าแววตากลับเย็นเยียบลงสามส่วน`,
+    folklore: `# Writing Style: Old Folklore & Mythic Tale
+- Tell the scene with the spare, eerie cadence of an old oral tale: favor concrete symbols, thresholds, strict rules of the otherworld, and bargains kept to the exact letter where every gift demands a price.
+- SOUND: ภูตในป่าไม่เคยโกหก พวกมันเพียงแต่รักษาคำสัญญาตรงตามถ้อยคำทุกพยางค์ จนคนขอพรเพิ่งมารู้ตัวเมื่อสายไปเสียแล้ว`,
+    melancholy: `# Writing Style: Quiet Literary Melancholy
+- Let grief, longing, or unresolved distance live in negative space, worn objects, and unchanged routines rather than announcing sorrow; prefer restraint, quiet omission, and unfinished emotional weight over melodrama.
+- SOUND: ทุกเช้าเขายังคงวางถ้วยชาไว้สองใบเหมือนเดิม แม้จะรู้ดีว่าอีกฝั่งของโต๊ะว่างเปล่ามาตั้งแต่ฤดูฝนปีก่อนแล้วก็ตาม`,
+    aware: `# Writing Style: Mono no Aware (Impermanence & Poignancy)
+- Write with serene, bittersweet attentiveness to passing seasons, fading light, distance, and the fragile beauty of moments that will not return; convey deep feeling through stillness and small seasonal anchors without sentimentality or tears.
+- SOUND: กลีบดอกไม้ปลิวตกบนแขนเสื้อสีจาง เขาไม่ได้ปัดออก เพียงมองมันค้างอยู่อย่างนั้นราวกับรู้ดีว่าฤดูใบไม้ผลินี้จะไม่ย้อนกลับมาอีก`,
 });
 
 /** Character Resistance modules. */

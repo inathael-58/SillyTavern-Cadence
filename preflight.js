@@ -224,7 +224,7 @@ export function buildPreflightPrompts(scanPacket) {
 Read the character card and lore packet carefully and return ONLY one valid JSON object matching this exact schema (no prose outside JSON):
 {
   "toggles": {
-    "writingStyle": "card" | "inner" | "camera" | "crisp" | "lightnovel",
+    "writingStyle": "card" | "inner" | "camera" | "crisp" | "lightnovel" | "dialogue" | "lyrical" | "wry" | "epic" | "action" | "gothic" | "court" | "noir" | "wuxia" | "folklore" | "melancholy" | "aware",
     "resistance": "card" | "open" | "prove" | "clash",
     "length": "flow" | "compact" | "novel" | "full",
     "pov": "card" | "third" | "second" | "first",
@@ -250,7 +250,9 @@ CRITICAL RULES:
 - Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
 - Choose "novel" as the baseline "length" for general Thai novel/roleplay bots; pick "flow" or "compact" only for bots designed specifically for short, rapid chat banter.
 - In "grounding.theme_tone", describe ONLY genre, emotional tone, mood, and chemistry. NEVER include media or prose-format labels such as "light novel", "web novel", "isekai", "manga", "anime", or "ไลท์โนเวล" (format labels inadvertently compress paragraph length).
-- Choose "lightnovel" for "toggles.writingStyle" ONLY when the character card genuinely calls for brisk banter, comedic inner asides, and light-novel pacing; otherwise prefer "card", "inner", "camera", or "crisp".
+- Pick "toggles.writingStyle" from the 17 options to match the card's true prose flavor:
+  * General / Camera: "card" (default when the card already defines a strong voice), "inner" (deep interiority), "camera" (external observation), "crisp" (lean/spare), "lightnovel" (brisk banter & comedic asides), "dialogue" (conversation-led without gag rhythm), "lyrical" (slow sensory atmosphere), "wry" (dryly observant narrator wit).
+  * Scale & Genre Voices: "epic" (grand war/space-opera/high-fantasy scale), "action" (kinetic combat), "gothic" (creeping dread/horror/mystery), "court" (political intrigue & polite verbal fencing), "noir" (hard-boiled urban crime/cyberpunk), "wuxia" (Chinese martial/xianxia/palace cadence), "folklore" (mythic oral-tale & fae bargains), "melancholy" (quiet grief in negative space), "aware" (mono no aware, serene poignancy of impermanence & seasons).
 - Keep any internal reasoning very brief (under 150 words) and output the raw JSON immediately.
 - Output raw JSON only.`;
 
