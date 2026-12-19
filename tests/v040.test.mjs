@@ -61,7 +61,7 @@ test('v0.4.0 Adaptive Reasoning & Strategic Intimacy across models, tags, beats,
     assert.equal(resolveAdaptiveReasoning({ family: 'gemini', variant: 'helium' }).effort, 'low');
     assert.equal(resolveAdaptiveReasoning({ family: 'gemini' }).effort, 'medium');
     assert.equal(resolveAdaptiveReasoning({ family: 'claude' }).effort, 'medium');
-    assert.equal(resolveAdaptiveReasoning({ family: 'deepseek' }).effort, 'medium');
+    assert.equal(resolveAdaptiveReasoning({ family: 'deepseek' }).effort, 'low');
     assert.equal(resolveAdaptiveReasoning({ family: 'gpt' }).effort, 'low');
     assert.equal(resolveAdaptiveReasoning({ family: 'glm' }).effort, 'low');
 
