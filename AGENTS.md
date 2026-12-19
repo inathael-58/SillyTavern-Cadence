@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.8** · default branch `main` · handoff written 2026-12-19.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.9** · default branch `main` · handoff written 2026-12-19.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.4.8"`).
+- `manifest.json` — ST extension manifest (`version: "0.4.9"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
 - `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
@@ -44,7 +44,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -72,6 +72,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-19 Expand `STYLE_PROMPTS` and `writingStyle` toggle options to 17 styles with Thai descriptions and Pre-Flight routing guide, enforce `{{user}}`-only RPG HUD ownership, preserve `0/0` bars in `foldBarMetric()`, omit empty `mp: 0/0` from Zone C, and hide `0/0` MP bar in UI (0.4.9)
 - 2026-12-19 Fix `renderRhythmTab` missing `botEntry`/`chatMeta` destructuring crash, ensure `safeRenderOverlay` writes `.cad-error-box` even when Rhythm fails, refine World Grounding clear UX for chat vs bot scopes, and fix active tag chip Thai label contrast (`span.cad-tag-th` + `#cad_overlay` scoped `--cad-on-accent`) (0.4.8)
 - 2026-12-19 Multi-Toggle composable HUD (open Romance + RPG together), Pointer Events touch drag-and-drop reorder (+ move up/down buttons) synced across Zone A/C/HUD cards, scope-exact Custom Builder, and inline 2-step World Grounding clear button (0.4.7)
 - 2026-12-19 Sync toggle option description to the active editor scope (`resolveScopeDisplayValue`) instead of letting a chat override mask `bot`/`global` descriptions (0.4.6)

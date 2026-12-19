@@ -286,11 +286,11 @@ export function foldBarMetric(prev, raw) {
     const s = String(raw ?? '').trim();
     if (!s) return prev || null;
 
-    // Pattern 1: "82/100 (-10)" or "82/100"
+    // Pattern 1: "82/100 (-10)" or "82/100" (allow 0/0 so absent pools stay 0/0)
     const snap = s.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)(?:\s*\(\s*([+-]\d+(?:\.\d+)?)\s*\))?/);
     if (snap) {
         const current = Number(snap[1]);
-        const max = Math.max(1, Number(snap[2]));
+        const max = Math.max(0, Number(snap[2]));
         const explicitDelta = snap[3] !== undefined ? Number(snap[3]) : null;
         const delta = explicitDelta !== null
             ? explicitDelta
@@ -302,9 +302,11 @@ export function foldBarMetric(prev, raw) {
     const deltaOnly = s.match(/^([+-]\d+(?:\.\d+)?)$/);
     if (deltaOnly) {
         const delta = Number(deltaOnly[1]);
-        const baseMax = prev?.max || 100;
+        const baseMax = prev && Number.isFinite(prev.max) ? prev.max : 100;
         const baseCur = prev && Number.isFinite(prev.current) ? prev.current : baseMax;
-        const current = Math.max(0, Math.min(baseMax, baseCur + delta));
+        const current = baseMax > 0
+            ? Math.max(0, Math.min(baseMax, baseCur + delta))
+            : Math.max(0, baseCur + delta);
         return { current, max: baseMax, delta, raw: `${current}/${baseMax}` };
     }
 
@@ -549,7 +551,7 @@ export function buildHudZoneAInstruction(schema) {
         } else if (id === 'vibe' && schema.modules.includes('vibe')) {
             lines.push('- Vibe keys (snapshot): `outfit` (current attire & condition), `mood` (scene/character emotional weather), `dist` (physical proximity), `note` (one concrete detail to keep steady).');
         } else if (id === 'rpg' && schema.modules.includes('rpg')) {
-            lines.push('- RPG keys: `hp` & `mp` (`cur/max` or `cur/max (±delta)`), `st` (status effects or `+`/`-`), `hand` (held item), `inv` (use `+item` / `-item` deltas only when inventory changes), `gold` (amount or `±delta`).');
+            lines.push('- RPG keys (track {{user}} ONLY; never mix {{char}}\'s or NPCs\' stats, carried items, or uncollected ground objects into {{user}}\'s inventory): `hp` & `mp` (`cur/max` or `cur/max (±delta)`; omit `mp` or set `0/0` when {{user}} or the setting has no magic/energy pool), `st` ({{user}}\'s active status effects or `+`/`-`), `hand` (what {{user}} holds right now), `inv` (items {{user}} actually carries; use `+item` / `-item` deltas only when changed), `gold` ({{user}}\'s currency or `±delta`).');
         } else if (id === 'custom' && schema.customFields.length) {
             const desc = schema.customFields.map(f => `\`${f.key}\` (${f.label}: ${f.type})`).join(', ');
             lines.push(`- Custom keys: ${desc}.`);
@@ -590,7 +592,7 @@ export function formatCurrentSceneState(folded, schema) {
             } else if (id === 'rpg' && schema.modules.includes('rpg')) {
                 const rp = folded.rpg;
                 if (rp.hp) rows.push(`hp: ${rp.hp.current}/${rp.hp.max}`);
-                if (rp.mp) rows.push(`mp: ${rp.mp.current}/${rp.mp.max}`);
+                if (rp.mp && (rp.mp.max > 0 || rp.mp.current > 0)) rows.push(`mp: ${rp.mp.current}/${rp.mp.max}`);
                 if (rp.st.length) rows.push(`st: ${rp.st.join(', ')}`);
                 if (rp.hand) rows.push(`hand: ${rp.hand}`);
                 if (rp.inv.length) rows.push(`inv: ${rp.inv.join(', ')}`);
