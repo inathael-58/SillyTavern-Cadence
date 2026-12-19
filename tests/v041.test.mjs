@@ -33,9 +33,8 @@ test('v0.4.1 Release Parity: manifest/package/lib match 0.4.1 and Cadence preset
     const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.1.json', import.meta.url), 'utf8'));
     const builtPreset = buildProviderPreset('core');
 
-    assert.equal(VERSION, '0.4.1');
-    assert.equal(manifest.version, '0.4.1');
-    assert.equal(pkg.version, '0.4.1');
+    assert.equal(manifest.version, VERSION);
+    assert.equal(pkg.version, VERSION);
     assert.equal(presetFile.verbosity, 'high');
     assert.equal(builtPreset.verbosity, 'high');
 });

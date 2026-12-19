@@ -1258,6 +1258,18 @@ function onChatTimelineChanged() {
 
 // ───────────────────────── version check & cache-busting reload ─────────────────────────
 
+let versionCheckedAt = 0;
+let versionToastShown = false;
+
+function newerVersion(a, b) {
+    const pa = String(a).split('.').map(Number);
+    const pb = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    }
+    return false;
+}
+
 async function fetchRemoteVersion() {
     try {
         const res = await fetch(new URL('manifest.json', BASE_URL), { cache: 'no-store' });
@@ -1269,21 +1281,42 @@ async function fetchRemoteVersion() {
     }
 }
 
-async function checkVersion() {
+async function checkVersion(manual = false) {
+    if (!manual && Date.now() - versionCheckedAt < 10 * 60_000) return remoteVersion;
+    versionCheckedAt = Date.now();
     remoteVersion = await fetchRemoteVersion();
+    const stale = Boolean(remoteVersion && newerVersion(remoteVersion, VERSION));
     const line = document.getElementById('cad_version_line');
     if (line) {
-        line.textContent = remoteVersion && remoteVersion !== VERSION
-            ? `กำลังรัน v${VERSION} · ติดตั้งไว้ v${remoteVersion} (กด โหลดเวอร์ชันล่าสุด)`
-            : `กำลังรัน v${VERSION}`;
+        if (stale) {
+            line.textContent = `กำลังรัน v${VERSION} · ติดตั้งไว้ v${remoteVersion} ยังไม่ได้โหลด กด "โหลดเวอร์ชันล่าสุด"`;
+            line.classList.add('cad-version-stale');
+        } else if (remoteVersion) {
+            line.textContent = `กำลังรัน v${VERSION} · เป็นเวอร์ชันล่าสุดที่ติดตั้งไว้แล้ว`;
+            line.classList.remove('cad-version-stale');
+        } else {
+            line.textContent = `กำลังรัน v${VERSION}`;
+            line.classList.remove('cad-version-stale');
+        }
     }
-    if (remoteVersion && remoteVersion !== VERSION) {
-        globalThis.toastr?.info(
-            `ติดตั้ง v${remoteVersion} ไว้แล้ว แต่หน้านี้ยังรัน v${VERSION}<br>แตะที่นี่เพื่อโหลดเวอร์ชันใหม่`,
-            'Cadence',
-            { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: false, onclick: reloadWithFreshFiles },
-        );
+    if (stale) {
+        if (!versionToastShown || manual) {
+            versionToastShown = true;
+            const safeVer = String(remoteVersion).replace(/[<>&"]/g, '');
+            globalThis.toastr?.info(
+                `ติดตั้ง v${safeVer} ไว้แล้ว แต่หน้านี้ยังรัน v${VERSION} อยู่<br>แตะที่นี่เพื่อโหลดเวอร์ชันใหม่`,
+                'Cadence',
+                { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: false, onclick: reloadWithFreshFiles },
+            );
+        }
+    } else if (manual) {
+        if (remoteVersion) {
+            globalThis.toastr?.success(`ใช้เวอร์ชันล่าสุดอยู่แล้ว (v${VERSION})`, 'Cadence', { timeOut: 2200 });
+        } else {
+            globalThis.toastr?.warning('เช็คเวอร์ชันไม่สำเร็จ', 'Cadence', { timeOut: 2500 });
+        }
     }
+    return remoteVersion;
 }
 
 async function reloadWithFreshFiles() {
@@ -1611,7 +1644,10 @@ function init() {
         diag: () => diagnostics?.run(),
     };
 
-    checkVersion();
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkVersion(false);
+    });
+    checkVersion(false);
 }
 
 if (typeof globalThis.jQuery === 'function') {

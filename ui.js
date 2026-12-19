@@ -182,7 +182,7 @@ export function mountSettings() {
     root.innerHTML = `
         <div class="inline-drawer">
             <div class="inline-drawer-toggle inline-drawer-header">
-                <b><i class="fa-solid fa-wave-square"></i> Cadence</b>
+                <b><i class="fa-solid fa-wave-square"></i> Cadence <small class="cad-version">v${esc(H.version)}</small></b>
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
@@ -335,8 +335,11 @@ export function mountSettings() {
                     <div class="cad-section-title">ระบบและตรวจปัญหา</div>
                     <small class="cad-hint" id="cad_version_line">กำลังรัน v${esc(H.version)}</small>
                     <div class="cad-actions-row" id="cad_diag_host">
+                        <button type="button" class="menu_button cad-btn" id="cad_check_ver_btn">
+                            <i class="fa-solid fa-rotate"></i> เช็คเวอร์ชัน
+                        </button>
                         <button type="button" class="menu_button cad-btn" id="cad_reload_btn">
-                            <i class="fa-solid fa-rotate"></i> อัปเดตล่าสุด
+                            <i class="fa-solid fa-cloud-arrow-down"></i> โหลดเวอร์ชันล่าสุด
                         </button>
                     </div>
                 </div>
@@ -548,6 +551,11 @@ export function mountSettings() {
         } catch (err) {
             globalThis.toastr?.error(`นำเข้าไม่สำเร็จ: ${err?.message || err}`, 'Cadence', { timeOut: 5000 });
         }
+    });
+
+    root.querySelector('#cad_check_ver_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        H.checkVersion?.(true);
     });
 
     root.querySelector('#cad_reload_btn')?.addEventListener('click', e => {
