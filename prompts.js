@@ -362,8 +362,8 @@ export function buildWorldGroundingBlock(grounding, opposition) {
     return sections.join('\n\n');
 }
 
-export const UNIVERSAL_PRESET_NAME = 'Cadence v0.1';
-export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.1.json';
+export const UNIVERSAL_PRESET_NAME = 'Cadence v0.2';
+export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.2.json';
 
 export const MODEL_FAMILIES = Object.freeze(['gemini', 'claude', 'gpt', 'deepseek', 'glm']);
 export const REASONING_EFFORT_OPTIONS = Object.freeze([
@@ -379,7 +379,7 @@ export const REASONING_EFFORT_OPTIONS = Object.freeze([
 export const PROVIDER_SAMPLING = Object.freeze({
     core: Object.freeze({
         fileName: UNIVERSAL_PRESET_FILENAME,
-        label: 'Cadence v0.1 (Universal)',
+        label: 'Cadence v0.2 (Universal)',
         temperature: 0.9,
         top_p: 0.95,
         min_p: 0,

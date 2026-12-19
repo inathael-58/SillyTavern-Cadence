@@ -43,7 +43,7 @@ import {
     sanitizePacerState,
 } from './pacer.js';
 
-export const VERSION = '0.4.2';
+export const VERSION = '0.4.3';
 export const INHERIT = 'inherit';
 
 /**

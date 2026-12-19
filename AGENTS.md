@@ -1,12 +1,12 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.2** · default branch `main` · handoff written 2026-12-19.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.3** · default branch `main` · handoff written 2026-12-19.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
 ## What it does
 
-Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT_COMPLETION_PROMPT_READY` composer + `CHAT_COMPLETION_SETTINGS_READY` per-model Auto-Sampling) for Thai roleplay & long-form fiction. Ships all 3 phases + v0.4.0 Standalone-First upgrades: Cache-First 3-zone prompt composition, Core Prompt 80% with Earned Callbacks, 5-family Model Adapter 20% + `gemini-4-helium` variant swap + Flash-tier patch + Zone C gate, Multi-Model Adaptive Reasoning (3 tiers + genre floor + turn complexity + One-Shot `คิดลึก` + Strategic Intimacy), expanded Thai length ceilings & `max_tokens` (6144/8192/12288), Adult Fiction Frame (`adultFrame` toggle + Cooperative Handshake + CoT Literary Craft Steering), OOC Refusal Guard (strict AI-signature detector + 1-tap clean retry + Regen/Swipe corpse cleanup), Clean Swipe Timeline + Fresh Swipe Divergence (3 lenses + opening anti-clone + Claude-safe temp micro-boost), Standalone Auto-Pacer (`pacer.js` 3-stage drip clock + Calm-Streak Heartbeat + Timeline Rollback + Blind Surprise Mode + Auto-Yield to Ouroboros), Thai Prose Guard, 3-tier toggle cascade (`Global -> Bot -> Chat`), 5-state Beat Mode launcher, Composable `<hud>` (4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, `#cad_hud` Bottom Sheet), Thai-tuned 6-rule Anti-Rut Detector with Slop Guard Nudge Budget & AYC bypass, Local Coverage Meter + AI Pre-Flight Profiler, 3×3 AI Opposition Generator, and `globalThis.Cadence` bridge.
+Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT_COMPLETION_PROMPT_READY` composer + `CHAT_COMPLETION_SETTINGS_READY` per-model Auto-Sampling) for Thai roleplay & long-form fiction. Ships all 3 phases + v0.4.0 Standalone-First upgrades: Cache-First 3-zone prompt composition, Core Prompt 80% with Earned Callbacks, 5-family Model Adapter 20% + `gemini-4-helium` variant swap + Flash-tier patch + Zone C gate, Multi-Model Adaptive Reasoning (3 tiers + genre floor + turn complexity + One-Shot `คิดลึก` + Strategic Intimacy), expanded Thai length ceilings & `max_tokens` (6144/8192/12288), Adult Fiction Frame (`adultFrame` toggle + Cooperative Handshake + CoT Literary Craft Steering), OOC Refusal Guard (strict AI-signature detector + 1-tap clean retry + Regen/Swipe corpse cleanup), Clean Swipe Timeline + Fresh Swipe Divergence (3 lenses + opening anti-clone + Claude-safe temp micro-boost), Standalone Auto-Pacer (`pacer.js` 3-stage drip clock + Calm-Streak Heartbeat + Timeline Rollback + Blind Surprise Mode + Auto-Yield to Ouroboros), Thai Prose Guard, 3-tier toggle cascade (`Global -> Bot -> Chat`), 5-state Beat Mode launcher, Composable `<hud>` (4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, `#cad_hud` Bottom Sheet), Thai-tuned 6-rule Anti-Rut Detector with Slop Guard Nudge Budget & AYC bypass, Local Coverage Meter + AI Pre-Flight Profiler, 3×3 AI Opposition Generator, and `globalThis.Cadence` bridge.
 
 ## Where its data lives
 
@@ -27,9 +27,9 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.4.1"`).
+- `manifest.json` — ST extension manifest (`version: "0.4.3"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
-- `presets/Cadence v0.1.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `"verbosity": "high"`).
+- `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
 - `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
 - `hud.js` — Pure Phase 2 `<hud>` tolerant parser, fold engine, Zone A/C formatters, EOF-safe & raw-guided DOMPurify-safe masks (`extractHudMaskLines`, `normalizeForHudMatch`, `isDomTextPartOfHud`), Cache-Safe API strip, and Auto-Yield detector.
 - `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and Lust pause.
@@ -50,6 +50,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 - Tests: `npm test` (runs `node --test tests/*.test.mjs`). Run before every commit.
 - Release: bump `manifest.json` `"version"`, `package.json` `"version"`, **and** `VERSION` in `lib.js` together (`tests/version.test.mjs` enforces parity).
+- **Universal preset versioning:** Whenever the Universal preset JSON (`presets/Cadence vX.Y.json` / `buildProviderPreset()`) changes in any way, **bump its preset version number** (`v0.2` → `v0.3` → ...) across `presets/Cadence vX.Y.json`, `UNIVERSAL_PRESET_NAME`, `UNIVERSAL_PRESET_FILENAME`, `PROVIDER_SAMPLING.core.label` in `prompts.js`, `tests/`, `README.md`, and `AGENTS.md`, so the owner can tell which imported preset is newer in SillyTavern / TauriTavern.
 - Verify `manifest.json` parses: `node -e "JSON.parse(require('fs').readFileSync('manifest.json'))"`.
 
 ## Watch out
@@ -71,6 +72,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-19 Bump Universal preset to `Cadence v0.2.json` (`verbosity: "high"`, `openai_max_tokens: 8192`) and record preset versioning rule in `AGENTS.md` (0.4.3)
 - 2026-12-19 Show version in Extensions drawer header and standardize VPS check/reload buttons (0.4.2)
 - 2026-12-19 Cadence 0.4.1: Substantive narrative length calibration + Micro-Beat Unfolding + provider-safe `verbosity: "high"`, Craft upgrades (Trope Radar, 3-layer Subtext, Card Truth, Tone Lock, Thai Pro-drop/Vocative/Cultural Gate, 1-line SOUND exemplars, Adult Lexical Rotation, DOT-CONTINUE, Fresh Swipe `[Variance]` seed), full U+2014 em-dash sweep from prompts, TauriTavern `CONNECTION_PROFILE_LOADED` + multi-order preset sync, `dryRun`/`yielded` guards, and persistent `#chat` `<hud>` observer
 - 2026-12-18 Cadence 0.4.0: Standalone Auto-Pacer (`pacer.js`) & Blind Surprise Mode, Multi-Model Adaptive Reasoning + One-Shot `คิดลึก` + Strategic Intimacy, Adult Fiction Frame + Cooperative Handshake + CoT Literary Craft Steering, OOC Refusal Guard, Clean Swipe Timeline + Fresh Swipe Divergence, expanded Thai length ceilings & `max_tokens` (6144/8192/12288)
