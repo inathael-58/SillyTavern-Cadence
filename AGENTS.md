@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.5** · default branch `main` · handoff written 2026-12-19.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.6** · default branch `main` · handoff written 2026-12-19.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.4.5"`).
+- `manifest.json` — ST extension manifest (`version: "0.4.6"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
 - `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
@@ -72,6 +72,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-19 Sync toggle option description to the active editor scope (`resolveScopeDisplayValue`) instead of letting a chat override mask `bot`/`global` descriptions (0.4.6)
 - 2026-12-19 Fix Gemini `MAX_TOKENS` in Pre-Flight & Opposition: raise `maxTokens` to `8192` / `timeoutSec` to `120`, send `reasoning_effort: 'low'` for Gemini Connection Manager profiles with defensive fallback, and ask for brief internal reasoning (0.4.5)
 - 2026-12-19 Cadence 0.4.4: Add `lightnovel` writing style + dynamic option descriptions, Pre-Flight format-label grounding rules, Zone A newline normalization for `theme_tone`/`period_era`, and auto-grow World Grounding textareas (0.4.4)
 - 2026-12-19 Bump Universal preset to `Cadence v0.2.json` (`verbosity: "high"`, `openai_max_tokens: 8192`) and record preset versioning rule in `AGENTS.md` (0.4.3)
