@@ -71,6 +71,16 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     box-sizing: border-box;
 }
 
+#cad_settings .cad-version {
+    opacity: 0.6;
+    font-weight: normal;
+}
+
+#cad_settings .cad-version-stale {
+    color: var(--cad-warn);
+    font-weight: 600;
+}
+
 .cad-body {
     display: flex;
     flex-direction: column;

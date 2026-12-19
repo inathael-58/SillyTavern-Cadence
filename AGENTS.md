@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.1** · default branch `main` · handoff written 2026-12-19.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.2** · default branch `main` · handoff written 2026-12-19.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -71,6 +71,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-19 Show version in Extensions drawer header and standardize VPS check/reload buttons (0.4.2)
 - 2026-12-19 Cadence 0.4.1: Substantive narrative length calibration + Micro-Beat Unfolding + provider-safe `verbosity: "high"`, Craft upgrades (Trope Radar, 3-layer Subtext, Card Truth, Tone Lock, Thai Pro-drop/Vocative/Cultural Gate, 1-line SOUND exemplars, Adult Lexical Rotation, DOT-CONTINUE, Fresh Swipe `[Variance]` seed), full U+2014 em-dash sweep from prompts, TauriTavern `CONNECTION_PROFILE_LOADED` + multi-order preset sync, `dryRun`/`yielded` guards, and persistent `#chat` `<hud>` observer
 - 2026-12-18 Cadence 0.4.0: Standalone Auto-Pacer (`pacer.js`) & Blind Surprise Mode, Multi-Model Adaptive Reasoning + One-Shot `คิดลึก` + Strategic Intimacy, Adult Fiction Frame + Cooperative Handshake + CoT Literary Craft Steering, OOC Refusal Guard, Clean Swipe Timeline + Fresh Swipe Divergence, expanded Thai length ceilings & `max_tokens` (6144/8192/12288)
 - 2026-12-18 Cadence 0.3.4: Raw-guided DOMPurify-safe `<hud>` masking (streaming + post-render `requestAnimationFrame`) so unwrapped `key: value` lines never leak into chat
