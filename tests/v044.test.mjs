@@ -10,7 +10,8 @@ import { STYLE_PROMPTS, buildWorldGroundingBlock } from '../prompts.js';
 import { buildPreflightPrompts, parsePreflightResponse } from '../preflight.js';
 
 test('v0.4.4 writingStyle has 5 options with short labels and descriptions', () => {
-    assert.equal(VERSION, '0.4.4');
+    const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+    assert.equal(VERSION, manifest.version);
     const def = TOGGLE_DEFS.find(d => d.key === 'writingStyle');
     assert.ok(def, 'writingStyle toggle definition must exist');
     assert.deepEqual(

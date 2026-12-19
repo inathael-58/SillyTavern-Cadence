@@ -251,6 +251,7 @@ CRITICAL RULES:
 - Choose "novel" as the baseline "length" for general Thai novel/roleplay bots; pick "flow" or "compact" only for bots designed specifically for short, rapid chat banter.
 - In "grounding.theme_tone", describe ONLY genre, emotional tone, mood, and chemistry. NEVER include media or prose-format labels such as "light novel", "web novel", "isekai", "manga", "anime", or "ไลท์โนเวล" (format labels inadvertently compress paragraph length).
 - Choose "lightnovel" for "toggles.writingStyle" ONLY when the character card genuinely calls for brisk banter, comedic inner asides, and light-novel pacing; otherwise prefer "card", "inner", "camera", or "crisp".
+- Keep any internal reasoning very brief (under 150 words) and output the raw JSON immediately.
 - Output raw JSON only.`;
 
     const user = `Analyze this character packet (coverage ${scanPacket.coveragePct}%):\n\n${scanPacket.packetText || '(empty card)'}`;
@@ -338,7 +339,8 @@ Rules:
 - Kind: "${validKind}" (person = individual rival/antagonist, faction = institution/guild/house, situation = systemic threat/countdown/scarcity).
 ${depthRules}
 - Write "zone_a_text" in concise English (keeping Thai proper nouns in parentheses if present), never use em-dashes (—), and always use {{user}} instead of "ผู้เล่น" or "the player".
-- Fit the World Grounding and logic boundaries strictly. Do not break genre or era.`;
+- Fit the World Grounding and logic boundaries strictly. Do not break genre or era.
+- Keep any internal reasoning very brief (under 150 words) and output the raw JSON immediately.`;
 
     const groundingLines = [
         grounding.theme_tone && `Theme/Tone: ${grounding.theme_tone}`,

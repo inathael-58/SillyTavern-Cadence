@@ -88,6 +88,30 @@ export async function loadCharacterLoreEntries(char) {
     return { entries, books };
 }
 
+/** Detects whether a Connection Manager profile targets Gemini (MakerSuite / Vertex / Gemini model ID). */
+export function isGeminiConnectionProfile(profile) {
+    if (!profile || typeof profile !== 'object') return false;
+    const api = String(profile.api || '').toLowerCase();
+    const model = String(profile.model || '').toLowerCase();
+    const name = String(profile.name || '').toLowerCase();
+    return api === 'makersuite'
+        || api === 'vertexai'
+        || /gemini/.test(model)
+        || /gemini/.test(name);
+}
+
+/** Builds provider-safe override options for ConnectionManagerRequestService.sendRequest(). */
+export function buildBackgroundRequestOverride({ profile = null, temperature } = {}) {
+    const override = {};
+    if (Number.isFinite(Number(temperature))) {
+        override.temperature = Number(temperature);
+    }
+    if (isGeminiConnectionProfile(profile)) {
+        override.reasoning_effort = 'low';
+    }
+    return Object.keys(override).length > 0 ? override : undefined;
+}
+
 /**
  * Calls the chosen Connection Manager profile (or ST's main API) in the background.
  * Supports AbortSignal cancel and timeout; never swallows errors.
@@ -96,7 +120,7 @@ export async function callBackgroundModel({
     profileId = 'main',
     system = '',
     user = '',
-    maxTokens = 2048,
+    maxTokens = 4096,
     temperature = 0.2,
     timeoutSec = 90,
     signal,
@@ -153,10 +177,27 @@ export async function callBackgroundModel({
             extractData: true,
             includePreset: false,
         };
-        const override = Number.isFinite(Number(temperature)) ? { temperature: Number(temperature) } : undefined;
-        const res = override
-            ? await svc.sendRequest(resolved, structuredClone(messages), maxTokens, opts, override)
-            : await svc.sendRequest(resolved, structuredClone(messages), maxTokens, opts);
+        const selectedProfile = listConnectionProfiles().find(p => p.id === resolved) || null;
+        const override = buildBackgroundRequestOverride({ profile: selectedProfile, temperature });
+
+        const callSend = ov => (ov
+            ? svc.sendRequest(resolved, structuredClone(messages), maxTokens, opts, ov)
+            : svc.sendRequest(resolved, structuredClone(messages), maxTokens, opts));
+
+        let res;
+        try {
+            res = await callSend(override);
+        } catch (err) {
+            const msg = String(err?.message || err || '');
+            // Defensive fallback if an OpenAI-compatible proxy rejects reasoning_effort
+            if (override?.reasoning_effort && !signal?.aborted && !ac.signal.aborted && /reasoning_effort/i.test(msg)) {
+                const fallbackOverride = { ...override };
+                delete fallbackOverride.reasoning_effort;
+                res = await callSend(Object.keys(fallbackOverride).length > 0 ? fallbackOverride : undefined);
+            } else {
+                throw err;
+            }
+        }
         const text = typeof res === 'string' ? res : String(res?.content ?? '');
         if (!text.trim()) throw new Error('โมเดลคืนค่าว่าง — ตรวจ key หรือลองโปรไฟล์อื่น');
         return { text: text.trim(), profileLabel: profileLabel(resolved) };
