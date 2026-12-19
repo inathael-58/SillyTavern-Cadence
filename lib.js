@@ -43,7 +43,7 @@ import {
     sanitizePacerState,
 } from './pacer.js';
 
-export const VERSION = '0.4.3';
+export const VERSION = '0.4.4';
 export const INHERIT = 'inherit';
 
 /**
@@ -55,10 +55,31 @@ export const TOGGLE_DEFS = Object.freeze([
         label: 'สไตล์การเขียน',
         hint: 'ผูกการจัดการอินเนอร์และระยะกล้องเล่าเรื่องเป็นชุดเดียว',
         options: [
-            { value: 'card', label: 'ตามการ์ด' },
-            { value: 'inner', label: 'อินเนอร์ลึก' },
-            { value: 'camera', label: 'กล้องนอก' },
-            { value: 'crisp', label: 'นิ่งคม' },
+            {
+                value: 'card',
+                label: 'ตามการ์ด',
+                desc: 'ปล่อยให้จังหวะและระยะการเล่าไหลตามน้ำเสียงเดิมของการ์ดและ Lorebook โดยไม่ครอบสไตล์เพิ่ม',
+            },
+            {
+                value: 'inner',
+                label: 'อินเนอร์ลึก',
+                desc: 'เกาะติดความคิด ความลังเล และความขัดแย้งในใจตัวละคร ซูมความรู้สึกผสานไปกับผัสสะรอบตัว',
+            },
+            {
+                value: 'camera',
+                label: 'กล้องนอก',
+                desc: 'เล่าผ่านสายตาคนนอก เน้นสีหน้า ท่าทาง น้ำเสียง และจังหวะนิ่ง เก็บความคิดไว้ให้คนอ่านตีความเอง',
+            },
+            {
+                value: 'crisp',
+                label: 'นิ่งคม',
+                desc: 'กระชับ ดิบ ตัดคำขยายฟุ่มเฟือย ใช้กริยาคมๆ บทสนทนาตรงเป้า และปล่อยความเงียบทำงานแทน',
+            },
+            {
+                value: 'lightnovel',
+                label: 'ไลท์โนเวล',
+                desc: 'จังหวะไว อ่านลื่น บทสนทนาโต้ตอบคล่อง แทรกเสียงในใจและจังหวะอารมณ์ขันชัดแบบไลท์โนเวล',
+            },
         ],
     },
     {
@@ -304,6 +325,13 @@ export function isValidToggleValue(key, value, { allowInherit = false } = {}) {
     const def = TOGGLE_DEFS.find(d => d.key === key);
     if (!def) return false;
     return def.options.some(o => o.value === value);
+}
+
+/** Returns the descriptive hint text for a toggle option, if defined. */
+export function getToggleOptionDesc(key, value) {
+    const def = TOGGLE_DEFS.find(d => d.key === key);
+    const opt = def?.options?.find(o => o.value === value);
+    return opt?.desc || '';
 }
 
 /** Sanitizes a toggle layer (global has no 'inherit'; bot/chat default to 'inherit'). */

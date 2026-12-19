@@ -9,6 +9,7 @@ import {
     BEAT_MODES,
     STANDARD_TAGS,
     INHERIT,
+    getToggleOptionDesc,
     composeZoneA,
     composeZoneC,
     exportConfigBundle,
@@ -149,6 +150,29 @@ function optionLabel(key, value) {
     return def.options.find(o => o.value === value)?.label || String(value ?? '');
 }
 
+function autoGrowTextarea(el, maxPx = 220) {
+    if (!el) return;
+    el.style.height = 'auto';
+    const next = Math.min(maxPx, Math.max(el.scrollHeight, 44));
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > maxPx ? 'auto' : 'hidden';
+}
+
+function bindAutoGrow(root) {
+    if (!root) return;
+    const areas = root.querySelectorAll('textarea.cad-autogrow');
+    if (!areas.length) return;
+    areas.forEach(el => {
+        el.addEventListener('input', () => autoGrowTextarea(el));
+    });
+    const run = () => areas.forEach(el => autoGrowTextarea(el));
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+        globalThis.requestAnimationFrame(run);
+    } else {
+        run();
+    }
+}
+
 // ───────────────────────── Settings Drawer (#cad_settings) ─────────────────────────
 
 export function mountSettings() {
@@ -175,7 +199,7 @@ export function mountSettings() {
                     ${renderSelectOptions(def)}
                 </select>
             </div>
-            <small class="cad-hint">${esc(def.hint)}</small>
+            <small class="cad-hint" data-cad-global-hint="${esc(def.key)}">${esc(def.hint)}</small>
         </div>
     `).join('');
 
@@ -602,6 +626,11 @@ export function refreshSettingsDrawer() {
 
     for (const def of TOGGLE_DEFS) {
         setVal(`#cad_set_${def.key}`, s.global[def.key]);
+        const hintEl = root.querySelector(`[data-cad-global-hint="${def.key}"]`);
+        if (hintEl) {
+            const activeDesc = getToggleOptionDesc(def.key, s.global[def.key]);
+            hintEl.textContent = activeDesc || def.hint;
+        }
     }
 
     const pfSel = root.querySelector('#cad_set_pf_profile');
@@ -1343,6 +1372,7 @@ function renderRhythmTab(body, data) {
         const effRaw = resolved.raw[def.key];
         const effLabel = optionLabel(def.key, effRaw);
         const src = resolved.sources[def.key];
+        const activeDesc = getToggleOptionDesc(def.key, resolved.effective[def.key]);
 
         return `
             <div class="cad-card cad-toggle-card">
@@ -1353,7 +1383,7 @@ function renderRhythmTab(body, data) {
                     </select>
                 </div>
                 <div class="cad-toggle-foot">
-                    <small class="cad-hint">${esc(def.hint)}</small>
+                    <small class="cad-hint">${esc(activeDesc || def.hint)}</small>
                     <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)} (${esc(sourceBadge(src))})</span>
                 </div>
             </div>
@@ -1568,16 +1598,16 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
                 <div class="cad-card-title"><i class="fa-solid fa-earth-asia"></i> World Grounding (${activeScope === 'chat' ? 'ทับเฉพาะแชทนี้' : 'ประจำบอทนี้'})</div>
                 <div class="cad-form-grid">
                     <label class="cad-form-label" for="cad_wg_tone">โทนและธีมเรื่อง (Theme / Tone)</label>
-                    <input id="cad_wg_tone" class="text_pole cad-input-full" type="text" value="${esc(editGrounding.theme_tone)}" placeholder="${esc(activeScope === 'chat' && world.grounding.theme_tone ? `ตามบอท: ${world.grounding.theme_tone}` : 'เช่น กอทิกหม่น ชิงไหวชิงพริบ โรแมนซ์ค่อยเป็นค่อยไป')}">
+                    <textarea id="cad_wg_tone" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.theme_tone ? `ตามบอท: ${world.grounding.theme_tone}` : 'เช่น กอทิกหม่น ชิงไหวชิงพริบ โรแมนซ์ค่อยเป็นค่อยไป')}">${esc(editGrounding.theme_tone)}</textarea>
 
                     <label class="cad-form-label" for="cad_wg_era">ยุคสมัย (Period / Era)</label>
-                    <input id="cad_wg_era" class="text_pole cad-input-full" type="text" value="${esc(editGrounding.period_era)}" placeholder="${esc(activeScope === 'chat' && world.grounding.period_era ? `ตามบอท: ${world.grounding.period_era}` : 'เช่น ยุควิกตอเรียนตอนปลาย / จีนโบราณสมมติ / ปัจจุบัน')}">
+                    <textarea id="cad_wg_era" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.period_era ? `ตามบอท: ${world.grounding.period_era}` : 'เช่น ยุควิกตอเรียนตอนปลาย / จีนโบราณสมมติ / ปัจจุบัน')}">${esc(editGrounding.period_era)}</textarea>
 
                     <label class="cad-form-label" for="cad_wg_setting">ฉากหลังหลัก (Setting)</label>
-                    <textarea id="cad_wg_setting" class="text_pole cad-textarea" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.setting ? `ตามบอท: ${world.grounding.setting}` : 'สถานที่หลัก บรรยากาศ สภาพสังคม')}">${esc(editGrounding.setting)}</textarea>
+                    <textarea id="cad_wg_setting" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.setting ? `ตามบอท: ${world.grounding.setting}` : 'สถานที่หลัก บรรยากาศ สภาพสังคม')}">${esc(editGrounding.setting)}</textarea>
 
                     <label class="cad-form-label" for="cad_wg_logic">ขอบเขตตรรกะและกฎโลก (Logic & Boundaries)</label>
-                    <textarea id="cad_wg_logic" class="text_pole cad-textarea" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.logic_boundaries ? `ตามบอท: ${world.grounding.logic_boundaries}` : 'สิ่งที่ทำได้/ห้ามหลุดกรอบ เช่น ไม่มีเวทมนตร์ หรือค่าตอบแทนของพลัง')}">${esc(editGrounding.logic_boundaries)}</textarea>
+                    <textarea id="cad_wg_logic" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.logic_boundaries ? `ตามบอท: ${world.grounding.logic_boundaries}` : 'สิ่งที่ทำได้/ห้ามหลุดกรอบ เช่น ไม่มีเวทมนตร์ หรือค่าตอบแทนของพลัง')}">${esc(editGrounding.logic_boundaries)}</textarea>
                 </div>
             </div>
 
@@ -1706,6 +1736,8 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             globalThis.toastr?.info('เลือกข้อความไว้แล้ว กดคัดลอกได้เลย', 'Cadence', { timeOut: 2200 });
         }
     });
+
+    bindAutoGrow(body);
 }
 
 // ───────────────────────── In-Panel Sub-View A: Pre-Flight Profiler ─────────────────────────
@@ -1766,11 +1798,15 @@ function renderPreflightSubView(body, { s, bot }) {
                 <input type="checkbox" id="cad_pf_pick_grounding" ${preflightState.pickGrounding ? 'checked' : ''}>
                 <span><b>World Grounding 4 ช่อง (ปลอดสปอยล์)</b></span>
             </label>
-            <div class="cad-kv-list">
-                <div class="cad-kv"><span class="cad-k">ธีม/โทน</span><span class="cad-v">${esc(res.grounding.theme_tone || '-')}</span></div>
-                <div class="cad-kv"><span class="cad-k">ยุคสมัย</span><span class="cad-v">${esc(res.grounding.period_era || '-')}</span></div>
-                <div class="cad-kv"><span class="cad-k">ฉากหลัง</span><span class="cad-v">${esc(res.grounding.setting || '-')}</span></div>
-                <div class="cad-kv"><span class="cad-k">กฎโลก</span><span class="cad-v">${esc(res.grounding.logic_boundaries || '-')}</span></div>
+            <div class="cad-form-grid">
+                <label class="cad-form-label" for="cad_pf_wg_tone">ธีม/โทน</label>
+                <textarea id="cad_pf_wg_tone" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-grounding="theme_tone">${esc(res.grounding.theme_tone || '')}</textarea>
+                <label class="cad-form-label" for="cad_pf_wg_era">ยุคสมัย</label>
+                <textarea id="cad_pf_wg_era" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-grounding="period_era">${esc(res.grounding.period_era || '')}</textarea>
+                <label class="cad-form-label" for="cad_pf_wg_setting">ฉากหลัง</label>
+                <textarea id="cad_pf_wg_setting" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-grounding="setting">${esc(res.grounding.setting || '')}</textarea>
+                <label class="cad-form-label" for="cad_pf_wg_logic">กฎโลก</label>
+                <textarea id="cad_pf_wg_logic" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-grounding="logic_boundaries">${esc(res.grounding.logic_boundaries || '')}</textarea>
             </div>
 
             <div class="cad-section-title"></div>
@@ -1897,21 +1933,37 @@ function renderPreflightSubView(body, { s, bot }) {
     body.querySelector('#cad_pf_pick_grounding')?.addEventListener('change', e => { preflightState.pickGrounding = e.target.checked; });
     body.querySelector('#cad_pf_pick_tags')?.addEventListener('change', e => { preflightState.pickTags = e.target.checked; });
 
+    body.querySelectorAll('[data-cad-pf-grounding]').forEach(el => {
+        el.addEventListener('input', e => {
+            const field = e.target.getAttribute('data-cad-pf-grounding');
+            if (field && preflightState.result?.grounding) {
+                preflightState.result.grounding[field] = e.target.value;
+            }
+        });
+    });
+
     body.querySelector('#cad_pf_apply_btn')?.addEventListener('click', async e => {
         e.preventDefault();
         const r = preflightState.result;
         if (!r) return;
 
+        const nextGrounding = {
+            theme_tone: String(r.grounding?.theme_tone ?? '').trim(),
+            period_era: String(r.grounding?.period_era ?? '').trim(),
+            setting: String(r.grounding?.setting ?? '').trim(),
+            logic_boundaries: String(r.grounding?.logic_boundaries ?? '').trim(),
+        };
+
         const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
         if (targetScope === 'bot' && bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true });
             if (preflightState.pickToggles) Object.assign(entry.toggles, r.toggles);
-            if (preflightState.pickGrounding) entry.grounding = { ...r.grounding };
+            if (preflightState.pickGrounding) entry.grounding = nextGrounding;
             H.saveSettings();
         } else if (targetScope === 'chat') {
             const cm = H.getChatMeta({ create: true });
             if (preflightState.pickToggles) Object.assign(cm.toggles, r.toggles);
-            if (preflightState.pickGrounding) cm.grounding = { ...r.grounding };
+            if (preflightState.pickGrounding) cm.grounding = nextGrounding;
             H.saveChatMeta();
         }
 
@@ -1928,6 +1980,8 @@ function renderPreflightSubView(body, { s, bot }) {
         e.preventDefault();
         openOppositionSubView('active');
     });
+
+    bindAutoGrow(body);
 }
 
 // ───────────────────────── In-Panel Sub-View B: Opposition Generator (3x3) ─────────────────────────
