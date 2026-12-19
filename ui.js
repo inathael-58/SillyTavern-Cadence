@@ -1192,10 +1192,16 @@ function safeRenderOverlay() {
             activeTab = 'rhythm';
             H.getSettings().lastTab = 'rhythm';
             H.saveSettings();
-            try { renderOverlay(); } catch (err2) {
-                const body = document.getElementById('cad_ov_body');
-                if (body) body.innerHTML = `<div class="cad-empty cad-error-box"><i class="fa-solid fa-triangle-exclamation"></i><p>แสดงผลไม่สำเร็จ: ${esc(err2?.message || err2)}</p></div>`;
+            try {
+                renderOverlay();
+                return;
+            } catch (err2) {
+                err = err2;
             }
+        }
+        const body = document.getElementById('cad_ov_body');
+        if (body) {
+            body.innerHTML = `<div class="cad-empty cad-error-box"><i class="fa-solid fa-triangle-exclamation"></i><p>แสดงผลไม่สำเร็จ: ${esc(err?.message || err)}</p></div>`;
         }
     }
 }
@@ -1334,7 +1340,7 @@ function sourceBadge(src) {
 // ───────────────────────── Tab 1: Rhythm ─────────────────────────
 
 function renderRhythmTab(body, data) {
-    const { s, resolved, world, beatMode, hud, hudState } = data;
+    const { s, botEntry, chatMeta, resolved, world, beatMode, hud, hudState } = data;
     const trace = H.getLastTrace();
     const presetStatus = H.getPresetStatus?.() || { known: false, hasCadencePreset: false };
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '', slopGuardLines: 0 };
@@ -1555,13 +1561,15 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
                 </div>
             </div>
         `
-        : `
-            <div class="cad-actions-row">
-                <button type="button" class="menu_button cad-btn" id="cad_wg_clear_btn" ${!hasAnyGrounding ? 'disabled' : ''}>
-                    <i class="fa-solid fa-eraser"></i> ล้างข้อมูล
-                </button>
-            </div>
-        `;
+        : activeScope === 'chat' && !hasAnyGrounding
+            ? '<small class="cad-hint">กำลังใช้ค่า World Grounding ตามบอท — สลับไปแท็บ <b>บอทนี้</b> หากต้องการล้างข้อมูลประจำบอท</small>'
+            : `
+                <div class="cad-actions-row">
+                    <button type="button" class="menu_button cad-btn" id="cad_wg_clear_btn" ${!hasAnyGrounding ? 'disabled' : ''}>
+                        <i class="fa-solid fa-eraser"></i> ${activeScope === 'chat' ? 'ล้างค่าทับของแชทนี้' : 'ล้างข้อมูล'}
+                    </button>
+                </div>
+            `;
 
     const editOpp = activeScope === 'chat'
         ? (chatMeta?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '', blindSealed: false })
@@ -1575,12 +1583,17 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
     const currentTags = H.getBotTagNames();
     const hasTag = name => currentTags.some(t => t.toLowerCase() === name.toLowerCase());
 
-    const tagChips = STANDARD_TAGS.map(t => `
-        <button type="button" class="cad-tag-chip ${hasTag(t.name) ? 'is-active' : ''}" data-cad-tag="${esc(t.name)}" title="${esc(t.memHub ? `Memory Hub: ${t.memHub}` : 'แท็กจังหวะเรื่อง')}">
-            <span>${esc(t.name)}</span>
-            <small>${esc(t.th)}</small>
-        </button>
-    `).join('');
+    const tagChips = STANDARD_TAGS.map(t => {
+        const subHtml = t.th && t.th.toLowerCase() !== t.name.toLowerCase()
+            ? `<span class="cad-tag-th">${esc(t.th)}</span>`
+            : '';
+        return `
+            <button type="button" class="cad-tag-chip ${hasTag(t.name) ? 'is-active' : ''}" data-cad-tag="${esc(t.name)}" title="${esc(t.memHub ? `Memory Hub: ${t.memHub}` : 'แท็กจังหวะเรื่อง')}">
+                <span>${esc(t.name)}</span>
+                ${subHtml}
+            </button>
+        `;
+    }).join('');
 
     const oppDepthHint = editOpp.depth === 'hidden'
         ? `ลึก (Hidden): Zone A ปลอดชื่อและสปอยล์ 100% — ผนึกตัวตนจริงลง ${seedTerm}`
@@ -1803,12 +1816,14 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
     });
     body.querySelector('#cad_wg_clear_confirm')?.addEventListener('click', e => {
         e.preventDefault();
+        let toastMsg = 'ล้างข้อมูล World Grounding ประจำบอทแล้ว';
         if (activeScope === 'chat' && H.hasChat()) {
             const cm = H.getChatMeta({ create: true });
             if (cm) {
                 cm.grounding = null;
                 H.saveChatMeta();
             }
+            toastMsg = 'ล้างค่าทับ World Grounding ของแชทนี้แล้ว (กลับไปใช้ค่าของบอท)';
         } else if (bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true }) || sanitizeBotEntry({});
             entry.grounding = { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' };
@@ -1816,7 +1831,7 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         }
         worldClearConfirm = false;
         refreshUI();
-        globalThis.toastr?.success('ล้างข้อมูล World Grounding แล้ว', 'Cadence', { timeOut: 1800 });
+        globalThis.toastr?.success(toastMsg, 'Cadence', { timeOut: 2200 });
     });
 
     bindAutoGrow(body);
