@@ -28,6 +28,7 @@
   "use_sysprompt": true,
   "show_thoughts": true,
   "reasoning_effort": "low",
+  "verbosity": "high",
   "enable_web_search": false,
   "request_images": false,
   "seed": -1,

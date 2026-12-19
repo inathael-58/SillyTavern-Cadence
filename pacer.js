@@ -221,7 +221,7 @@ export function evaluateAutoPacer({
             applied: true,
             status: 'fired_pulse',
             stage: 'pulse',
-            directive: '[Scene Pulse] The current beat has lingered quietly—organically advance an established detail, promise, NPC errand, or lore thread already present in this story without inventing random outside interruptions.',
+            directive: '[Scene Pulse] The current beat has lingered quietly: organically advance an established detail, promise, NPC errand, or lore thread already present in this story without inventing random outside interruptions.',
             nextPacer,
             calmStreak,
             rolledBack,

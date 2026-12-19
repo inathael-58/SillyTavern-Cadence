@@ -29,9 +29,8 @@ import {
 test('v0.4.0 Release Parity: manifest/package/lib match 0.4.0 and all toggle options stay <= 18 chars', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.4.0');
-    assert.equal(manifest.version, '0.4.0');
-    assert.equal(pkg.version, '0.4.0');
+    assert.equal(manifest.version, VERSION);
+    assert.equal(pkg.version, VERSION);
 
     const adultToggle = TOGGLE_DEFS.find(d => d.key === 'adultFrame');
     assert.ok(adultToggle, 'adultFrame toggle must exist in TOGGLE_DEFS');

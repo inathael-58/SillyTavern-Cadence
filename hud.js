@@ -551,7 +551,7 @@ export function formatCurrentSceneState(folded, schema) {
     if (rows.length) {
         return `[Current Scene State]\n${rows.join('\n')}\n(Append updated <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
     }
-    return `[Current Scene State]\n(No state recorded yet — establish and append <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
+    return `[Current Scene State]\n(No state recorded yet: establish and append <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
 }
 
 /**

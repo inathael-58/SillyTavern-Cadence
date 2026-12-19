@@ -12,37 +12,37 @@ export const ANTIRUT_RULES = Object.freeze([
         id: 'stalled_opening',
         label: 'ชะงักก่อนพูด',
         cooldown: 3,
-        nudge: '[Anti-Rut] Open this turn cold with dialogue, mid-action, or an environmental shift—skip pausing, sighing, or staring before speaking.',
+        nudge: '[Anti-Rut] Open this turn cold with dialogue, mid-action, or an environmental shift; skip pausing, sighing, or staring before speaking.',
     },
     {
         id: 'question_ending',
         label: 'จบด้วยคำถาม',
         cooldown: 2,
-        nudge: '[Anti-Rut] Land the ending on a concrete gesture, spoken statement, or unforced silence—do not close with a question.',
+        nudge: '[Anti-Rut] Land the ending on a concrete gesture, spoken statement, or unforced silence; do not close with a question.',
     },
     {
         id: 'waiting_ending',
         label: 'ท่าจบยืนรอผู้ใช้',
         cooldown: 2,
-        nudge: '[Anti-Rut] End on the character\'s own action or spoken line—do not close with them waiting expectantly for {{user}}\'s answer.',
+        nudge: '[Anti-Rut] End on the character\'s own action or spoken line; do not close with them waiting expectantly for {{user}}\'s answer.',
     },
     {
         id: 'emotional_coda',
         label: 'ย่อหน้าปิดขยี้อารมณ์',
         cooldown: 3,
-        nudge: '[Anti-Rut] Stop cleanly on dialogue or concrete action—skip a trailing short reflection paragraph summarizing the emotion.',
+        nudge: '[Anti-Rut] Stop cleanly on dialogue or concrete action; skip a trailing short reflection paragraph summarizing the emotion.',
     },
     {
         id: 'frozen_monologue',
         label: 'นิ่งคิดเยอะจนฉากแช่แข็ง',
         cooldown: 3,
-        nudge: '[Anti-Rut] Bring the exchange back into live spoken dialogue and physical interaction—trim long internal monologue this turn.',
+        nudge: '[Anti-Rut] Bring the exchange back into live spoken dialogue and physical interaction; trim long internal monologue this turn.',
     },
     {
         id: 'uniform_structure',
         label: 'ทรงย่อหน้าเท่ากันเป๊ะ',
         cooldown: 3,
-        nudge: '[Anti-Rut] Break the repeating paragraph silhouette—vary paragraph count, line rhythm, and opening beat noticeably this turn.',
+        nudge: '[Anti-Rut] Break the repeating paragraph silhouette: vary paragraph count, line rhythm, and opening beat noticeably this turn.',
     },
 ]);
 

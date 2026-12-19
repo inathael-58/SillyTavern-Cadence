@@ -35,6 +35,8 @@ import {
 } from './lib.js';
 import {
     buildAdultHandshakeMessages,
+    isDotContinueInput,
+    buildDotContinueDirective,
     buildFreshSwipeDirective,
 } from './prompts.js';
 import {
@@ -109,7 +111,11 @@ let genQuiet = false;
 let isGenerating = false;
 let currentGenType = '';
 let liveStreamRaw = '';
-let streamObserver = null;
+let chatObserver = null;
+let chatObserverRoot = null;
+let isMaskingDom = false;
+let maskMicroScheduled = false;
+let maskRafId = 0;
 let pendingSamplingTurn = null;
 let remoteVersion = null;
 let forceAdultFrameNextTurn = false;
@@ -586,23 +592,35 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
 
     const directChildren = [...mesTextEl.children];
     if (directChildren.length) {
+        let matchedAny = false;
         for (let i = directChildren.length - 1; i >= 0; i--) {
             const child = directChildren[i];
             if (child.classList.contains('cad-hud-masked')) continue;
+            const tag = (child.tagName || '').toUpperCase();
             const t = (child.textContent || '').trim();
             if (!t) continue;
 
+            // Skip trailing extension elements (<details>, <iframe>) before hitting the HUD block
+            if (!matchedAny && (tag === 'DETAILS' || tag === 'IFRAME')) {
+                continue;
+            }
+
             if (isDomTextPartOfHud(t, rawHudLines, { streaming })) {
                 child.classList.add('cad-hud-masked');
+                matchedAny = true;
                 continue;
             }
 
             // Mixed paragraph (story prose + <br> + HUD lines in the same <p>): strip trailing HUD nodes only
             const removedAny = maskTrailingHudNodesInElement(child, rawHudLines, { streaming });
-            if (removedAny && !(child.textContent || '').trim()) {
-                child.classList.add('cad-hud-masked');
+            if (removedAny) {
+                matchedAny = true;
+                if (!(child.textContent || '').trim()) {
+                    child.classList.add('cad-hud-masked');
+                    continue;
+                }
             }
-            // Stop walking upward immediately at the first non-HUD element so prose above is never touched
+            // Stop walking upward immediately at the first non-HUD prose element so prose above is never touched
             break;
         }
     } else {
@@ -740,23 +758,29 @@ function resolveRawTextForElement(mesTextEl, { streaming = false, isLast = false
 }
 
 function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
+    if (isMaskingDom) return;
     const chatRoot = document.getElementById('chat');
     if (!chatRoot) return;
     const all = chatRoot.querySelectorAll('.mes:not([is_user="true"]) .mes_text');
     if (!all.length) return;
-    if (onlyLast) {
-        const last = all[all.length - 1];
-        if (last) {
-            const rawText = resolveRawTextForElement(last, { streaming, isLast: true });
-            maskHudInElement(last, { streaming, rawText });
+    isMaskingDom = true;
+    try {
+        if (onlyLast) {
+            const last = all[all.length - 1];
+            if (last) {
+                const rawText = resolveRawTextForElement(last, { streaming, isLast: true });
+                maskHudInElement(last, { streaming, rawText });
+            }
+            return;
         }
-        return;
+        const lastIdx = all.length - 1;
+        all.forEach((el, idx) => {
+            const rawText = resolveRawTextForElement(el, { streaming, isLast: idx === lastIdx });
+            maskHudInElement(el, { streaming, rawText });
+        });
+    } finally {
+        isMaskingDom = false;
     }
-    const lastIdx = all.length - 1;
-    all.forEach((el, idx) => {
-        const rawText = resolveRawTextForElement(el, { streaming, isLast: idx === lastIdx });
-        maskHudInElement(el, { streaming, rawText });
-    });
 }
 
 function scheduleFinalHudMask() {
@@ -768,27 +792,37 @@ function scheduleFinalHudMask() {
     }
 }
 
-function startStreamMaskObserver() {
-    stopStreamMaskObserver();
+function ensureChatMaskObserver() {
     const chatRoot = document.getElementById('chat');
     if (!chatRoot) return;
-    let scheduled = false;
-    streamObserver = new MutationObserver(() => {
-        if (scheduled || !isGenerating) return;
-        scheduled = true;
-        queueMicrotask(() => {
-            scheduled = false;
-            maskVisibleChatMessages({ streaming: true, onlyLast: true });
-        });
-    });
-    streamObserver.observe(chatRoot, { childList: true, subtree: true, characterData: true });
-}
-
-function stopStreamMaskObserver() {
-    if (streamObserver) {
-        streamObserver.disconnect();
-        streamObserver = null;
+    if (chatObserver && chatObserverRoot === chatRoot) return;
+    if (chatObserver) {
+        chatObserver.disconnect();
+        chatObserver = null;
+        chatObserverRoot = null;
     }
+    chatObserver = new MutationObserver(() => {
+        if (isMaskingDom) return;
+        if (isGenerating) {
+            if (maskMicroScheduled) return;
+            maskMicroScheduled = true;
+            queueMicrotask(() => {
+                maskMicroScheduled = false;
+                maskVisibleChatMessages({ streaming: true, onlyLast: true });
+            });
+        } else {
+            if (maskRafId) return;
+            const raf = typeof globalThis.requestAnimationFrame === 'function'
+                ? globalThis.requestAnimationFrame
+                : (fn => setTimeout(fn, 16));
+            maskRafId = raf(() => {
+                maskRafId = 0;
+                maskVisibleChatMessages({ streaming: false });
+            });
+        }
+    });
+    chatObserver.observe(chatRoot, { childList: true, subtree: true, characterData: true });
+    chatObserverRoot = chatRoot;
 }
 
 // ───────────────────────── ST Card Tags bridge (Memory Hub compatible) ─────────────────────────
@@ -881,11 +915,15 @@ function onChatCompletionPromptReady(data) {
         const isDry = Boolean(data?.dryRun);
 
         if (!s.enabled) {
-            lastTrace = { ...lastTrace, ts: Date.now(), status: 'disabled', reason: 'ปิดใช้งาน Cadence อยู่', dryRun: isDry };
+            if (!isDry) {
+                lastTrace = { ...lastTrace, ts: Date.now(), status: 'disabled', reason: 'ปิดใช้งาน Cadence อยู่', dryRun: false };
+            }
             return;
         }
         if (genQuiet) {
-            lastTrace = { ...lastTrace, ts: Date.now(), status: 'quiet', reason: 'ข้าม background / quiet generation', dryRun: isDry };
+            if (!isDry) {
+                lastTrace = { ...lastTrace, ts: Date.now(), status: 'quiet', reason: 'ข้าม background / quiet generation', dryRun: false };
+            }
             return;
         }
         if (!Array.isArray(data?.chat)) return;
@@ -898,6 +936,8 @@ function onChatCompletionPromptReady(data) {
         const slopGuardLines = getSlopGuardLineCount();
         const aycActive = isAsYouCommandActive();
         const ouroborosPresent = isOuroborosPresent();
+        const lastUserMessage = getLastUserMessageText(chatForTurn);
+        const isDotContinue = isDotContinueInput(lastUserMessage);
 
         const antiRutRes = evaluateAntiRut({
             chat: chatForTurn,
@@ -908,7 +948,6 @@ function onChatCompletionPromptReady(data) {
             cooldowns: chatMeta?.antiRutCooldowns || {},
             turnNumber: botTurnCount,
         });
-        lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
 
         const pacerRes = evaluateAutoPacer({
             enabled: s.autoPacer,
@@ -922,7 +961,6 @@ function onChatCompletionPromptReady(data) {
             pacer: chatMeta?.pacer,
             hudEnabled: hud.schema.enabled,
         });
-        lastPacerStatus = { ...pacerRes };
 
         const userEffortOverride = (resolved.effective.activeAdapter && s.modelSampling?.[resolved.effective.activeAdapter]?.reasoning_effort) || '';
         const adaptiveRes = resolveAdaptiveReasoning({
@@ -931,7 +969,7 @@ function onChatCompletionPromptReady(data) {
             beatMode,
             resistance: resolved.effective.resistance,
             cardTags: getBotTagNames(),
-            lastUserMessage: getLastUserMessageText(chatForTurn),
+            lastUserMessage,
             activeCastCount: hudStateForTurn?.scene?.cast?.active?.length || 0,
             ouroborosActive: Boolean(ouroborosTiming?.active),
             deepThinkOneShot: Boolean(chatMeta?.deepThinkNext),
@@ -939,7 +977,6 @@ function onChatCompletionPromptReady(data) {
             adaptiveEnabled: s.adaptiveReasoning,
             userOverrideEffort: userEffortOverride,
         });
-        lastAdaptiveReasoning = adaptiveRes;
 
         const adultFrameActive = resolved.effective.adultFrame === 'on'
             || (resolved.effective.adultFrame === 'auto' && (beatMode === 'drive' || beatMode === 'lust'))
@@ -959,6 +996,7 @@ function onChatCompletionPromptReady(data) {
         const extraBlocks = [];
         if (antiRutRes.nudge) extraBlocks.push(antiRutRes.nudge);
         if (pacerRes.applied && pacerRes.directive) extraBlocks.push(pacerRes.directive);
+        if (isDotContinue) extraBlocks.push(buildDotContinueDirective(beatMode));
         if (swipeCtx.active) {
             extraBlocks.push(buildFreshSwipeDirective({
                 swipeIndex: swipeCtx.swipeIndex,
@@ -987,7 +1025,14 @@ function onChatCompletionPromptReady(data) {
             appendMessages: adultFrameActive ? buildAdultHandshakeMessages() : [],
         });
 
-        if (res.applied && !isDry) {
+        // Guard dryRun: keep token count accurate via data.chat above, never overwrite runtime status/trace/sampling
+        if (isDry) return;
+
+        if (res.applied) {
+            lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
+            lastPacerStatus = { ...pacerRes };
+            lastAdaptiveReasoning = adaptiveRes;
+
             pendingSamplingTurn = {
                 ts: Date.now(),
                 anchor: makePromptAnchor(data.chat),
@@ -999,54 +1044,90 @@ function onChatCompletionPromptReady(data) {
             // Consume one-shot OOC retry overrides once applied to a real send
             forceAdultFrameNextTurn = false;
             forceIntimateRetryNextTurn = false;
-        } else if (!isDry) {
-            pendingSamplingTurn = null;
-        }
 
-        // Persist updated Anti-Rut cooldowns & Auto-Pacer state only on real applied sends
-        if (res.applied && !isDry && hasChat()) {
-            const needSaveRut = antiRutRes.status === 'fired';
-            const needSavePacer = pacerRes.applied || pacerRes.rolledBack;
-            if (needSaveRut || needSavePacer) {
-                const cm = getChatMeta({ create: true });
-                if (cm) {
-                    if (needSaveRut) cm.antiRutCooldowns = antiRutRes.nextCooldowns;
-                    if (needSavePacer) cm.pacer = pacerRes.nextPacer;
-                    saveChatMeta();
+            // Persist updated Anti-Rut cooldowns & Auto-Pacer state only on real applied sends
+            if (hasChat()) {
+                const needSaveRut = antiRutRes.status === 'fired';
+                const needSavePacer = pacerRes.applied || pacerRes.rolledBack;
+                if (needSaveRut || needSavePacer) {
+                    const cm = getChatMeta({ create: true });
+                    if (cm) {
+                        if (needSaveRut) cm.antiRutCooldowns = antiRutRes.nextCooldowns;
+                        if (needSavePacer) cm.pacer = pacerRes.nextPacer;
+                        saveChatMeta();
+                    }
                 }
             }
+
+            const fallbackPrefix = res.fallbackInjected ? 'Fallback · ' : '';
+            lastTrace = {
+                ts: Date.now(),
+                status: 'applied',
+                reason: `ทำงานปกติ (${fallbackPrefix}Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''}${pacerRes.applied ? ` · Pacer: ${pacerRes.stage}` : ''}${isDotContinue ? ' · Dot-Continue' : ''}${swipeCtx.active ? ' · Fresh Swipe' : ''})`,
+                model: modelName,
+                adapter: resolved.effective.activeAdapter,
+                variant: resolved.effective.activeVariant,
+                isFlash: resolved.effective.useFlashPatch,
+                thaiGuard: resolved.effective.activeThaiGuard,
+                beatMode,
+                hudBundle: hud.schema.bundle,
+                hudAutoYielded: hud.autoYielded,
+                strippedHudCount: res.strippedHudCount || 0,
+                antiRutStatus: antiRutRes.status,
+                antiRutRule: antiRutRes.ruleLabel || '',
+                reasoningEffort: adaptiveRes.effort,
+                reasoningReason: adaptiveRes.reason,
+                adultFrameActive,
+                pacerStatus: pacerRes.status,
+                freshSwipe: swipeCtx.active,
+                samplingSummary: lastTrace.samplingSummary,
+                zoneAChars: res.zoneAChars || 0,
+                zoneCChars: res.zoneCChars || 0,
+                dryRun: false,
+            };
+        } else {
+            // Guard yielded: keep clean yielded state without leaking unapplied Anti-Rut / Reasoning / Pacer
+            pendingSamplingTurn = null;
+            lastAntiRut = {
+                status: 'yielded',
+                ruleId: null,
+                ruleLabel: '',
+                nudge: '',
+                triggered: [],
+                slopGuardLines: 0,
+                aycActive: false,
+            };
+            lastPacerStatus = { applied: false, status: 'yielded', stage: null };
+            lastAdaptiveReasoning = null;
+            lastTrace = {
+                ts: Date.now(),
+                status: 'yielded',
+                reason: 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
+                model: modelName,
+                adapter: resolved.effective.activeAdapter,
+                variant: resolved.effective.activeVariant,
+                isFlash: resolved.effective.useFlashPatch,
+                thaiGuard: resolved.effective.activeThaiGuard,
+                beatMode,
+                hudBundle: hud.schema.bundle,
+                hudAutoYielded: hud.autoYielded,
+                strippedHudCount: 0,
+                antiRutStatus: 'yielded',
+                antiRutRule: '',
+                reasoningEffort: '',
+                reasoningReason: '',
+                adultFrameActive: false,
+                pacerStatus: 'yielded',
+                freshSwipe: false,
+                samplingSummary: '',
+                zoneAChars: 0,
+                zoneCChars: 0,
+                dryRun: false,
+            };
         }
 
-        const fallbackPrefix = res.fallbackInjected ? 'Fallback · ' : '';
-        lastTrace = {
-            ts: Date.now(),
-            status: res.applied ? 'applied' : 'yielded',
-            reason: res.applied
-                ? `ทำงานปกติ (${fallbackPrefix}Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''}${antiRutRes.status === 'fired' ? ` · Anti-Rut: ${antiRutRes.ruleLabel}` : ''}${pacerRes.applied ? ` · Pacer: ${pacerRes.stage}` : ''}${swipeCtx.active ? ' · Fresh Swipe' : ''})`
-                : 'ไม่พบหมุด Cadence ในพรีเซตนี้ — หลบทางอัตโนมัติ (Safe Auto-Yield)',
-            model: modelName,
-            adapter: resolved.effective.activeAdapter,
-            variant: resolved.effective.activeVariant,
-            isFlash: resolved.effective.useFlashPatch,
-            thaiGuard: resolved.effective.activeThaiGuard,
-            beatMode,
-            hudBundle: hud.schema.bundle,
-            hudAutoYielded: hud.autoYielded,
-            strippedHudCount: res.strippedHudCount || 0,
-            antiRutStatus: antiRutRes.status,
-            antiRutRule: antiRutRes.ruleLabel || '',
-            reasoningEffort: adaptiveRes.effort,
-            reasoningReason: adaptiveRes.reason,
-            adultFrameActive,
-            pacerStatus: pacerRes.status,
-            freshSwipe: swipeCtx.active,
-            samplingSummary: res.applied ? lastTrace.samplingSummary : '',
-            zoneAChars: res.zoneAChars || 0,
-            zoneCChars: res.zoneCChars || 0,
-            dryRun: isDry,
-        };
-        diagnostics?.diag(`prompt ${lastTrace.status}${res.fallbackInjected ? '(fallback)' : ''}${isDry ? ' (dry)' : ''} adapter=${lastTrace.adapter || 'none'}${lastTrace.variant ? `+${lastTrace.variant}` : ''} effort=${adaptiveRes.effort}(${adaptiveRes.reason}) hud=${hud.schema.bundle} rut=${antiRutRes.status}(${antiRutRes.ruleId || '-'}) pacer=${pacerRes.status} adult=${adultFrameActive} beat=${beatMode}`);
-        if (!isDry) refreshUI();
+        diagnostics?.diag(`prompt ${lastTrace.status}${res.fallbackInjected ? '(fallback)' : ''} adapter=${lastTrace.adapter || 'none'}${lastTrace.variant ? `+${lastTrace.variant}` : ''} effort=${lastTrace.reasoningEffort || '-'} hud=${hud.schema.bundle} rut=${lastTrace.antiRutStatus} pacer=${lastTrace.pacerStatus} adult=${lastTrace.adultFrameActive} beat=${beatMode}`);
+        refreshUI();
     } catch (err) {
         diagnostics?.reportError('ประกอบพรอมต์ไม่สำเร็จ', err);
     }
@@ -1109,7 +1190,6 @@ function onMessageReceived() {
     if (genQuiet) return;
     isGenerating = false;
     liveStreamRaw = '';
-    stopStreamMaskObserver();
     scheduleFinalHudMask();
 
     // Bounce one-shot deepThinkNext back to false after a real reply
@@ -1355,10 +1435,12 @@ function init() {
     renderLauncher();
     registerCommands();
     maskVisibleChatMessages({ streaming: false });
+    ensureChatMaskObserver();
 
     const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}`;
     let lastPresetSig = presetSignature(getPresetStatus());
     let settingsRefreshTimer = null;
+    let profileRefreshTimer = null;
 
     const { eventSource, eventTypes: E } = ctx();
     if (eventSource && E) {
@@ -1375,7 +1457,7 @@ function init() {
                 liveStreamRaw = '';
                 if (!genQuiet) {
                     isGenerating = true;
-                    startStreamMaskObserver();
+                    ensureChatMaskObserver();
 
                     // Intercept Regenerate / Swipe on an OOC refusal message to strip OOC corpse & arm Adult Frame
                     const s = getSettings();
@@ -1417,7 +1499,6 @@ function init() {
                 currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
-                stopStreamMaskObserver();
                 scheduleFinalHudMask();
             });
         }
@@ -1428,7 +1509,6 @@ function init() {
                 currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
-                stopStreamMaskObserver();
                 scheduleFinalHudMask();
             });
         }
@@ -1453,6 +1533,17 @@ function init() {
                 resetLastTrace();
                 lastPresetSig = presetSignature(getPresetStatus());
                 refreshUI();
+            });
+        }
+        if (E.CONNECTION_PROFILE_LOADED) {
+            eventSource.on(E.CONNECTION_PROFILE_LOADED, () => {
+                if (profileRefreshTimer) clearTimeout(profileRefreshTimer);
+                profileRefreshTimer = setTimeout(() => {
+                    profileRefreshTimer = null;
+                    resetLastTrace();
+                    lastPresetSig = presetSignature(getPresetStatus());
+                    refreshUI();
+                }, 120);
             });
         }
         if (E.SETTINGS_UPDATED) {
@@ -1482,7 +1573,7 @@ function init() {
                 oocAutoRetryCount = 0;
                 resetLastTrace();
                 lastPresetSig = presetSignature(getPresetStatus());
-                stopStreamMaskObserver();
+                ensureChatMaskObserver();
                 scheduleFinalHudMask();
                 updateLauncher();
                 refreshUI();
