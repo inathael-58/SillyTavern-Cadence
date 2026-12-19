@@ -93,6 +93,7 @@ const FILES = [
     'lib.js',
     'prompts.js',
     'hud.js',
+    'hud-themes.js',
     'antirut.js',
     'pacer.js',
     'preflight.js',
@@ -1378,8 +1379,14 @@ function registerCommands() {
 // ───────────────────────── bootstrap ─────────────────────────
 
 function init() {
+    let themePalette = null;
     try {
-        installThemePalette({ prefix: 'cad' });
+        themePalette = installThemePalette({ prefix: 'cad' });
+        const syncScheme = p => {
+            document.documentElement.dataset.cadScheme = p?.light ? 'light' : 'dark';
+        };
+        syncScheme(themePalette?.current);
+        themePalette?.onChange?.(syncScheme);
     } catch (err) {
         console.warn(LOG, 'theme palette', err);
     }
@@ -1402,7 +1409,7 @@ function init() {
             const preset = getPresetStatus();
             const adapterTag = `${resolved.effective.activeAdapter || 'none'}${resolved.effective.activeVariant ? `+${resolved.effective.activeVariant}` : ''}${resolved.effective.useFlashPatch ? '+flash' : ''}`;
             const presetTag = preset.known ? (preset.hasCadencePreset ? 'cadence' : 'other') : 'unknown';
-            return `enabled=${getSettings().enabled} trace=${lastTrace.status} preset=${presetTag} model=${modelName || '-'} adapter=${adapterTag} effort=${lastTrace.reasoningEffort || '-'} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} updates=${hudState.updatesCount} rut=${lastAntiRut.status} pacer=${lastPacerStatus.status}`;
+            return `enabled=${getSettings().enabled} trace=${lastTrace.status} preset=${presetTag} model=${modelName || '-'} adapter=${adapterTag} effort=${lastTrace.reasoningEffort || '-'} guard=${resolved.effective.activeThaiGuard} beat=${beatMode} hud=${hud.schema.bundle}${hud.autoYielded ? '(yield)' : ''} theme=${hud.theme} updates=${hudState.updatesCount} rut=${lastAntiRut.status} pacer=${lastPacerStatus.status}`;
         },
     });
 
@@ -1439,7 +1446,9 @@ function init() {
         diagnostics,
         reloadWithFreshFiles,
         renderLauncher,
+        updateLauncher,
         resetLauncherPos,
+        getPalette: () => themePalette,
         checkVersion,
         inheritToken: INHERIT,
     });
@@ -1454,6 +1463,8 @@ function init() {
         },
         openLongPress: () => openOverlay(),
         beatMode: getBeatMode,
+        getPalette: () => themePalette,
+        onPaletteChange: fn => themePalette?.onChange?.(fn),
         title: () => {
             const { hud } = getCurrentResolved();
             const def = BEAT_MODES.find(m => m.id === getBeatMode()) || BEAT_MODES[0];
