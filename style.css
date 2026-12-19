@@ -938,6 +938,111 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     background: var(--cad-surface);
 }
 
+.cad-hud-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.cad-hud-mod-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cad-hud-mod-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border-radius: var(--cad-r-ctl);
+    border: 1px solid var(--cad-line);
+    background: var(--cad-surface);
+    min-width: 0;
+}
+
+.cad-hud-mod-row.is-dragging {
+    opacity: 0.72;
+    border-color: var(--cad-accent);
+    background: var(--cad-accent-soft);
+}
+
+.cad-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 32px;
+    flex: 0 0 28px;
+    border-radius: var(--cad-r-tag);
+    color: var(--cad-muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.cad-drag-handle:active {
+    cursor: grabbing;
+    color: var(--cad-accent-text);
+}
+
+.cad-hud-mod-check {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.cad-hud-mod-info {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.cad-hud-mod-title {
+    font-size: 0.88em;
+    font-weight: 600;
+    color: var(--cad-fg);
+}
+
+.cad-hud-mod-sub {
+    font-size: 0.75em;
+    color: var(--cad-muted);
+    overflow-wrap: anywhere;
+}
+
+.cad-hud-mod-moves {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+
+.cad-hud-move-btn {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--cad-r-ctl);
+}
+
+.cad-confirm-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: var(--cad-r-ctl);
+    border: 1px solid var(--cad-warn);
+    background: var(--cad-surface);
+}
+
 .cad-cf-key,
 .cad-cf-label {
     flex: 1 1 0;

@@ -21,7 +21,14 @@ import {
     sanitizeModelSamplingOverrides,
     resolveSamplingProfile,
 } from './lib.js';
-import { formatCurrentSceneState, CUSTOM_FIELD_TYPES } from './hud.js';
+import {
+    DEFAULT_HUD_ORDER,
+    sanitizeHudOrder,
+    bundleToModuleFlags,
+    moduleFlagsToBundle,
+    formatCurrentSceneState,
+    CUSTOM_FIELD_TYPES,
+} from './hud.js';
 import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
 import {
     UNIVERSAL_PRESET_NAME,
@@ -63,6 +70,7 @@ let activeTab = 'rhythm';
 let activeScope = 'chat'; // 'chat' | 'bot' | 'global'
 let activeSubView = null; // null | 'preflight' | 'opposition'
 let showPromptPreview = false;
+let worldClearConfirm = false;
 
 // Transient in-panel sub-view state
 let preflightState = {
@@ -790,26 +798,28 @@ function renderHudCardsHtml(hud, hudState) {
 
     const { scene, vibe, rpg, custom, lastDiff } = hudState;
 
-    if (hud.schema.modules.includes('scene')) {
-        const castActive = scene.cast.active.map(n => `<span class="cad-chip">${esc(n)}</span>`).join('');
-        const castAmbient = scene.cast.ambient.map(n => `<span class="cad-chip cad-chip-dim">${esc(n)}</span>`).join('');
-        cards.push(`
-            <div class="cad-card">
-                <div class="cad-card-title"><i class="fa-solid fa-location-dot"></i> ฉากปัจจุบัน (Scene)</div>
-                <div class="cad-kv-list">
-                    ${scene.loc ? `<div class="cad-kv"><span class="cad-k">สถานที่</span><span class="cad-v">${esc(scene.loc)}</span></div>` : ''}
-                    ${scene.time ? `<div class="cad-kv"><span class="cad-k">เวลา</span><span class="cad-v">${esc(scene.time)}</span></div>` : ''}
-                    ${scene.pos ? `<div class="cad-kv"><span class="cad-k">ท่าทาง</span><span class="cad-v">${esc(scene.pos)}</span></div>` : ''}
-                    ${(castActive || castAmbient) ? `<div class="cad-kv"><span class="cad-k">ตัวละคร</span><span class="cad-v cad-chip-wrap">${castActive}${castAmbient}</span></div>` : ''}
+    const renderers = {
+        scene: () => {
+            if (!hud.schema.modules.includes('scene')) return '';
+            const castActive = scene.cast.active.map(n => `<span class="cad-chip">${esc(n)}</span>`).join('');
+            const castAmbient = scene.cast.ambient.map(n => `<span class="cad-chip cad-chip-dim">${esc(n)}</span>`).join('');
+            return `
+                <div class="cad-card">
+                    <div class="cad-card-title"><i class="fa-solid fa-location-dot"></i> ฉากปัจจุบัน (Scene)</div>
+                    <div class="cad-kv-list">
+                        ${scene.loc ? `<div class="cad-kv"><span class="cad-k">สถานที่</span><span class="cad-v">${esc(scene.loc)}</span></div>` : ''}
+                        ${scene.time ? `<div class="cad-kv"><span class="cad-k">เวลา</span><span class="cad-v">${esc(scene.time)}</span></div>` : ''}
+                        ${scene.pos ? `<div class="cad-kv"><span class="cad-k">ท่าทาง</span><span class="cad-v">${esc(scene.pos)}</span></div>` : ''}
+                        ${(castActive || castAmbient) ? `<div class="cad-kv"><span class="cad-k">ตัวละคร</span><span class="cad-v cad-chip-wrap">${castActive}${castAmbient}</span></div>` : ''}
+                    </div>
                 </div>
-            </div>
-        `);
-    }
-
-    if (hud.schema.modules.includes('vibe')) {
-        const hasVibe = vibe.outfit || vibe.mood || vibe.dist || vibe.note;
-        if (hasVibe) {
-            cards.push(`
+            `;
+        },
+        vibe: () => {
+            if (!hud.schema.modules.includes('vibe')) return '';
+            const hasVibe = vibe.outfit || vibe.mood || vibe.dist || vibe.note;
+            if (!hasVibe) return '';
+            return `
                 <div class="cad-card">
                     <div class="cad-card-title"><i class="fa-solid fa-heart"></i> บรรยากาศ (Vibe)</div>
                     <div class="cad-kv-list">
@@ -819,13 +829,12 @@ function renderHudCardsHtml(hud, hudState) {
                         ${vibe.note ? `<div class="cad-kv"><span class="cad-k">จุดจำ</span><span class="cad-v">${esc(vibe.note)}</span></div>` : ''}
                     </div>
                 </div>
-            `);
-        }
-    }
-
-    if (hud.schema.modules.includes('rpg')) {
-        const hasRpg = rpg.hp || rpg.mp || rpg.st.length || rpg.hand || rpg.inv.length || rpg.gold;
-        if (hasRpg) {
+            `;
+        },
+        rpg: () => {
+            if (!hud.schema.modules.includes('rpg')) return '';
+            const hasRpg = rpg.hp || rpg.mp || rpg.st.length || rpg.hand || rpg.inv.length || rpg.gold;
+            if (!hasRpg) return '';
             const addedSet = new Set((lastDiff.invAdded || []).map(x => x.toLowerCase()));
             const invHtml = rpg.inv.map(item => {
                 const isNew = addedSet.has(item.toLowerCase());
@@ -836,7 +845,7 @@ function renderHudCardsHtml(hud, hudState) {
                 .join('');
             const stHtml = rpg.st.map(s => `<span class="cad-chip">${esc(s)}</span>`).join('');
 
-            cards.push(`
+            return `
                 <div class="cad-card">
                     <div class="cad-card-title"><i class="fa-solid fa-shield"></i> สถานะและไอเทม (RPG)</div>
                     ${renderBarRow('HP', rpg.hp, lastDiff.hpDelta)}
@@ -848,34 +857,39 @@ function renderHudCardsHtml(hud, hudState) {
                         ${(invHtml || removedHtml) ? `<div class="cad-kv"><span class="cad-k">กระเป๋า</span><span class="cad-v cad-chip-wrap">${invHtml}${removedHtml}</span></div>` : ''}
                     </div>
                 </div>
-            `);
-        }
-    }
-
-    if (hud.schema.customFields.length) {
-        const customRows = [];
-        for (const f of hud.schema.customFields) {
-            const val = custom[f.key];
-            if (!val) continue;
-            if (f.type === 'bar') {
-                customRows.push(renderBarRow(f.label, val, lastDiff.customDeltas?.[f.key]));
-            } else if (f.type === 'counter') {
-                customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v">${esc(val.value)}${val.unit ? ' ' + esc(val.unit) : ''} ${formatDeltaBadge(lastDiff.customDeltas?.[f.key])}</span></div>`);
-            } else if (f.type === 'list' && val.items?.length) {
-                const chips = val.items.map(i => `<span class="cad-chip">${esc(i)}</span>`).join('');
-                customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v cad-chip-wrap">${chips}</span></div>`);
-            } else if (f.type === 'text' && val.text) {
-                customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v">${esc(val.text)}</span></div>`);
+            `;
+        },
+        custom: () => {
+            if (!hud.schema.customFields.length) return '';
+            const customRows = [];
+            for (const f of hud.schema.customFields) {
+                const val = custom[f.key];
+                if (!val) continue;
+                if (f.type === 'bar') {
+                    customRows.push(renderBarRow(f.label, val, lastDiff.customDeltas?.[f.key]));
+                } else if (f.type === 'counter') {
+                    customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v">${esc(val.value)}${val.unit ? ' ' + esc(val.unit) : ''} ${formatDeltaBadge(lastDiff.customDeltas?.[f.key])}</span></div>`);
+                } else if (f.type === 'list' && val.items?.length) {
+                    const chips = val.items.map(i => `<span class="cad-chip">${esc(i)}</span>`).join('');
+                    customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v cad-chip-wrap">${chips}</span></div>`);
+                } else if (f.type === 'text' && val.text) {
+                    customRows.push(`<div class="cad-kv"><span class="cad-k">${esc(f.label)}</span><span class="cad-v">${esc(val.text)}</span></div>`);
+                }
             }
-        }
-        if (customRows.length) {
-            cards.push(`
+            if (!customRows.length) return '';
+            return `
                 <div class="cad-card">
                     <div class="cad-card-title"><i class="fa-solid fa-sliders"></i> ค่ากำหนดเอง</div>
                     <div class="cad-kv-list">${customRows.join('')}</div>
                 </div>
-            `);
-        }
+            `;
+        },
+    };
+
+    const order = Array.isArray(hud.schema.order) && hud.schema.order.length ? hud.schema.order : DEFAULT_HUD_ORDER;
+    for (const id of order) {
+        const html = renderers[id]?.();
+        if (html) cards.push(html);
     }
 
     cards.push(`<small class="cad-hint">อัปเดตล่าสุดจากข้อความที่ #${hudState.lastMessageIndex + 1} (สะสม ${hudState.updatesCount} รอบ · อิงตามไทม์ไลน์จริงเวลา Swipe/Edit)</small>`);
@@ -1078,6 +1092,7 @@ function ensureOverlayElement() {
             const tab = btn.getAttribute('data-cad-tab');
             if (!tab) return;
             activeSubView = null;
+            worldClearConfirm = false;
             activeTab = tab;
             H.getSettings().lastTab = tab;
             H.saveSettings();
@@ -1155,6 +1170,7 @@ export function closeOverlay() {
     preflightState.runningAi = false;
     oppGenState.runningAi = false;
     activeSubView = null;
+    worldClearConfirm = false;
     ov.classList.add('cad-hidden');
     if (!isHudSheetOpen()) document.removeEventListener('keydown', onKeyDown, true);
     H.diagnostics?.noteClose();
@@ -1257,6 +1273,7 @@ function renderOverlay() {
                     const sc = btn.getAttribute('data-cad-scope');
                     if (!sc) return;
                     activeScope = sc;
+                    worldClearConfirm = false;
                     safeRenderOverlay();
                 });
             });
@@ -1517,6 +1534,35 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         ? (chatMeta?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' })
         : (botEntry?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' });
 
+    const hasAnyGrounding = Boolean(
+        editGrounding.theme_tone
+        || editGrounding.period_era
+        || editGrounding.setting
+        || editGrounding.logic_boundaries,
+    );
+
+    const wgClearHtml = worldClearConfirm
+        ? `
+            <div class="cad-confirm-bar">
+                <small class="cad-hint">ล้างข้อมูล World Grounding ทั้ง 4 ช่องของ${activeScope === 'chat' ? 'แชทนี้ (กลับไปใช้ค่าของบอท)' : 'บอทนี้'}?</small>
+                <div class="cad-actions-row">
+                    <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_wg_clear_confirm">
+                        <i class="fa-solid fa-trash"></i> ยืนยันล้าง
+                    </button>
+                    <button type="button" class="menu_button cad-btn" id="cad_wg_clear_cancel">
+                        <i class="fa-solid fa-xmark"></i> ยกเลิก
+                    </button>
+                </div>
+            </div>
+        `
+        : `
+            <div class="cad-actions-row">
+                <button type="button" class="menu_button cad-btn" id="cad_wg_clear_btn" ${!hasAnyGrounding ? 'disabled' : ''}>
+                    <i class="fa-solid fa-eraser"></i> ล้างข้อมูล
+                </button>
+            </div>
+        `;
+
     const editOpp = activeScope === 'chat'
         ? (chatMeta?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '', blindSealed: false })
         : (botEntry?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '', blindSealed: false });
@@ -1616,6 +1662,7 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
                     <label class="cad-form-label" for="cad_wg_logic">ขอบเขตตรรกะและกฎโลก (Logic & Boundaries)</label>
                     <textarea id="cad_wg_logic" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.logic_boundaries ? `ตามบอท: ${world.grounding.logic_boundaries}` : 'สิ่งที่ทำได้/ห้ามหลุดกรอบ เช่น ไม่มีเวทมนตร์ หรือค่าตอบแทนของพลัง')}">${esc(editGrounding.logic_boundaries)}</textarea>
                 </div>
+                ${wgClearHtml}
             </div>
 
             <div class="cad-card">
@@ -1742,6 +1789,34 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             body.querySelector('#cad_opp_seed')?.select();
             globalThis.toastr?.info('เลือกข้อความไว้แล้ว กดคัดลอกได้เลย', 'Cadence', { timeOut: 2200 });
         }
+    });
+
+    body.querySelector('#cad_wg_clear_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        worldClearConfirm = true;
+        safeRenderOverlay();
+    });
+    body.querySelector('#cad_wg_clear_cancel')?.addEventListener('click', e => {
+        e.preventDefault();
+        worldClearConfirm = false;
+        safeRenderOverlay();
+    });
+    body.querySelector('#cad_wg_clear_confirm')?.addEventListener('click', e => {
+        e.preventDefault();
+        if (activeScope === 'chat' && H.hasChat()) {
+            const cm = H.getChatMeta({ create: true });
+            if (cm) {
+                cm.grounding = null;
+                H.saveChatMeta();
+            }
+        } else if (bot.key) {
+            const entry = H.getBotEntry(bot.key, { create: true }) || sanitizeBotEntry({});
+            entry.grounding = { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' };
+            H.saveSettings();
+        }
+        worldClearConfirm = false;
+        refreshUI();
+        globalThis.toastr?.success('ล้างข้อมูล World Grounding แล้ว', 'Cadence', { timeOut: 1800 });
     });
 
     bindAutoGrow(body);
@@ -2214,39 +2289,176 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
 
 // ───────────────────────── Tab 3: HUD Config & Preview ─────────────────────────
 
-function saveScopeHudCustom(nextCustom) {
-    const clean = sanitizeHudCustom(nextCustom);
+const HUD_MODULE_META = Object.freeze({
+    scene: Object.freeze({ title: 'ฉาก (Scene)', sub: 'loc · time · cast · pos' }),
+    vibe: Object.freeze({ title: 'โรแมนซ์ / บรรยากาศ (Vibe)', sub: 'outfit · mood · dist · note' }),
+    rpg: Object.freeze({ title: 'สเตตัส / ไอเทม (RPG)', sub: 'hp · mp · st · hand · inv · gold' }),
+});
+
+function formatHudSummaryLabel(bundle, schema) {
+    if (!bundle || bundle === 'off' || !schema?.enabled) return 'ปิด';
+    if (bundle === 'scene') return 'ฉากทั่วไป';
+    if (bundle === 'romance') return 'โรแมนซ์';
+    if (bundle === 'rpg') return 'RPG';
+    const order = Array.isArray(schema.order) && schema.order.length ? schema.order : DEFAULT_HUD_ORDER;
+    const parts = [];
+    for (const id of order) {
+        if (id === 'scene' && schema.modules.includes('scene')) parts.push('ฉาก');
+        else if (id === 'vibe' && schema.modules.includes('vibe')) parts.push('โรแมนซ์');
+        else if (id === 'rpg' && schema.modules.includes('rpg')) parts.push('RPG');
+        else if (id === 'custom' && schema.customFields.length) parts.push(`กำหนดเอง(${schema.customFields.length})`);
+    }
+    return parts.length ? parts.join(' + ') : 'กำหนดเอง';
+}
+
+function saveScopeHudState({ bundle = undefined, custom = undefined, clearToInherit = false } = {}) {
     if (activeScope === 'global') {
-        H.getSettings().hudCustom = clean;
+        const s = H.getSettings();
+        if (bundle !== undefined) s.global.hudBundle = bundle;
+        if (custom !== undefined) s.hudCustom = sanitizeHudCustom(custom);
         H.saveSettings();
     } else if (activeScope === 'bot') {
         const bot = H.currentBotInfo();
         if (!bot.key) return;
         const entry = H.getBotEntry(bot.key, { create: true });
-        entry.hudCustom = clean;
+        if (clearToInherit) {
+            entry.toggles.hudBundle = INHERIT;
+            entry.hudCustom = null;
+        } else {
+            if (bundle !== undefined) entry.toggles.hudBundle = bundle;
+            if (custom !== undefined) entry.hudCustom = sanitizeHudCustom(custom);
+        }
         H.saveSettings();
     } else if (activeScope === 'chat') {
         const cm = H.getChatMeta({ create: true });
         if (!cm) return;
-        cm.hudCustom = clean;
+        if (clearToInherit) {
+            cm.toggles.hudBundle = INHERIT;
+            cm.hudCustom = null;
+        } else {
+            if (bundle !== undefined) cm.toggles.hudBundle = bundle;
+            if (custom !== undefined) cm.hudCustom = sanitizeHudCustom(custom);
+        }
         H.saveChatMeta();
     }
     refreshUI();
 }
 
+/**
+ * Touch-friendly drag & drop reordering using Pointer Events ONLY
+ * (HTML5 draggable does not work on iOS Safari touch screens).
+ */
+function bindHudModuleReorder(listEl, onCommitOrder) {
+    if (!listEl) return;
+    const handles = listEl.querySelectorAll('.cad-drag-handle');
+    handles.forEach(handle => {
+        handle.addEventListener('pointerdown', e => {
+            if (e.button !== undefined && e.button !== 0) return;
+            const row = handle.closest('.cad-hud-mod-row');
+            if (!row) return;
+            e.preventDefault();
+
+            const pointerId = e.pointerId;
+            const readOrder = () => [...listEl.querySelectorAll('.cad-hud-mod-row')]
+                .map(el => el.getAttribute('data-cad-mod-id'))
+                .filter(Boolean);
+            const startOrder = readOrder();
+
+            row.classList.add('is-dragging');
+            try { handle.setPointerCapture?.(pointerId); } catch { /* ignore */ }
+
+            const onMove = ev => {
+                if (ev.pointerId !== pointerId) return;
+                ev.preventDefault();
+                const siblings = [...listEl.querySelectorAll('.cad-hud-mod-row')]
+                    .filter(el => el !== row);
+                for (const sib of siblings) {
+                    const rect = sib.getBoundingClientRect();
+                    const midY = rect.top + rect.height / 2;
+                    if (ev.clientY < midY) {
+                        if (sib !== row.nextElementSibling) {
+                            listEl.insertBefore(row, sib);
+                        }
+                        return;
+                    }
+                }
+                if (row.nextElementSibling) {
+                    listEl.appendChild(row);
+                }
+            };
+
+            const finish = ev => {
+                if (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
+                row.classList.remove('is-dragging');
+                try { handle.releasePointerCapture?.(pointerId); } catch { /* ignore */ }
+                handle.removeEventListener('pointermove', onMove);
+                handle.removeEventListener('pointerup', finish);
+                handle.removeEventListener('pointercancel', finish);
+                const nextOrder = readOrder();
+                if (nextOrder.join(',') !== startOrder.join(',')) {
+                    onCommitOrder?.(nextOrder);
+                }
+            };
+
+            handle.addEventListener('pointermove', onMove);
+            handle.addEventListener('pointerup', finish);
+            handle.addEventListener('pointercancel', finish);
+        });
+    });
+}
+
 function renderHudTab(body, data) {
     const { s, bot, botEntry, chatMeta, resolved, hud, hudState } = data;
-    const hudDef = TOGGLE_DEFS.find(d => d.key === 'hudBundle');
-    const effLabel = optionLabel('hudBundle', resolved.raw.hudBundle);
-    const currentCustom = sanitizeHudCustom(
-        activeScope === 'chat'
-            ? (chatMeta?.hudCustom || hud.customCfg)
-            : activeScope === 'bot'
-                ? (botEntry?.hudCustom || hud.customCfg)
-                : s.hudCustom,
-    );
+    const layerBundle = getLayerToggleValue('hudBundle', data);
+    const isInheriting = activeScope !== 'global' && layerBundle === INHERIT;
 
-    const customRowsHtml = currentCustom.fields.map((f, idx) => `
+    const displayBundle = resolveScopeDisplayValue('hudBundle', {
+        scope: activeScope,
+        globalToggles: s.global,
+        botToggles: botEntry?.toggles,
+        chatToggles: chatMeta?.toggles,
+    }) || 'off';
+
+    const rawScopeCustom = activeScope === 'chat'
+        ? (chatMeta?.hudCustom || botEntry?.hudCustom || s.hudCustom)
+        : activeScope === 'bot'
+            ? (botEntry?.hudCustom || s.hudCustom)
+            : s.hudCustom;
+    const scopeCustom = sanitizeHudCustom(rawScopeCustom);
+    const scopeFlags = bundleToModuleFlags(displayBundle, scopeCustom);
+    const effLabel = formatHudSummaryLabel(resolved.raw.hudBundle, hud.schema);
+    const scopeLabel = activeScope === 'chat' ? 'แชทนี้' : activeScope === 'bot' ? 'บอทนี้' : 'ค่าฐาน';
+
+    const modRowsHtml = scopeCustom.order.map((id, idx) => {
+        const meta = id === 'custom'
+            ? { title: 'กำหนดเอง (Custom)', sub: `ช่องเพิ่มเอง (${scopeCustom.fields.length}/3)` }
+            : HUD_MODULE_META[id];
+        const checked = Boolean(scopeFlags[id]);
+        const isFirst = idx === 0;
+        const isLast = idx === scopeCustom.order.length - 1;
+        return `
+            <div class="cad-hud-mod-row" data-cad-mod-id="${esc(id)}">
+                <span class="cad-drag-handle" role="button" tabindex="-1" aria-label="ลากเรียงลำดับ ${esc(meta.title)}">
+                    <i class="fa-solid fa-grip-vertical"></i>
+                </span>
+                <input id="cad_mod_chk_${esc(id)}" type="checkbox" class="cad-hud-mod-check" data-cad-mod-toggle="${esc(id)}" ${checked ? 'checked' : ''}>
+                <label class="cad-hud-mod-info" for="cad_mod_chk_${esc(id)}">
+                    <span class="cad-hud-mod-title">${esc(meta.title)}</span>
+                    <span class="cad-hud-mod-sub">${esc(meta.sub)}</span>
+                </label>
+                <div class="cad-hud-mod-moves">
+                    <button type="button" class="menu_button cad-hud-move-btn" data-cad-mod-move="-1" data-cad-mod-target="${esc(id)}" aria-label="เลื่อนขึ้น" ${isFirst ? 'disabled' : ''}>
+                        <i class="fa-solid fa-chevron-up"></i>
+                    </button>
+                    <button type="button" class="menu_button cad-hud-move-btn" data-cad-mod-move="1" data-cad-mod-target="${esc(id)}" aria-label="เลื่อนลง" ${isLast ? 'disabled' : ''}>
+                        <i class="fa-solid fa-chevron-down"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    const customRowsHtml = scopeCustom.fields.map((f, idx) => `
         <div class="cad-custom-row" data-cad-cf-idx="${idx}">
             <div class="cad-row">
                 <input type="text" class="text_pole cad-cf-key" value="${esc(f.key)}" placeholder="คีย์ (เช่น trust)" aria-label="คีย์ช่องกำหนดเอง">
@@ -2263,20 +2475,40 @@ function renderHudTab(body, data) {
         </div>
     `).join('');
 
-    const showCustomBuilder = resolved.effective.hudBundle === 'custom';
+    const showCustomBuilder = Boolean(scopeFlags.custom || displayBundle === 'custom');
+
+    const quickPresets = [
+        { id: 'off', label: 'ปิดทั้งหมด' },
+        { id: 'scene', label: 'ฉาก' },
+        { id: 'romance', label: 'โรแมนซ์' },
+        { id: 'rpg', label: 'RPG' },
+        { id: 'both', label: 'โรแมนซ์+RPG' },
+    ];
 
     body.innerHTML = `
         <div class="cad-stack">
             <div class="cad-card">
-                <div class="cad-row">
-                    <label class="cad-label" for="cad_hud_bundle_sel">โมดูล HUD</label>
-                    <select id="cad_hud_bundle_sel" class="text_pole cad-select">
-                        ${renderSelectOptions(hudDef, { includeInherit: activeScope !== 'global', inheritedLabel: effLabel })}
-                    </select>
+                <div class="cad-status-top">
+                    <div class="cad-card-title"><i class="fa-solid fa-cubes"></i> โมดูล HUD</div>
+                    ${activeScope !== 'global' && !isInheriting ? `
+                        <button type="button" class="menu_button cad-btn" id="cad_hud_inherit_btn">
+                            <i class="fa-solid fa-rotate-left"></i> ใช้ตามชั้นบน
+                        </button>
+                    ` : ''}
                 </div>
                 <div class="cad-toggle-foot">
-                    <small class="cad-hint">ฉากทั่วไป (A) · โรแมนซ์ (A+B) · RPG (A+C) · กำหนดเอง (เลือกผสม + ช่องเพิ่ม)</small>
+                    ${isInheriting
+                        ? `<small class="cad-hint">กำลังใช้ค่าตามชั้นบน (${esc(optionLabel('hudBundle', displayBundle))}) — แตะสวิตช์หรือลากเรียงด้านล่างเพื่อตั้งค่าเฉพาะ${esc(scopeLabel)}</small>`
+                        : `<small class="cad-hint">เปิดผสมหลายโมดูลพร้อมกันได้ และลากด้ามจับหรือกดลูกศรเพื่อเรียงลำดับบนล่าง</small>`}
                     <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)} (${esc(sourceBadge(resolved.sources.hudBundle))})</span>
+                </div>
+                <div class="cad-hud-presets">
+                    ${quickPresets.map(p => `
+                        <button type="button" class="menu_button cad-btn" data-cad-hud-preset="${esc(p.id)}">${esc(p.label)}</button>
+                    `).join('')}
+                </div>
+                <div class="cad-hud-mod-list" id="cad_hud_mod_list">
+                    ${modRowsHtml}
                 </div>
                 <div class="cad-actions-row">
                     <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_open_sheet_from_tab">
@@ -2300,31 +2532,17 @@ function renderHudTab(body, data) {
 
             ${showCustomBuilder ? `
                 <div class="cad-card">
-                    <div class="cad-card-title"><i class="fa-solid fa-cubes"></i> ประกอบโมดูลเอง (Custom HUD)</div>
-                    <label class="cad-check-row">
-                        <input type="checkbox" id="cad_cm_scene" ${currentCustom.modules.scene ? 'checked' : ''}>
-                        <span>A. Scene (loc / time / cast / pos)</span>
-                    </label>
-                    <label class="cad-check-row">
-                        <input type="checkbox" id="cad_cm_vibe" ${currentCustom.modules.vibe ? 'checked' : ''}>
-                        <span>B. Vibe (outfit / mood / dist / note)</span>
-                    </label>
-                    <label class="cad-check-row">
-                        <input type="checkbox" id="cad_cm_rpg" ${currentCustom.modules.rpg ? 'checked' : ''}>
-                        <span>C. RPG (hp / mp / st / hand / inv / gold)</span>
-                    </label>
-
-                    <div class="cad-section-title">D. ช่องกำหนดเอง (${currentCustom.fields.length}/3)</div>
+                    <div class="cad-card-title"><i class="fa-solid fa-sliders"></i> ช่องกำหนดเอง (${scopeCustom.fields.length}/3)</div>
                     <div class="cad-stack" id="cad_cf_list">
                         ${customRowsHtml || '<small class="cad-hint">ยังไม่มีช่องเพิ่ม — แตะ เพิ่มช่อง เพื่อสร้างหลอดค่า ตัวเลข รายการ หรือข้อความสั้น (สูงสุด 3 ช่อง)</small>'}
                     </div>
                     <div class="cad-actions-row">
-                        ${currentCustom.fields.length < 3 ? `
-                            <button type="button" class="menu_button cad-btn" id="cad_cf_add_btn">
+                        ${scopeCustom.fields.length < 3 ? `
+                            <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_cf_add_btn">
                                 <i class="fa-solid fa-plus"></i> เพิ่มช่อง
                             </button>
                         ` : ''}
-                        <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_cf_save_btn">
+                        <button type="button" class="menu_button cad-btn" id="cad_cf_save_btn">
                             <i class="fa-solid fa-floppy-disk"></i> บันทึก
                         </button>
                     </div>
@@ -2335,11 +2553,88 @@ function renderHudTab(body, data) {
         </div>
     `;
 
-    const bundleSel = body.querySelector('#cad_hud_bundle_sel');
-    if (bundleSel) {
-        bundleSel.value = getLayerToggleValue('hudBundle', data);
-        bundleSel.addEventListener('change', e => setLayerToggleValue('hudBundle', e.target.value));
-    }
+    const readCustomFields = () => {
+        const rows = body.querySelectorAll('.cad-custom-row');
+        if (!rows.length && !showCustomBuilder) return scopeCustom.fields;
+        return [...rows].map(row => ({
+            key: row.querySelector('.cad-cf-key')?.value || '',
+            label: row.querySelector('.cad-cf-label')?.value || '',
+            type: row.querySelector('.cad-cf-type')?.value || 'text',
+        }));
+    };
+
+    const readModuleFlags = () => {
+        const out = { ...scopeFlags };
+        body.querySelectorAll('[data-cad-mod-toggle]').forEach(chk => {
+            const id = chk.getAttribute('data-cad-mod-toggle');
+            if (id) out[id] = Boolean(chk.checked);
+        });
+        return out;
+    };
+
+    const commitModulesAndOrder = ({ flags = readModuleFlags(), order = scopeCustom.order, fields = readCustomFields() } = {}) => {
+        const cleanOrder = sanitizeHudOrder(order);
+        const nextBundle = moduleFlagsToBundle(flags);
+        saveScopeHudState({
+            bundle: nextBundle,
+            custom: {
+                modules: {
+                    scene: Boolean(flags.scene),
+                    vibe: Boolean(flags.vibe),
+                    rpg: Boolean(flags.rpg),
+                    custom: Boolean(flags.custom),
+                },
+                order: cleanOrder,
+                fields,
+            },
+        });
+    };
+
+    body.querySelector('#cad_hud_inherit_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        saveScopeHudState({ clearToInherit: true });
+    });
+
+    body.querySelectorAll('[data-cad-hud-preset]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            const preset = btn.getAttribute('data-cad-hud-preset');
+            const presetFlags = preset === 'off'
+                ? { scene: false, vibe: false, rpg: false, custom: false }
+                : preset === 'scene'
+                    ? { scene: true, vibe: false, rpg: false, custom: false }
+                    : preset === 'romance'
+                        ? { scene: true, vibe: true, rpg: false, custom: false }
+                        : preset === 'rpg'
+                            ? { scene: true, vibe: false, rpg: true, custom: false }
+                            : { scene: true, vibe: true, rpg: true, custom: scopeFlags.custom };
+            commitModulesAndOrder({ flags: presetFlags });
+        });
+    });
+
+    body.querySelectorAll('[data-cad-mod-toggle]').forEach(chk => {
+        chk.addEventListener('change', () => commitModulesAndOrder());
+    });
+
+    body.querySelectorAll('[data-cad-mod-move]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            const id = btn.getAttribute('data-cad-mod-target');
+            const delta = Number(btn.getAttribute('data-cad-mod-move') || 0);
+            if (!id || !delta) return;
+            const order = [...scopeCustom.order];
+            const idx = order.indexOf(id);
+            const targetIdx = idx + delta;
+            if (idx < 0 || targetIdx < 0 || targetIdx >= order.length) return;
+            const [moved] = order.splice(idx, 1);
+            order.splice(targetIdx, 0, moved);
+            commitModulesAndOrder({ order });
+        });
+    });
+
+    bindHudModuleReorder(body.querySelector('#cad_hud_mod_list'), nextOrder => {
+        commitModulesAndOrder({ order: nextOrder });
+    });
 
     body.querySelector('#cad_open_sheet_from_tab')?.addEventListener('click', e => {
         e.preventDefault();
@@ -2360,41 +2655,30 @@ function renderHudTab(body, data) {
         refreshUI();
     });
 
-    const readCustomForm = () => {
-        const modules = {
-            scene: Boolean(body.querySelector('#cad_cm_scene')?.checked),
-            vibe: Boolean(body.querySelector('#cad_cm_vibe')?.checked),
-            rpg: Boolean(body.querySelector('#cad_cm_rpg')?.checked),
-        };
-        const fields = [...body.querySelectorAll('.cad-custom-row')].map(row => ({
-            key: row.querySelector('.cad-cf-key')?.value || '',
-            label: row.querySelector('.cad-cf-label')?.value || '',
-            type: row.querySelector('.cad-cf-type')?.value || 'text',
-        }));
-        return { modules, fields };
-    };
-
     body.querySelector('#cad_cf_add_btn')?.addEventListener('click', e => {
         e.preventDefault();
-        const next = readCustomForm();
-        const idx = next.fields.length + 1;
-        next.fields.push({ key: `stat${idx}`, label: `ค่าเสริม ${idx}`, type: 'counter' });
-        saveScopeHudCustom(next);
+        const fields = [...readCustomFields()];
+        if (fields.length >= 3) return;
+        const idx = fields.length + 1;
+        fields.push({ key: `stat${idx}`, label: `ค่าเสริม ${idx}`, type: 'counter' });
+        const flags = { ...readModuleFlags(), custom: true };
+        commitModulesAndOrder({ flags, fields });
     });
 
     body.querySelectorAll('[data-cad-cf-del]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.preventDefault();
             const idx = Number(btn.getAttribute('data-cad-cf-del'));
-            const next = readCustomForm();
-            next.fields.splice(idx, 1);
-            saveScopeHudCustom(next);
+            const fields = [...readCustomFields()];
+            fields.splice(idx, 1);
+            commitModulesAndOrder({ fields });
         });
     });
 
     body.querySelector('#cad_cf_save_btn')?.addEventListener('click', e => {
         e.preventDefault();
-        saveScopeHudCustom(readCustomForm());
+        const flags = { ...readModuleFlags(), custom: true };
+        commitModulesAndOrder({ flags, fields: readCustomFields() });
         globalThis.toastr?.success('บันทึกโครงสร้าง HUD แล้ว', 'Cadence', { timeOut: 1800 });
     });
 }
