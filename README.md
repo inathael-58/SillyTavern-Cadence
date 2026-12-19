@@ -2,13 +2,15 @@
 
 แกนกลางด้านภาษา จังหวะ และสถานะหน้าฉากสำหรับนิยายและโรลเพลย์ภาษาไทยบน **SillyTavern** และ **TauriTavern** (ออกแบบเพื่อใช้งานบนมือถือ iPhone/iPad เป็นหลัก)
 
-ทำงานแบบ **Type A (`Cadence v0.1.json` Universal Preset + Extension Composer)** เพื่อให้ Prompt Cache ติดเต็มทุกเทิร์น สลับทั้ง Adapter และค่า Sampling ตามค่ายโมเดลให้อัตโนมัติโดยไม่ต้องเปลี่ยนพรีเซตเอง หลบทางอัตโนมัติเมื่อสลับไปใช้พรีเซตอื่น และแบ่งเขตการทำงานกับ **Memory Hub**, **Ouroboros**, **Slop Guard**, **As you command** และ **Preset Formatting** โดยไม่ตีกัน
+ทำงานแบบ **Type A (`Cadence v0.2.json` Universal Preset + Extension Composer)** เพื่อให้ Prompt Cache ติดเต็มทุกเทิร์น สลับทั้ง Adapter และค่า Sampling ตามค่ายโมเดลให้อัตโนมัติโดยไม่ต้องเปลี่ยนพรีเซตเอง หลบทางอัตโนมัติเมื่อสลับไปใช้พรีเซตอื่น และแบ่งเขตการทำงานกับ **Memory Hub**, **Ouroboros**, **Slop Guard**, **As you command** และ **Preset Formatting** โดยไม่ตีกัน
 
 ---
 
-## ความสามารถปัจจุบัน (v0.4.1 — Depth & Length Calibration, Craft Upgrade & TauriTavern Stability)
+## ความสามารถปัจจุบัน (v0.4.3 — Depth & Length Calibration, Craft Upgrade & TauriTavern Stability)
 
-### ใหม่ใน v0.4.1
+### ใหม่ใน v0.4.1–0.4.3
+- **อัปเกรดไฟล์พรีเซตเป็น `Cadence v0.2.json`:** เพิ่ม `"verbosity": "high"` และตั้งค่า `openai_max_tokens: 8192` ให้ตรงกับตัวส่งออก (ทุกครั้งที่ไฟล์พรีเซตมีการเปลี่ยนแปลงจะขยับเลขเวอร์ชันพรีเซตขึ้นเสมอเพื่อให้แยกไฟล์ใหม่ได้ชัดเจนเวลาเข้า ST/TT)
+- **เลขเวอร์ชันบนหัวหน้า Extensions + ตัวช่วยเช็ก/โหลดเวอร์ชันใหม่บน VPS:** แสดงเลขเวอร์ชันต่อท้ายชื่อบนหัว drawer พร้อมปุ่ม `เช็คเวอร์ชัน` และ `โหลดเวอร์ชันล่าสุด` + toast แตะโหลดใหม่เมื่อติดแคชเดิมบน VPS
 - **ปรับจูนความยาวแบบย่อหน้าบรรยายจริง (Substantive Narrative Paragraphs) + Micro-Beat Unfolding + `verbosity: "high"`:** เปลี่ยนจากการกะตัวอักษรไทยมาเป็นเกณฑ์ย่อหน้าบรรยายจริง (`compact` 3–4 · `flow` 5–7 · `novel` 6–8 · `full` 9–12 ย่อหน้า ไม่นับบทพูดเดี่ยวและแท็ก `<hud>`) พร้อมคำสั่งต้านการหดความยาวใน Zone C และเปิด `verbosity: "high"` แบบ Provider-Safe (ไม่เติมคีย์ใส่ค่ายที่ไม่รองรับ)
 - **ยกระดับงานเขียนไทย & การรับมุก (Zero `<planning>` · Cache-Safe):** เพิ่ม Trope Radar (`CRAFT / EARN / SUBVERT` โดย `CRAFT` ชนะ `SUBVERT` เสมอ), Subtext 3 ชั้น (`SAID / MEANT / HIDDEN`), Card Truth, Tone Lock, เกราะภาษาไทย (Pro-drop, Vocative Guard, Cultural Gate), บรรทัด `SOUND` ในสไตล์การเขียน, และ Lexical Rotation ในฉากผู้ใหญ่
 - **โหมดพิมพ์จุดเดียวต่อเนื่อง (`DOT-CONTINUE`) & Fresh Swipe `[Variance]`:** พิมพ์ `.` เดี่ยวเพื่อเดินฉากเดิมต่อทันที (ไม่จับ `...`/`…`) พร้อมรหัสสุ่ม `[Variance: xxxxxxxx]` ใน Zone C เฉพาะตอนปัด Swipe โดยไม่กระทบ Prompt Cache ของ Zone A/B
@@ -24,7 +26,7 @@
 - **Standalone Auto-Pacer & โหมดปิดตาสุ่มปม (0 API Call):** นาฬิกาปล่อยปมลับ 3 ขั้น (`foreshadow` → `pressure` → `reveal`) + ปลุกฉากนิ่งอัตโนมัติ + ย้อนไทม์ไลน์ตรงเป๊ะเมื่อลบ/Swipe + โหมดปิดตาซ่อนสปอยล์ และหลบทางให้ Ouroboros อัตโนมัติ
 
 ### เฟส 1 — Core Engine, Universal Auto-Sampling & Beat Mode
-- **Universal Preset (`Cadence v0.1.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — ใช้หมุดข้อความล้วน `[[CADENCE:ZONE_A]]` / `[[CADENCE:ZONE_C]]` (ไม่โดน comment stripper กวาดทิ้ง และยังรองรับหมุดเก่าพร้อม Preset Fallback อัตโนมัติ) พร้อม Auto-Sampling 5 ค่าย + ค่าจูนเฉพาะ **Gemini 4 Helium** (`T=1.0`, `P=0.95`, `Effort=low`) ที่สลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) ปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า
+- **Universal Preset (`Cadence v0.2.json`):** ใช้ไฟล์พรีเซตเดียวกับทุกค่ายโมเดล — ใช้หมุดข้อความล้วน `[[CADENCE:ZONE_A]]` / `[[CADENCE:ZONE_C]]` (ไม่โดน comment stripper กวาดทิ้ง และยังรองรับหมุดเก่าพร้อม Preset Fallback อัตโนมัติ) พร้อม Auto-Sampling 5 ค่าย + ค่าจูนเฉพาะ **Gemini 4 Helium** (`T=1.0`, `P=0.95`, `Effort=low`) ที่สลับให้อัตโนมัติตอนยิง API (`CHAT_COMPLETION_SETTINGS_READY`) ปิด `top_p`/Penalties ให้ Claude อัตโนมัติ และปรับแต่งรายค่ายได้ในหน้าตั้งค่า
 - **Cache-First 3 Zones:** วางส่วนคงที่ไว้โซน A บนสุดก่อน World Info และส่งเฉพาะส่วนที่เปลี่ยนรายเทิร์นลงโซน C หลังประวัติแชท
 - **Safe Auto-Yield + Live Preset Check:** ตรวจพรีเซตปัจจุบันแบบเรียลไทม์ หากสลับไปใช้พรีเซตอื่นที่ไม่มีหมุดของ Cadence ระบบจะหลบทางอัตโนมัติโดยไม่แตะทั้งพรอมต์และค่า Sampling
 - **Core Prompt 80% + Thai-Native Craft:** เน้นอิสระโครงสร้างย่อหน้า ไม่ยึดสูตรตายตัว ขยายฉากแนวตั้งโดยไม่โรลแทน `{{user}}`
@@ -55,8 +57,8 @@
    ```text
    https://github.com/inathael-58/SillyTavern-Cadence
    ```
-2. เปิด **Extensions → Cadence → พรีเซต Universal (Cadence v0.1)** แล้วกด **ส่งออก** เพื่อรับไฟล์ `Cadence v0.1.json` (หรือใช้ไฟล์ `presets/Cadence v0.1.json` จากรีโปนี้โดยตรง)
-3. นำเข้า `Cadence v0.1.json` ในหน้า **Chat Completion Presets** ของ SillyTavern ครั้งเดียวจบ — เวลาสลับโมเดลระหว่าง Gemini / Claude / GPT / DeepSeek / GLM ตัว Extension จะปรับทั้ง Adapter และค่า Sampling ให้อัตโนมัติ
+2. เปิด **Extensions → Cadence → พรีเซต Universal (Cadence v0.2)** แล้วกด **ส่งออก** เพื่อรับไฟล์ `Cadence v0.2.json` (หรือใช้ไฟล์ `presets/Cadence v0.2.json` จากรีโปนี้โดยตรง)
+3. นำเข้า `Cadence v0.2.json` ในหน้า **Chat Completion Presets** ของ SillyTavern ครั้งเดียวจบ — เวลาสลับโมเดลระหว่าง Gemini / Claude / GPT / DeepSeek / GLM ตัว Extension จะปรับทั้ง Adapter และค่า Sampling ให้อัตโนมัติ
 
 ---
 

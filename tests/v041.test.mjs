@@ -30,7 +30,7 @@ import { resolveHudSchema, formatCurrentSceneState } from '../hud.js';
 test('v0.4.1 Release Parity: manifest/package/lib match 0.4.1 and Cadence preset sets verbosity high', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.1.json', import.meta.url), 'utf8'));
+    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.2.json', import.meta.url), 'utf8'));
     const builtPreset = buildProviderPreset('core');
 
     assert.equal(manifest.version, VERSION);
