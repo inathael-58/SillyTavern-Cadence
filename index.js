@@ -498,9 +498,9 @@ async function runPreflightProfiler({ scanPacket, profileId, signal } = {}) {
         profileId: profileId || getSettings().preflightProfile,
         system,
         user,
-        maxTokens: 1600,
+        maxTokens: 8192,
         temperature: 0.2,
-        timeoutSec: 90,
+        timeoutSec: 120,
         signal,
     });
     const parsed = parsePreflightResponse(text);
@@ -522,9 +522,9 @@ async function runOppositionGenerator({ kind, depth, userHint, profileId, signal
         profileId: profileId || getSettings().oppositionProfile,
         system,
         user,
-        maxTokens: 1400,
+        maxTokens: 8192,
         temperature: 0.75,
-        timeoutSec: 90,
+        timeoutSec: 120,
         signal,
     });
     const parsed = parseOppositionResponse(text, { kind, depth });
