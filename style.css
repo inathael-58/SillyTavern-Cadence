@@ -550,20 +550,22 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     cursor: pointer;
 }
 
-.cad-tag-chip small {
+#cad_overlay .cad-tag-chip .cad-tag-th,
+#cad_overlay .cad-tag-chip small {
     color: var(--cad-muted);
     font-size: 0.9em;
 }
 
-.cad-tag-chip.is-active {
+#cad_overlay .cad-tag-chip.is-active {
     background: var(--cad-accent);
     border-color: var(--cad-accent);
     color: var(--cad-on-accent);
 }
 
-.cad-tag-chip.is-active small {
+#cad_overlay .cad-tag-chip.is-active .cad-tag-th,
+#cad_overlay .cad-tag-chip.is-active small {
     color: var(--cad-on-accent);
-    opacity: 0.9;
+    opacity: 0.92;
 }
 
 .cad-preview-head {
