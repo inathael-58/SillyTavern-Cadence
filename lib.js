@@ -44,8 +44,12 @@ import {
     DEFAULT_PACER_STATE,
     sanitizePacerState,
 } from './pacer.js';
+import {
+    DEFAULT_HUD_THEME,
+    HUD_THEMES,
+} from './hud-themes.js';
 
-export const VERSION = '0.4.10';
+export const VERSION = '0.5.0';
 export const INHERIT = 'inherit';
 
 /**
@@ -233,9 +237,16 @@ export const TOGGLE_DEFS = Object.freeze([
             { value: 'off', label: 'ปิด' },
         ],
     },
+    {
+        key: 'hudTheme',
+        label: 'ธีมหน้าต่าง HUD',
+        hint: 'เลือกงานคราฟต์สำหรับหน้าต่าง HUD (ปรับสว่าง/มืดตามธีม ST อัตโนมัติ)',
+        options: HUD_THEMES.map(t => ({ value: t.id, label: t.label, desc: t.tagline })),
+    },
 ]);
 
 export const TOGGLE_KEYS = Object.freeze(TOGGLE_DEFS.map(d => d.key));
+export const RHYTHM_TOGGLE_KEYS = Object.freeze(TOGGLE_KEYS.filter(k => k !== 'hudTheme'));
 
 /** 5 Beat Modes shown on floating launcher and Quick Beat Bar. */
 export const BEAT_MODES = Object.freeze([
@@ -300,6 +311,7 @@ export const DEFAULT_GLOBAL_TOGGLES = Object.freeze({
     antiRut: 'on',
     hudBundle: 'off',
     adultFrame: 'auto',
+    hudTheme: DEFAULT_HUD_THEME,
 });
 
 export const DEFAULT_GROUNDING = Object.freeze({
@@ -333,8 +345,16 @@ export const DEFAULTS = Object.freeze({
     freshSwipe: true,
     autoPacer: true,
     launcher: true,
-    launcherSize: 46,
-    launcherShape: 'circle',
+    launcherSize: 44,            // integer 28..64 (px)
+    launcherShape: 'circle',     // 'circle' | 'squircle' | 'pill' | 'drop' | 'edge-tab' | 'rail'
+    launcherSurface: 'frosted',  // 'frosted' | 'matte' | 'ghost' | 'medallion'
+    launcherOpacity: 88,         // integer 20..100 (%)
+    launcherIdleDim: true,       // boolean: dim after 4s idle
+    launcherBadge: 'dot',        // 'dot' | 'label' | 'none'
+    launcherIcon: 'beat',        // 'beat' | 'wave' | 'feather' | 'bookmark' | 'compass' | 'music' | 'sliders'
+    launcherColorMode: 'auto',   // 'auto' | 'custom'
+    launcherBgColor: '',         // CSS hex color when custom (e.g. '#222026'), '' when auto
+    launcherFgColor: '',         // CSS hex color when custom, '' when auto
     launcherPos: { x: 1, y: 0.48, edge: 'right' },
     lastTab: 'rhythm',
     preflightProfile: 'main',
@@ -532,6 +552,23 @@ export function sanitizeModelSamplingOverrides(raw) {
     return out;
 }
 
+const VALID_LAUNCHER_SHAPES = new Set(['circle', 'squircle', 'pill', 'drop', 'edge-tab', 'rail']);
+const VALID_LAUNCHER_SURFACES = new Set(['frosted', 'matte', 'ghost', 'medallion']);
+const VALID_LAUNCHER_BADGES = new Set(['dot', 'label', 'none']);
+const VALID_LAUNCHER_ICONS = new Set(['beat', 'wave', 'feather', 'bookmark', 'compass', 'music', 'sliders']);
+const HEX_COLOR_RE = /^(?:#[0-9a-f]{3}|#[0-9a-f]{6})$/i;
+
+function sanitizeHexColor(v) {
+    const s = String(v ?? '').trim();
+    return HEX_COLOR_RE.test(s) ? s : '';
+}
+
+function sanitizeLauncherShape(raw) {
+    const s = String(raw ?? '').trim();
+    if (s === 'rounded' || s === 'square') return 'squircle';
+    return VALID_LAUNCHER_SHAPES.has(s) ? s : DEFAULTS.launcherShape;
+}
+
 export function sanitizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const bots = {};
@@ -548,6 +585,8 @@ export function sanitizeSettings(raw) {
         }
         : { ...DEFAULTS.launcherPos };
 
+    const rawSize = src.launcherSize != null && src.launcherSize !== '' ? Number(src.launcherSize) : NaN;
+    const rawOpacity = src.launcherOpacity != null && src.launcherOpacity !== '' ? Number(src.launcherOpacity) : NaN;
     const scanLimitNum = Number(src.scanCharLimit);
     return {
         enabled: src.enabled !== false,
@@ -559,8 +598,16 @@ export function sanitizeSettings(raw) {
         freshSwipe: src.freshSwipe !== false,
         autoPacer: src.autoPacer !== false,
         launcher: src.launcher !== false,
-        launcherSize: Number.isFinite(Number(src.launcherSize)) ? Math.min(72, Math.max(32, Math.round(Number(src.launcherSize)))) : DEFAULTS.launcherSize,
-        launcherShape: ['circle', 'rounded', 'square', 'drop'].includes(src.launcherShape) ? src.launcherShape : 'circle',
+        launcherSize: Number.isFinite(rawSize) ? Math.min(64, Math.max(28, Math.round(rawSize))) : DEFAULTS.launcherSize,
+        launcherShape: sanitizeLauncherShape(src.launcherShape),
+        launcherSurface: VALID_LAUNCHER_SURFACES.has(src.launcherSurface) ? src.launcherSurface : DEFAULTS.launcherSurface,
+        launcherOpacity: Number.isFinite(rawOpacity) ? Math.min(100, Math.max(20, Math.round(rawOpacity))) : DEFAULTS.launcherOpacity,
+        launcherIdleDim: src.launcherIdleDim !== false,
+        launcherBadge: VALID_LAUNCHER_BADGES.has(src.launcherBadge) ? src.launcherBadge : DEFAULTS.launcherBadge,
+        launcherIcon: VALID_LAUNCHER_ICONS.has(src.launcherIcon) ? src.launcherIcon : DEFAULTS.launcherIcon,
+        launcherColorMode: src.launcherColorMode === 'custom' ? 'custom' : 'auto',
+        launcherBgColor: sanitizeHexColor(src.launcherBgColor),
+        launcherFgColor: sanitizeHexColor(src.launcherFgColor),
         launcherPos: pos,
         lastTab: ['rhythm', 'world', 'hud'].includes(src.lastTab) ? src.lastTab : 'rhythm',
         preflightProfile: String(src.preflightProfile || 'main'),
@@ -680,6 +727,8 @@ export function resolveEffectiveHud({ settings, botEntry, chatMeta, resolved, bu
         autoYielded,
         autoYieldReason: builtinEngine?.reason || '',
         forceEnable,
+        theme: resolved?.effective?.hudTheme || DEFAULT_HUD_THEME,
+        themeSource: resolved?.sources?.hudTheme || 'global',
     };
 }
 

@@ -228,7 +228,8 @@ Read the character card and lore packet carefully and return ONLY one valid JSON
     "resistance": "card" | "open" | "prove" | "clash",
     "length": "flow" | "compact" | "novel" | "full",
     "pov": "card" | "third" | "second" | "first",
-    "hudBundle": "off" | "scene" | "romance" | "rpg"
+    "hudBundle": "off" | "scene" | "romance" | "rpg",
+    "hudTheme": "clean" | "fantasy" | "oriental" | "romcom" | "gothic"
   },
   "reason_th": "Short 1-2 sentence Thai explanation of why these toggles fit the bot",
   "grounding": {
@@ -243,8 +244,8 @@ Read the character card and lore packet carefully and return ONLY one valid JSON
 }
 CRITICAL RULES:
 - Write all "grounding" values in concise English so they blend seamlessly with Zone A, preserving Thai proper nouns/titles in parentheses when present in the card.
-- Never use em-dashes (—) or semicolons (;) inside "grounding" values.
-- Always refer to the protagonist as {{user}}—never write "ผู้เล่น" or "the player".
+- Never use em-dashes (U+2014) or semicolons (;) inside "grounding" values.
+- Always refer to the protagonist as {{user}}, never write "ผู้เล่น" or "the player".
 - Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding". Keep grounding strictly spoiler-free and surface-level.
 - Choose "tags" strictly from the allowed ${STANDARD_TAGS.length} names.
 - Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
@@ -253,6 +254,12 @@ CRITICAL RULES:
 - Pick "toggles.writingStyle" from the 17 options to match the card's true prose flavor:
   * General / Camera: "card" (default when the card already defines a strong voice), "inner" (deep interiority), "camera" (external observation), "crisp" (lean/spare), "lightnovel" (brisk banter & comedic asides), "dialogue" (conversation-led without gag rhythm), "lyrical" (slow sensory atmosphere), "wry" (dryly observant narrator wit).
   * Scale & Genre Voices: "epic" (grand war/space-opera/high-fantasy scale), "action" (kinetic combat), "gothic" (creeping dread/horror/mystery), "court" (political intrigue & polite verbal fencing), "noir" (hard-boiled urban crime/cyberpunk), "wuxia" (Chinese martial/xianxia/palace cadence), "folklore" (mythic oral-tale & fae bargains), "melancholy" (quiet grief in negative space), "aware" (mono no aware, serene poignancy of impermanence & seasons).
+- Pick "toggles.hudTheme" to match the world's aesthetic craft:
+  * "fantasy": high fantasy, RPG, sword & sorcery, epic adventure, mythic/folklore worlds.
+  * "oriental": Chinese wuxia/xianxia, palace/harem intrigue, historical Japanese/Heian, East Asian historical or mythological settings.
+  * "romcom": romantic comedy, slice of life, school/campus, lighthearted modern banter, cozy or light-novel vibe.
+  * "gothic": gothic horror, Victorian/manor mystery, occult suspense, noir crime, dark psychological intrigue.
+  * "clean": contemporary realism, sci-fi/cyberpunk, neutral or mixed settings where none of the 4 craft themes clearly fit.
 - Keep any internal reasoning very brief (under 150 words) and output the raw JSON immediately.
 - Output raw JSON only.`;
 
@@ -269,7 +276,7 @@ export function parsePreflightResponse(raw) {
 
     const rawToggles = obj.toggles && typeof obj.toggles === 'object' ? obj.toggles : {};
     const toggles = {};
-    for (const key of ['writingStyle', 'resistance', 'length', 'pov', 'hudBundle']) {
+    for (const key of ['writingStyle', 'resistance', 'length', 'pov', 'hudBundle', 'hudTheme']) {
         const v = String(rawToggles[key] ?? '').trim();
         if (isValidToggleValue(key, v, { allowInherit: false })) {
             toggles[key] = v;
