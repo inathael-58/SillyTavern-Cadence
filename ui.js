@@ -81,12 +81,16 @@ let oppGenState = {
     kind: 'person',
     depth: 'active',
     userHint: '',
+    blindSealed: false,
+    blindPeek: false,
     runningAi: false,
     abortCtrl: null,
     error: '',
     result: null,
     usedProfile: '',
 };
+
+let worldBlindPeekStep = 0; // 0 = sealed, 1 = inline confirm, 2 = revealed
 
 const esc = s => String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -203,8 +207,28 @@ export function mountSettings() {
                         <span>จูน Sampling ตามโมเดลอัตโนมัติ</span>
                     </label>
                     <label class="cad-check-row">
+                        <input type="checkbox" id="cad_set_adaptive">
+                        <span>ปรับระดับ Reasoning อัตโนมัติ</span>
+                    </label>
+                    <label class="cad-check-row">
                         <input type="checkbox" id="cad_set_thinking">
                         <span>Thinking Hygiene (คิดเป็นอังกฤษย่อ)</span>
+                    </label>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_set_freshswipe">
+                        <span>Fresh Swipe (ปัดแล้วแตกทางเลือกใหม่)</span>
+                    </label>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_set_autopacer">
+                        <span>Auto-Pacer ปล่อยปมอัตโนมัติเมื่อไม่ใช้ Ouroboros</span>
+                    </label>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_set_oocguard">
+                        <span>OOC Refusal Guard (ตรวจจับและช่วยลบซาก OOC)</span>
+                    </label>
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_set_oocautoretry">
+                        <span>ลบ OOC แล้วเจนใหม่อัตโนมัติ (สูงสุด 1 ครั้ง/เทิร์น)</span>
                     </label>
 
                     <div class="cad-section-title">พรีเซต Universal (${esc(UNIVERSAL_PRESET_NAME)})</div>
@@ -346,7 +370,7 @@ export function mountSettings() {
         if (hintEl) {
             hintEl.textContent = base.omitTopP
                 ? 'ค่าฐาน Claude: ปิด Top P / Penalties อัตโนมัติ (Temp 1.0 เมื่อเปิด Thinking · 0.9 เมื่อปิด) — เว้นว่างเพื่อใช้ค่าฐาน'
-                : `ค่าฐาน ${base.label}: T=${base.temperature} · P=${base.top_p}${base.min_p ? ` · minP=${base.min_p}` : ''} · Max=${base.openai_max_tokens} (จัดเต็ม 8192) — เว้นว่างเพื่อใช้ค่าฐาน`;
+                : `ค่าฐาน ${base.label}: T=${base.temperature} · P=${base.top_p}${base.min_p ? ` · minP=${base.min_p}` : ''} · Max=${base.openai_max_tokens} (จัดเต็ม ${base.max_tokens_full || 12288}) — เว้นว่างเพื่อใช้ค่าฐาน`;
         }
     };
 
@@ -374,10 +398,40 @@ export function mountSettings() {
         refreshSettingsDrawer();
     });
 
+    root.querySelector('#cad_set_adaptive')?.addEventListener('change', e => {
+        H.getSettings().adaptiveReasoning = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
+    });
+
     root.querySelector('#cad_set_thinking')?.addEventListener('change', e => {
         H.getSettings().thinkingHygiene = Boolean(e.target.checked);
         H.saveSettings();
         refreshUI();
+    });
+
+    root.querySelector('#cad_set_freshswipe')?.addEventListener('change', e => {
+        H.getSettings().freshSwipe = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
+    });
+
+    root.querySelector('#cad_set_autopacer')?.addEventListener('change', e => {
+        H.getSettings().autoPacer = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
+    });
+
+    root.querySelector('#cad_set_oocguard')?.addEventListener('change', e => {
+        H.getSettings().oocGuard = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
+    });
+
+    root.querySelector('#cad_set_oocautoretry')?.addEventListener('change', e => {
+        H.getSettings().autoRetryOoc = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
     });
 
     root.querySelector('#cad_ms_family')?.addEventListener('change', syncSamplingEditor);
@@ -521,13 +575,19 @@ export function refreshSettingsDrawer() {
     const trace = H.getLastTrace();
     const presetStatus = H.getPresetStatus?.() || { known: false, hasCadencePreset: false };
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '' };
+    const adaptive = H.getAdaptiveReasoningStatus?.() || null;
 
     const setChecked = (id, v) => { const el = root.querySelector(id); if (el) el.checked = Boolean(v); };
     const setVal = (id, v) => { const el = root.querySelector(id); if (el) el.value = String(v ?? ''); };
 
     setChecked('#cad_set_enabled', s.enabled);
     setChecked('#cad_set_autosampling', s.autoSampling);
+    setChecked('#cad_set_adaptive', s.adaptiveReasoning);
     setChecked('#cad_set_thinking', s.thinkingHygiene);
+    setChecked('#cad_set_freshswipe', s.freshSwipe);
+    setChecked('#cad_set_autopacer', s.autoPacer);
+    setChecked('#cad_set_oocguard', s.oocGuard);
+    setChecked('#cad_set_oocautoretry', s.autoRetryOoc);
     setChecked('#cad_set_launcher', s.launcher);
     setVal('#cad_set_lsize', s.launcherSize);
     setVal('#cad_set_lshape', s.launcherShape);
@@ -567,6 +627,8 @@ export function refreshSettingsDrawer() {
         const rutText = antiRut.status === 'fired'
             ? `Anti-Rut: ${antiRut.ruleLabel}`
             : `Anti-Rut: ${ANTIRUT_STATUS_TH[antiRut.status] || antiRut.status}`;
+        const effortVal = trace.reasoningEffort || adaptive?.effort || '';
+        const effortPill = effortVal ? `<span class="cad-pill cad-pill-muted">Reasoning: ${esc(effortVal)}</span>` : '';
 
         const sp = resolveSamplingProfile({
             family: resolved.effective.activeAdapter,
@@ -574,6 +636,7 @@ export function refreshSettingsDrawer() {
             length: resolved.effective.length,
             overrides: s.modelSampling,
             hudEnabled: hud.schema.enabled,
+            effortOverride: effortVal,
         });
         const spFamTag = sp.variant ? `${sp.family}(${sp.variant})` : sp.family;
         const spEffort = sp.reasoning_effort !== 'keep' ? ` · Effort=${sp.reasoning_effort}` : '';
@@ -585,6 +648,7 @@ export function refreshSettingsDrawer() {
             <div class="cad-status-top">
                 <span class="cad-pill ${badgeClass}">${esc(statusText)}</span>
                 <span class="cad-pill cad-pill-muted">${esc(beatDef.label)}</span>
+                ${effortPill}
                 <span class="cad-pill cad-pill-muted">HUD: ${esc(hudText)}</span>
                 <span class="cad-pill cad-pill-muted">${esc(rutText)}</span>
             </div>
@@ -602,17 +666,29 @@ export function refreshSettingsDrawer() {
 
 function renderBeatBarInto(el, beatMode) {
     if (!el) return;
-    el.innerHTML = BEAT_MODES.map(m => `
+    const deepThinkOn = Boolean(H.getDeepThinkNext?.());
+    const beatHtml = BEAT_MODES.map(m => `
         <button type="button" class="cad-beat-chip ${beatMode === m.id ? 'is-active' : ''}" data-cad-beat="${esc(m.id)}" title="${esc(m.title)}">
             <i class="fa-solid ${esc(m.icon)}" aria-hidden="true"></i>
             <span>${esc(m.label)}</span>
         </button>
     `).join('');
+    const deepThinkHtml = `
+        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" title="ดัน Reasoning คิดลึกเฉพาะเทิร์นถัดไป (ดีดกลับอัตโนมัติ)">
+            <i class="fa-solid fa-brain" aria-hidden="true"></i>
+            <span>คิดลึก</span>
+        </button>
+    `;
+    el.innerHTML = beatHtml + deepThinkHtml;
     el.querySelectorAll('[data-cad-beat]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.preventDefault();
             H.setBeatMode(btn.getAttribute('data-cad-beat'));
         });
+    });
+    el.querySelector('[data-cad-deep-think]')?.addEventListener('click', e => {
+        e.preventDefault();
+        H.setDeepThinkNext?.(!H.getDeepThinkNext?.());
     });
 }
 
@@ -1205,6 +1281,8 @@ function renderRhythmTab(body, data) {
     const trace = H.getLastTrace();
     const presetStatus = H.getPresetStatus?.() || { known: false, hasCadencePreset: false };
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '', slopGuardLines: 0 };
+    const adaptive = H.getAdaptiveReasoningStatus?.() || null;
+    const oocRefusal = H.getLastOocRefusal?.() || null;
 
     const showYieldBanner = presetStatus.known
         ? !presetStatus.hasCadencePreset
@@ -1216,11 +1294,28 @@ function renderRhythmTab(body, data) {
             ? `<div class="cad-card cad-card-warn"><i class="fa-solid fa-pause"></i> <span>Cadence ถูกปิดใช้งานอยู่ในหน้าตั้งค่า</span></div>`
             : '';
 
+    const oocBanner = oocRefusal ? `
+        <div class="cad-card cad-card-warn">
+            <i class="fa-solid fa-shield-halved"></i>
+            <div class="cad-stack">
+                <div><b>ตรวจพบข้อความปฏิเสธแบบ OOC</b></div>
+                <small class="cad-hint">แตะเพื่อลบข้อความ OOC ล่าสุดออกแล้วเจนใหม่พร้อมเกราะฉากผู้ใหญ่</small>
+                <div class="cad-actions-row">
+                    <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_ooc_retry_btn">
+                        <i class="fa-solid fa-rotate-right"></i> ลบ OOC แล้วเจนใหม่
+                    </button>
+                </div>
+            </div>
+        </div>
+    ` : '';
+
+    const effortVal = trace.reasoningEffort || adaptive?.effort || '';
     const rutCard = `
         <div class="cad-card">
             <div class="cad-status-top">
-                <span class="cad-card-title"><i class="fa-solid fa-shield"></i> Anti-Rut (6 กฎเกณฑ์ไทย)</span>
+                <span class="cad-card-title"><i class="fa-solid fa-shield"></i> Anti-Rut &amp; จังหวะ</span>
                 <span class="cad-pill ${antiRut.status === 'fired' ? 'cad-pill-warn' : 'cad-pill-muted'}">${esc(antiRut.status === 'fired' ? antiRut.ruleLabel : (ANTIRUT_STATUS_TH[antiRut.status] || antiRut.status))}</span>
+                ${effortVal ? `<span class="cad-pill cad-pill-muted">Reasoning: ${esc(effortVal)}</span>` : ''}
             </div>
             <small class="cad-hint">
                 ${antiRut.status === 'fired'
@@ -1265,7 +1360,17 @@ function renderRhythmTab(body, data) {
         });
         const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
         const extraBlocks = antiRut.nudge ? [antiRut.nudge] : [];
-        const zoneC = composeZoneC(resolved, { beatMode, hudStateBlock, extraBlocks });
+        const adultFrameActive = resolved.effective.adultFrame === 'on'
+            || (resolved.effective.adultFrame === 'auto' && (beatMode === 'drive' || beatMode === 'lust'));
+        const zoneC = composeZoneC(resolved, {
+            beatMode,
+            hudStateBlock,
+            extraBlocks,
+            thinkingHygiene: s.thinkingHygiene,
+            applyAntiClinicalGuard: Boolean(adaptive?.applyAntiClinicalGuard),
+            adultFrameActive,
+            isStrategicIntimacy: Boolean(adaptive?.isStrategicIntimacy),
+        });
         previewHtml = `
             <div class="cad-card cad-preview-card">
                 <div class="cad-preview-head">Zone A — Static Prefix (${zoneA.length} อักษร)</div>
@@ -1279,6 +1384,7 @@ function renderRhythmTab(body, data) {
     body.innerHTML = `
         <div class="cad-stack">
             ${traceBanner}
+            ${oocBanner}
             ${rutCard}
             ${rows}
             <div class="cad-actions-row">
@@ -1289,6 +1395,12 @@ function renderRhythmTab(body, data) {
             ${previewHtml}
         </div>
     `;
+
+    body.querySelector('#cad_ooc_retry_btn')?.addEventListener('click', async e => {
+        e.preventDefault();
+        closeOverlay();
+        await H.cleanRetryOocRefusal?.();
+    });
 
     for (const def of TOGGLE_DEFS) {
         const sel = body.querySelector(`[data-cad-ov-toggle="${def.key}"]`);
@@ -1336,6 +1448,7 @@ async function refreshLocalPreScan() {
 function openOppositionSubView(initialDepth) {
     activeSubView = 'opposition';
     oppGenState.error = '';
+    oppGenState.blindPeek = false;
     if (initialDepth) oppGenState.depth = initialDepth;
     safeRenderOverlay();
 }
@@ -1357,8 +1470,13 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         : (botEntry?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' });
 
     const editOpp = activeScope === 'chat'
-        ? (chatMeta?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '' })
-        : (botEntry?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '' });
+        ? (chatMeta?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '', blindSealed: false })
+        : (botEntry?.opposition || { kind: 'person', depth: 'surface', zone_a_text: '', ouroboros_seed_en: '', blindSealed: false });
+
+    const hasOuroboros = Boolean(H.isOuroborosPresent?.());
+    const seedTerm = hasOuroboros ? 'Ouroboros Seed' : 'ปมลับรอจุดชนวน (Hidden Thread)';
+    const seedShort = hasOuroboros ? 'Seed' : 'ปมลับ';
+    const isBlindHidden = Boolean(editOpp.blindSealed) && editOpp.depth !== 'surface' && Boolean(editOpp.ouroboros_seed_en) && worldBlindPeekStep < 2;
 
     const currentTags = H.getBotTagNames();
     const hasTag = name => currentTags.some(t => t.toLowerCase() === name.toLowerCase());
@@ -1371,10 +1489,39 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
     `).join('');
 
     const oppDepthHint = editOpp.depth === 'hidden'
-        ? 'ลึก (Hidden): Zone A ปลอดชื่อและสปอยล์ 100% — ผนึกตัวตนจริงลง Ouroboros Seed'
+        ? `ลึก (Hidden): Zone A ปลอดชื่อและสปอยล์ 100% — ผนึกตัวตนจริงลง ${seedTerm}`
         : editOpp.depth === 'active'
-            ? 'กลาง (Active): Zone A ใส่เฉพาะเปลือกนอกที่มองเห็น — แผนลับเก็บลง Ouroboros Seed'
-            : 'ตื้น (Surface): ลง Zone A เต็มชุด (ไม่ต้องใช้ Ouroboros Seed)';
+            ? `กลาง (Active): Zone A ใส่เฉพาะเปลือกนอกที่มองเห็น — แผนลับเก็บลง ${seedTerm}`
+            : `ตื้น (Surface): ลง Zone A เต็มชุด (ไม่ต้องใช้ ${seedTerm})`;
+
+    const seedFieldHtml = isBlindHidden
+        ? `
+            <div class="cad-card">
+                <div class="cad-card-title"><i class="fa-solid fa-eye-slash"></i> ผนึกปมลับพร้อมทำงานแล้ว (โหมดปิดตา)</div>
+                <small class="cad-hint">ซ่อนเนื้อหา${esc(seedTerm)}ไว้เพื่อให้ลุ้นเซอร์ไพรส์ในเรื่อง</small>
+                ${worldBlindPeekStep === 1 ? `
+                    <small class="cad-hint"><b>ยืนยันเปิดอ่านปมลับ?</b> (อาจสปอยล์เนื้อเรื่องที่กำลังเล่นอยู่)</small>
+                    <div class="cad-actions-row">
+                        <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_world_peek_confirm">
+                            <i class="fa-solid fa-eye"></i> เปิดอ่าน
+                        </button>
+                        <button type="button" class="menu_button cad-btn" id="cad_world_peek_cancel">
+                            <i class="fa-solid fa-xmark"></i> ยกเลิก
+                        </button>
+                    </div>
+                ` : `
+                    <div class="cad-actions-row">
+                        <button type="button" class="menu_button cad-btn" id="cad_world_peek_btn">
+                            <i class="fa-solid fa-eye"></i> แอบดูปมลับ
+                        </button>
+                    </div>
+                `}
+            </div>
+        `
+        : `
+            <label class="cad-form-label" for="cad_opp_seed">${esc(seedTerm)} (อังกฤษ — ไม่ส่งเข้า Zone A)</label>
+            <textarea id="cad_opp_seed" class="text_pole cad-textarea" rows="3" placeholder="Hidden agenda, true identity, or secret arc">${esc(editOpp.ouroboros_seed_en)}</textarea>
+        `;
 
     body.innerHTML = `
         <div class="cad-stack">
@@ -1424,7 +1571,7 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             </div>
 
             <div class="cad-card">
-                <div class="cad-card-title"><i class="fa-solid fa-chess-knight"></i> ฝ่ายตรงข้าม (Opposition & Ouroboros Seed)</div>
+                <div class="cad-card-title"><i class="fa-solid fa-chess-knight"></i> ฝ่ายตรงข้าม (Opposition &amp; ${esc(seedTerm)})</div>
                 <div class="cad-form-grid">
                     <div class="cad-row">
                         <label class="cad-label" for="cad_opp_kind">ลักษณะ</label>
@@ -1443,16 +1590,17 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
                     <label class="cad-form-label" for="cad_opp_zonea">${editOpp.depth === 'hidden' ? 'บรรยากาศจางๆ ใน Zone A (ปลอดสปอยล์ / เว้นว่างได้)' : 'ข้อมูลที่ส่งเข้า Zone A'}</label>
                     <textarea id="cad_opp_zonea" class="text_pole cad-textarea" rows="2" placeholder="ระบุเฉพาะสิ่งที่ตัวละครมองเห็นได้">${esc(editOpp.zone_a_text)}</textarea>
 
-                    <label class="cad-form-label" for="cad_opp_seed">Ouroboros Seed (อังกฤษ — ไม่ส่งเข้า Zone A)</label>
-                    <textarea id="cad_opp_seed" class="text_pole cad-textarea" rows="3" placeholder="Hidden agenda, true identity, or secret arc for Ouroboros">${esc(editOpp.ouroboros_seed_en)}</textarea>
+                    ${seedFieldHtml}
                 </div>
                 <div class="cad-actions-row">
                     <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_save_world_btn">
                         <i class="fa-solid fa-floppy-disk"></i> บันทึก
                     </button>
-                    <button type="button" class="menu_button cad-btn" id="cad_copy_seed_btn">
-                        <i class="fa-solid fa-copy"></i> คัดลอก Seed
-                    </button>
+                    ${!isBlindHidden ? `
+                        <button type="button" class="menu_button cad-btn" id="cad_copy_seed_btn">
+                            <i class="fa-solid fa-copy"></i> คัดลอก${esc(seedShort)}
+                        </button>
+                    ` : ''}
                 </div>
             </div>
         </div>
@@ -1462,6 +1610,22 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
     const depthSel = body.querySelector('#cad_opp_depth');
     if (kindSel) kindSel.value = editOpp.kind || 'person';
     if (depthSel) depthSel.value = editOpp.depth || 'surface';
+
+    body.querySelector('#cad_world_peek_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        worldBlindPeekStep = 1;
+        safeRenderOverlay();
+    });
+    body.querySelector('#cad_world_peek_cancel')?.addEventListener('click', e => {
+        e.preventDefault();
+        worldBlindPeekStep = 0;
+        safeRenderOverlay();
+    });
+    body.querySelector('#cad_world_peek_confirm')?.addEventListener('click', e => {
+        e.preventDefault();
+        worldBlindPeekStep = 2;
+        safeRenderOverlay();
+    });
 
     body.querySelector('#cad_open_preflight_btn')?.addEventListener('click', e => {
         e.preventDefault();
@@ -1488,11 +1652,16 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             setting: body.querySelector('#cad_wg_setting')?.value.trim() || '',
             logic_boundaries: body.querySelector('#cad_wg_logic')?.value.trim() || '',
         };
+        const nextDepth = depthSel?.value || 'surface';
+        const seedInput = body.querySelector('#cad_opp_seed');
         const nextOpp = {
             kind: kindSel?.value || 'person',
-            depth: depthSel?.value || 'surface',
+            depth: nextDepth,
             zone_a_text: body.querySelector('#cad_opp_zonea')?.value.trim() || '',
-            ouroboros_seed_en: body.querySelector('#cad_opp_seed')?.value.trim() || '',
+            ouroboros_seed_en: nextDepth === 'surface'
+                ? ''
+                : (seedInput ? seedInput.value.trim() : String(editOpp.ouroboros_seed_en ?? '')),
+            blindSealed: nextDepth !== 'surface' && Boolean(isBlindHidden ? true : editOpp.blindSealed),
         };
 
         if (activeScope === 'bot') {
@@ -1515,12 +1684,12 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         e.preventDefault();
         const text = body.querySelector('#cad_opp_seed')?.value.trim() || '';
         if (!text) {
-            globalThis.toastr?.info('ยังไม่มีข้อความ Ouroboros Seed', 'Cadence', { timeOut: 1800 });
+            globalThis.toastr?.info(`ยังไม่มีข้อความ${seedTerm}`, 'Cadence', { timeOut: 1800 });
             return;
         }
         try {
             await navigator.clipboard.writeText(text);
-            globalThis.toastr?.success('คัดลอก Seed แล้ว', 'Cadence', { timeOut: 1600 });
+            globalThis.toastr?.success(`คัดลอก${seedShort}แล้ว`, 'Cadence', { timeOut: 1600 });
         } catch {
             body.querySelector('#cad_opp_seed')?.select();
             globalThis.toastr?.info('เลือกข้อความไว้แล้ว กดคัดลอกได้เลย', 'Cadence', { timeOut: 2200 });
@@ -1754,11 +1923,17 @@ function renderPreflightSubView(body, { s, bot }) {
 
 function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
     const res = oppGenState.result;
+    const hasOuroboros = Boolean(H.isOuroborosPresent?.());
+    const seedTerm = hasOuroboros ? 'Ouroboros Seed' : 'ปมลับรอจุดชนวน (Hidden Thread)';
+    const seedShort = hasOuroboros ? 'Seed' : 'ปมลับ';
+    const showBlindOption = oppGenState.depth === 'hidden' || oppGenState.depth === 'active';
+    const isResultBlindHidden = Boolean(res && res.depth !== 'surface' && oppGenState.blindSealed && !oppGenState.blindPeek);
+
     const depthHint = oppGenState.depth === 'hidden'
-        ? 'ลึก (Hidden): Zone A ปลอดชื่อและสปอยล์ 100% · ผนึกตัวตนจริงและ Arc ลง Ouroboros Seed'
+        ? `ลึก (Hidden): Zone A ปลอดชื่อและสปอยล์ 100% · ผนึกตัวตนจริงและ Arc ลง ${seedTerm}`
         : oppGenState.depth === 'active'
-            ? 'กลาง (Active): Zone A ใส่เฉพาะเปลือกนอกที่มองเห็น · เก็บแผนลับใน Ouroboros Seed'
-            : 'ตื้น (Surface): ลง Zone A เต็มชุด (ไม่สร้าง Ouroboros Seed)';
+            ? `กลาง (Active): Zone A ใส่เฉพาะเปลือกนอกที่มองเห็น · เก็บแผนลับใน ${seedTerm}`
+            : `ตื้น (Surface): ลง Zone A เต็มชุด (ไม่สร้าง ${seedTerm})`;
 
     body.innerHTML = `
         <div class="cad-stack">
@@ -1790,6 +1965,13 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
                 </div>
                 <small class="cad-hint">${esc(depthHint)}</small>
 
+                ${showBlindOption ? `
+                    <label class="cad-check-row">
+                        <input type="checkbox" id="cad_og_blind" ${oppGenState.blindSealed ? 'checked' : ''}>
+                        <span>ปิดตา (ซ่อนเนื้อหาปมลับ รอเซอร์ไพรส์ในเรื่อง)</span>
+                    </label>
+                ` : ''}
+
                 <label class="cad-form-label" for="cad_og_hint">แนวทางเพิ่มเติม (ไม่บังคับ)</label>
                 <input id="cad_og_hint" class="text_pole cad-input-full" type="text" value="${esc(oppGenState.userHint)}" placeholder="เช่น ขุนนางคู่แข่งที่แอบปล่อยข่าวลือ หรือโรคระบาดที่กำลังลาม">
 
@@ -1812,24 +1994,35 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
 
             ${res ? `
                 <div class="cad-card">
-                    <div class="cad-card-title"><i class="fa-solid fa-chess-knight"></i> ${esc(res.title_th || 'ผลลัพธ์ฝ่ายตรงข้าม')} (${esc(oppGenState.usedProfile)})</div>
-                    ${res.summary_th ? `<small class="cad-hint">${esc(res.summary_th)}</small>` : ''}
+                    <div class="cad-card-title"><i class="fa-solid fa-chess-knight"></i> ${esc(isResultBlindHidden ? 'ผนึกปมลับพร้อมทำงานแล้ว (โหมดปิดตา)' : (res.title_th || 'ผลลัพธ์ฝ่ายตรงข้าม'))} (${esc(oppGenState.usedProfile)})</div>
+                    ${!isResultBlindHidden && res.summary_th ? `<small class="cad-hint">${esc(res.summary_th)}</small>` : ''}
 
                     <label class="cad-form-label" for="cad_og_out_zonea">${res.depth === 'hidden' ? 'Zone A (บรรยากาศจางๆ ปลอดสปอยล์)' : 'ข้อมูลสำหรับ Zone A'}</label>
                     <textarea id="cad_og_out_zonea" class="text_pole cad-textarea" rows="3">${esc(res.zone_a_text)}</textarea>
 
-                    ${res.depth !== 'surface' ? `
-                        <label class="cad-form-label" for="cad_og_out_seed">Ouroboros Seed (อังกฤษ — ไม่ส่งเข้า Zone A)</label>
-                        <textarea id="cad_og_out_seed" class="text_pole cad-textarea" rows="4">${esc(res.ouroboros_seed_en)}</textarea>
-                    ` : '<small class="cad-hint">ระดับตื้น (Surface) จะไม่สร้าง Ouroboros Seed</small>'}
+                    ${res.depth !== 'surface' ? (
+                        isResultBlindHidden
+                            ? `
+                                <small class="cad-hint">เนื้อหา${esc(seedTerm)}ถูกซ่อนไว้ในโหมดปิดตา กด <b>บันทึก</b> เพื่อเปิดใช้งานได้ทันทีโดยไม่โดนสปอยล์</small>
+                                <div class="cad-actions-row">
+                                    <button type="button" class="menu_button cad-btn" id="cad_og_peek_btn">
+                                        <i class="fa-solid fa-eye"></i> แอบดูปมลับ
+                                    </button>
+                                </div>
+                            `
+                            : `
+                                <label class="cad-form-label" for="cad_og_out_seed">${esc(seedTerm)} (อังกฤษ — ไม่ส่งเข้า Zone A)</label>
+                                <textarea id="cad_og_out_seed" class="text_pole cad-textarea" rows="4">${esc(res.ouroboros_seed_en)}</textarea>
+                            `
+                    ) : `<small class="cad-hint">ระดับตื้น (Surface) จะไม่สร้าง ${esc(seedTerm)}</small>`}
 
                     <div class="cad-actions-row">
                         <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_og_save_btn">
                             <i class="fa-solid fa-floppy-disk"></i> บันทึก
                         </button>
-                        ${res.ouroboros_seed_en ? `
+                        ${res.ouroboros_seed_en && !isResultBlindHidden ? `
                             <button type="button" class="menu_button cad-btn" id="cad_og_copy_btn">
-                                <i class="fa-solid fa-copy"></i> คัดลอก Seed
+                                <i class="fa-solid fa-copy"></i> คัดลอก${esc(seedShort)}
                             </button>
                         ` : ''}
                     </div>
@@ -1850,6 +2043,19 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
 
     body.querySelector('#cad_og_depth')?.addEventListener('change', e => {
         oppGenState.depth = e.target.value;
+        if (oppGenState.depth === 'surface') oppGenState.blindSealed = false;
+        safeRenderOverlay();
+    });
+
+    body.querySelector('#cad_og_blind')?.addEventListener('change', e => {
+        oppGenState.blindSealed = Boolean(e.target.checked);
+        oppGenState.blindPeek = false;
+        safeRenderOverlay();
+    });
+
+    body.querySelector('#cad_og_peek_btn')?.addEventListener('click', e => {
+        e.preventDefault();
+        oppGenState.blindPeek = true;
         safeRenderOverlay();
     });
 
@@ -1863,6 +2069,7 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
         oppGenState.abortCtrl = ac;
         oppGenState.runningAi = true;
         oppGenState.error = '';
+        oppGenState.blindPeek = false;
         safeRenderOverlay();
         try {
             const { parsed, profileLabel } = await H.runOppositionGenerator({
@@ -1891,13 +2098,15 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
     body.querySelector('#cad_og_save_btn')?.addEventListener('click', e => {
         e.preventDefault();
         if (!oppGenState.result) return;
+        const seedField = body.querySelector('#cad_og_out_seed');
         const nextOpp = {
             kind: oppGenState.result.kind,
             depth: oppGenState.result.depth,
             zone_a_text: body.querySelector('#cad_og_out_zonea')?.value.trim() || '',
             ouroboros_seed_en: oppGenState.result.depth === 'surface'
                 ? ''
-                : (body.querySelector('#cad_og_out_seed')?.value.trim() || ''),
+                : (seedField ? seedField.value.trim() : String(oppGenState.result.ouroboros_seed_en ?? '').trim()),
+            blindSealed: oppGenState.result.depth !== 'surface' && Boolean(oppGenState.blindSealed),
         };
 
         const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
@@ -1910,6 +2119,7 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
             cm.opposition = nextOpp;
             H.saveChatMeta();
         }
+        worldBlindPeekStep = 0;
         H.emitOppositionUpdated?.(nextOpp);
         activeSubView = null;
         refreshUI();
@@ -1922,7 +2132,7 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
         if (!text) return;
         try {
             await navigator.clipboard.writeText(text);
-            globalThis.toastr?.success('คัดลอก Seed แล้ว', 'Cadence', { timeOut: 1600 });
+            globalThis.toastr?.success(`คัดลอก${seedShort}แล้ว`, 'Cadence', { timeOut: 1600 });
         } catch {
             body.querySelector('#cad_og_out_seed')?.select();
             globalThis.toastr?.info('เลือกข้อความไว้แล้ว กดคัดลอกได้เลย', 'Cadence', { timeOut: 2200 });

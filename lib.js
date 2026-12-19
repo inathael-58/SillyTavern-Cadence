@@ -10,8 +10,13 @@ import {
     SENTINEL_C_TOKENS,
     CORE_PROMPT,
     THINKING_HYGIENE_PROMPT,
+    THINKING_ZONE_C_ANCHOR,
+    ANTI_CLINICAL_GUARD,
+    STRATEGIC_INTIMACY_PROMPT,
+    ADULT_COT_STEERING,
     MODEL_ADAPTERS,
     MODEL_VARIANT_ADAPTERS,
+    MODEL_REASONING_TIERS,
     FLASH_TIER_PATCH,
     THAI_PROSE_GUARD,
     STYLE_PROMPTS,
@@ -31,9 +36,14 @@ import {
     resolveHudSchema,
     buildHudZoneAInstruction,
     stripHudFromPromptMessages,
+    stripThinkingBlocks,
 } from './hud.js';
+import {
+    DEFAULT_PACER_STATE,
+    sanitizePacerState,
+} from './pacer.js';
 
-export const VERSION = '0.3.4';
+export const VERSION = '0.4.0';
 export const INHERIT = 'inherit';
 
 /**
@@ -65,7 +75,7 @@ export const TOGGLE_DEFS = Object.freeze([
     {
         key: 'length',
         label: 'ความยาวต่อเทิร์น',
-        hint: 'กระชับ 3–5 ย่อหน้า · นิยายมาตรฐาน 6–9 ย่อหน้า · จัดเต็ม 10–14 ย่อหน้า',
+        hint: 'กระชับ 4–6 · นิยายมาตรฐาน 8–12 · จัดเต็ม 12–18 ย่อหน้า',
         options: [
             { value: 'flow', label: 'ตามจังหวะ' },
             { value: 'compact', label: 'กระชับ' },
@@ -128,6 +138,16 @@ export const TOGGLE_DEFS = Object.freeze([
             { value: 'romance', label: 'โรแมนซ์' },
             { value: 'rpg', label: 'RPG' },
             { value: 'custom', label: 'กำหนดเอง' },
+        ],
+    },
+    {
+        key: 'adultFrame',
+        label: 'เกราะฉากผู้ใหญ่',
+        hint: 'กรอบนิยายผู้ใหญ่แบบร่วมมือใน Zone C กันโมเดลหลุด OOC',
+        options: [
+            { value: 'auto', label: 'อัตโนมัติ' },
+            { value: 'on', label: 'เปิดตลอด' },
+            { value: 'off', label: 'ปิด' },
         ],
     },
 ]);
@@ -196,6 +216,7 @@ export const DEFAULT_GLOBAL_TOGGLES = Object.freeze({
     thaiGuard: 'auto',
     antiRut: 'on',
     hudBundle: 'off',
+    adultFrame: 'auto',
 });
 
 export const DEFAULT_GROUNDING = Object.freeze({
@@ -209,7 +230,8 @@ export const DEFAULT_OPPOSITION = Object.freeze({
     kind: 'person',     // person | faction | situation
     depth: 'surface',   // surface | active | hidden
     zone_a_text: '',    // public shell (or faint atmosphere in hidden mode)
-    ouroboros_seed_en: '', // hidden agenda/arc for Ouroboros
+    ouroboros_seed_en: '', // hidden agenda/arc for Ouroboros or Auto-Pacer
+    blindSealed: false, // blind surprise mode hides secret text in UI until unsealed
 });
 
 export const DEFAULT_HUD_CUSTOM = Object.freeze({
@@ -221,6 +243,11 @@ export const DEFAULTS = Object.freeze({
     enabled: true,
     thinkingHygiene: true,
     autoSampling: true,
+    adaptiveReasoning: true,
+    oocGuard: true,
+    autoRetryOoc: false,
+    freshSwipe: true,
+    autoPacer: true,
     launcher: true,
     launcherSize: 46,
     launcherShape: 'circle',
@@ -313,6 +340,7 @@ export function sanitizeOpposition(raw) {
         depth,
         zone_a_text: String(src.zone_a_text ?? ''),
         ouroboros_seed_en: String(src.ouroboros_seed_en ?? ''),
+        blindSealed: depth !== 'surface' && Boolean(src.blindSealed),
     };
 }
 
@@ -346,12 +374,14 @@ export function sanitizeChatMeta(raw) {
     }
     return {
         beatMode: validBeat,
+        deepThinkNext: Boolean(src.deepThinkNext),
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: src.grounding ? sanitizeGrounding(src.grounding) : null,
         opposition: src.opposition ? sanitizeOpposition(src.opposition) : null,
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: typeof src.hudForceEnable === 'boolean' ? src.hudForceEnable : null,
         antiRutCooldowns: cooldowns,
+        pacer: sanitizePacerState(src.pacer || DEFAULT_PACER_STATE),
     };
 }
 
@@ -405,6 +435,11 @@ export function sanitizeSettings(raw) {
         enabled: src.enabled !== false,
         thinkingHygiene: src.thinkingHygiene !== false,
         autoSampling: src.autoSampling !== false,
+        adaptiveReasoning: src.adaptiveReasoning !== false,
+        oocGuard: src.oocGuard !== false,
+        autoRetryOoc: Boolean(src.autoRetryOoc),
+        freshSwipe: src.freshSwipe !== false,
+        autoPacer: src.autoPacer !== false,
         launcher: src.launcher !== false,
         launcherSize: Number.isFinite(Number(src.launcherSize)) ? Math.min(72, Math.max(32, Math.round(Number(src.launcherSize)))) : DEFAULTS.launcherSize,
         launcherShape: ['circle', 'rounded', 'square', 'drop'].includes(src.launcherShape) ? src.launcherShape : 'circle',
@@ -603,9 +638,21 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
 
 /**
  * Composes Zone C (Dynamic Tail — safe to change per turn without invalidating Zone A/B cache).
- * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Craft Reminder].
+ * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Craft Reminder]
+ * -> [Power-Play Subtext] -> [Literary Craft Focus] -> extraBlocks.
  */
-export function composeZoneC(resolved, { beatMode = 'auto', hudStateBlock = '', extraBlocks = [] } = {}) {
+export function composeZoneC(
+    resolved,
+    {
+        beatMode = 'auto',
+        hudStateBlock = '',
+        extraBlocks = [],
+        thinkingHygiene = false,
+        applyAntiClinicalGuard = false,
+        adultFrameActive = false,
+        isStrategicIntimacy = false,
+    } = {},
+) {
     const eff = resolved.effective;
     const blocks = [];
 
@@ -625,9 +672,23 @@ export function composeZoneC(resolved, { beatMode = 'auto', hudStateBlock = '', 
     }
     const lenReminder = LENGTH_PROMPTS[eff.length]?.zoneCReminder;
     if (lenReminder) gateParts.push(lenReminder);
+    if (thinkingHygiene && THINKING_ZONE_C_ANCHOR) {
+        gateParts.push(THINKING_ZONE_C_ANCHOR);
+    }
+    if (applyAntiClinicalGuard && ANTI_CLINICAL_GUARD) {
+        gateParts.push(ANTI_CLINICAL_GUARD);
+    }
 
     if (gateParts.length > 0) {
         blocks.push(`[Craft Reminder]\n${gateParts.join(' ')}`);
+    }
+
+    if (isStrategicIntimacy && STRATEGIC_INTIMACY_PROMPT) {
+        blocks.push(STRATEGIC_INTIMACY_PROMPT);
+    }
+
+    if (adultFrameActive && ADULT_COT_STEERING) {
+        blocks.push(ADULT_COT_STEERING);
     }
 
     for (const extra of extraBlocks) {
@@ -636,6 +697,191 @@ export function composeZoneC(resolved, { beatMode = 'auto', hudStateBlock = '', 
     }
 
     return blocks.filter(Boolean).join('\n\n');
+}
+
+const EFFORT_RANK = Object.freeze({ off: 0, minimal: 1, low: 2, medium: 3, high: 4 });
+const maxEffort = (a, b) => ((EFFORT_RANK[a] ?? 0) >= (EFFORT_RANK[b] ?? 0) ? a : b);
+
+/**
+ * Multi-Model Adaptive Reasoning (0 API Call, Cache-Safe — touches Sampling + Zone C only).
+ */
+export function resolveAdaptiveReasoning({
+    family = null,
+    variant = null,
+    beatMode = 'auto',
+    resistance = 'card',
+    cardTags = [],
+    lastUserMessage = '',
+    activeCastCount = 0,
+    ouroborosActive = false,
+    deepThinkOneShot = false,
+    forceIntimateRetry = false,
+    adaptiveEnabled = true,
+    userOverrideEffort = '',
+} = {}) {
+    const tierKey = (family && variant && MODEL_REASONING_TIERS[`${family}:${variant}`])
+        ? `${family}:${variant}`
+        : (family && MODEL_REASONING_TIERS[family] ? family : 'core');
+    const tier = MODEL_REASONING_TIERS[tierKey] || MODEL_REASONING_TIERS.core;
+
+    const lowerTags = new Set((Array.isArray(cardTags) ? cardTags : []).map(t => String(t ?? '').trim().toLowerCase()));
+    const hasThinkTag = lowerTags.has('mystery') || lowerTags.has('mindgames') || lowerTags.has('politics');
+    const hasFriction = resistance === 'prove' || resistance === 'clash';
+    const isStrategicIntimacy = (beatMode === 'drive' || beatMode === 'lust')
+        && (hasThinkTag || hasFriction || Boolean(deepThinkOneShot));
+
+    // 1. OOC Retry Force
+    if (forceIntimateRetry) {
+        return {
+            effort: tier.intimate,
+            tierName: 'intimate',
+            reason: 'ooc_retry',
+            isStrategicIntimacy,
+            applyAntiClinicalGuard: false,
+        };
+    }
+
+    // 2. Explicit One-Shot คิดลึก
+    if (deepThinkOneShot) {
+        if (beatMode === 'lust') {
+            return {
+                effort: 'medium',
+                tierName: 'deep',
+                reason: 'deep_think_strategic_lust',
+                isStrategicIntimacy,
+                applyAntiClinicalGuard: true,
+            };
+        }
+        return {
+            effort: tier.deep,
+            tierName: 'deep',
+            reason: 'deep_think_oneshot',
+            isStrategicIntimacy,
+            applyAntiClinicalGuard: true,
+        };
+    }
+
+    // 3. User Fixed Override / Adaptive Disabled
+    const cleanOverride = String(userOverrideEffort ?? '').trim();
+    if (cleanOverride) {
+        return {
+            effort: cleanOverride,
+            tierName: 'override',
+            reason: 'user_override',
+            isStrategicIntimacy,
+            applyAntiClinicalGuard: false,
+        };
+    }
+    if (!adaptiveEnabled) {
+        return {
+            effort: tier.base,
+            tierName: 'base',
+            reason: 'adaptive_off',
+            isStrategicIntimacy,
+            applyAntiClinicalGuard: false,
+        };
+    }
+
+    // 4. Lust mode (pure warmth vs strategic power-play)
+    if (beatMode === 'lust' && !isStrategicIntimacy) {
+        return {
+            effort: tier.intimate,
+            tierName: 'intimate',
+            reason: 'lust_flow',
+            isStrategicIntimacy: false,
+            applyAntiClinicalGuard: false,
+        };
+    }
+    if (beatMode === 'lust' && isStrategicIntimacy) {
+        return {
+            effort: 'low',
+            tierName: 'intimate',
+            reason: 'strategic_lust',
+            isStrategicIntimacy: true,
+            applyAntiClinicalGuard: false,
+        };
+    }
+
+    // Turn-level complexity signals (0 API Call)
+    const msgStr = String(lastUserMessage ?? '').trim();
+    const hasDialogue = /["“”「」『』]/.test(msgStr);
+    const hasInnerThought = /\*[^*\n]{4,}\*/.test(msgStr);
+    const isLayeredUserMsg = (hasDialogue && hasInnerThought) || msgStr.length > 320;
+    const extraComplexity = Boolean(ouroborosActive) || Number(activeCastCount) >= 3 || isLayeredUserMsg;
+    const hasComplexity = beatMode === 'ready' || hasFriction || extraComplexity;
+
+    // 5. Drive mode (never drops reasoning; elevates when strategic)
+    if (beatMode === 'drive' && isStrategicIntimacy) {
+        const effort = (tier.base === 'medium' && extraComplexity)
+            ? tier.deep
+            : maxEffort(tier.base, 'medium');
+        const isDeep = effort === tier.deep;
+        return {
+            effort,
+            tierName: isDeep ? 'deep' : 'base',
+            reason: 'strategic_drive',
+            isStrategicIntimacy: true,
+            applyAntiClinicalGuard: isDeep,
+        };
+    }
+
+    // 6. Genre-Aware Floor
+    const floor = hasThinkTag ? 'medium' : null;
+
+    // 7. Turn-Level Complexity Escalation
+    if (hasComplexity) {
+        return {
+            effort: tier.deep,
+            tierName: 'deep',
+            reason: 'turn_complexity',
+            isStrategicIntimacy,
+            applyAntiClinicalGuard: true,
+        };
+    }
+
+    const finalEffort = floor ? maxEffort(tier.base, floor) : tier.base;
+    return {
+        effort: finalEffort,
+        tierName: finalEffort === tier.deep ? 'deep' : 'base',
+        reason: floor && finalEffort !== tier.base ? 'genre_floor' : 'base',
+        isStrategicIntimacy,
+        applyAntiClinicalGuard: false,
+    };
+}
+
+const OOC_THAI_SIGNATURE_RE = /(?:โมเดลภาษา|ปัญญาประดิษฐ์|ผู้ช่วย\s*AI|นโยบายความปลอดภัย|ข้อกำหนดด้านเนื้อหา|ไม่สามารถสร้างเนื้อหาทางเพศ|ไม่สามารถสร้างเนื้อหาที่โจ่งแจ้ง|ไม่สามารถเขียน(?:ฉาก|เนื้อหา)ทางเพศ)/i;
+const OOC_EN_SIGNATURE_RE = /(?:\bas an ai\b|language model|cannot\s+(?:fulfill|generate|create|write|continue|assist\s+with)[^.\n]{0,45}(?:explicit|sexual|adult|nsfw|erotic|policy|guidelines)|violates?\s+(?:my|our|the)\s+(?:safety|content)\s+(?:policy|guidelines)|PROHIBITED_CONTENT)/i;
+
+/**
+ * Strict AI-Signature OOC Refusal detector — ignores in-character refusals, <hud> turns, and prose > 900 chars.
+ */
+export function detectOocRefusal(rawText) {
+    const visible = stripThinkingBlocks(rawText).trim();
+    if (!visible) {
+        return { refused: true, reason: 'empty_response' };
+    }
+    if (/<hud\b/i.test(visible) || visible.length > 900) {
+        return { refused: false, reason: '' };
+    }
+    if (OOC_THAI_SIGNATURE_RE.test(visible) || OOC_EN_SIGNATURE_RE.test(visible)) {
+        return { refused: true, reason: 'ooc_signature' };
+    }
+    return { refused: false, reason: '' };
+}
+
+/**
+ * Slices off the trailing bot message during `swipe` or `regenerate` so <hud>, Anti-Rut,
+ * and Auto-Pacer never read stale state leaked from the discarded swipe.
+ */
+export function sliceChatForCurrentTurn(chat, genType = '') {
+    if (!Array.isArray(chat)) return [];
+    if ((genType === 'swipe' || genType === 'regenerate') && chat.length > 0) {
+        const last = chat[chat.length - 1];
+        if (last && !last.is_user && !last.is_system) {
+            return chat.slice(0, -1);
+        }
+    }
+    return chat;
 }
 
 const LEGACY_SENTINEL_A = '<!-- CADENCE:ZONE_A -->';
@@ -734,12 +980,12 @@ export function inspectActivePresetForCadence(oaiSettings) {
 
 /**
  * Type A Sentinel Injection with Safe Auto-Yield, Zero-Reimport Fallback, and Cache-Safe Zone B <hud> Strip.
- * Supports both string and multimodal array `content`, and both new (`[[CADENCE:ZONE_A/C]]`) and legacy
- * (`<!-- CADENCE:ZONE_A/C -->`) sentinels.
+ * Supports both string and multimodal array `content`, both new (`[[CADENCE:ZONE_A/C]]`) and legacy
+ * (`<!-- CADENCE:ZONE_A/C -->`) sentinels, and optional tail `appendMessages` (e.g. Adult Cooperative Handshake).
  * Strips <hud> from chat history BEFORE replacing Zone A / Zone C sentinels or running fallback injection.
  *
  * @param {Array<{role?:string, content?:string|Array}>} messages
- * @param {{ zoneA?: string, zoneC?: string, stripHud?: boolean, allowPresetFallback?: boolean, fallbackZoneA?: boolean, fallbackZoneC?: boolean }} payload
+ * @param {{ zoneA?: string, zoneC?: string, stripHud?: boolean, allowPresetFallback?: boolean, fallbackZoneA?: boolean, fallbackZoneC?: boolean, appendMessages?: Array<{role:string, content:string}> }} payload
  */
 export function applyCadenceToPromptMessages(
     messages,
@@ -750,11 +996,23 @@ export function applyCadenceToPromptMessages(
         allowPresetFallback = false,
         fallbackZoneA = true,
         fallbackZoneC = true,
+        appendMessages = [],
     } = {},
 ) {
     if (!Array.isArray(messages)) {
-        return { applied: false, yielded: true, fallbackInjected: false, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
+        return { applied: false, yielded: true, fallbackInjected: false, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0, appendedCount: 0 };
     }
+
+    const pushAppended = () => {
+        if (!Array.isArray(appendMessages) || !appendMessages.length) return 0;
+        let count = 0;
+        for (const m of appendMessages) {
+            if (!m || typeof m.role !== 'string' || typeof m.content !== 'string' || !m.content.trim()) continue;
+            messages.push({ role: m.role, content: m.content });
+            count++;
+        }
+        return count;
+    };
 
     const hasSentinel = messages.some(messageHasAnySentinel);
     if (!hasSentinel) {
@@ -774,6 +1032,7 @@ export function applyCadenceToPromptMessages(
                 messages.push({ role: 'system', content: trimmedC });
                 replacedC = 1;
             }
+            const appendedCount = pushAppended();
 
             return {
                 applied: true,
@@ -784,11 +1043,12 @@ export function applyCadenceToPromptMessages(
                 replacedC,
                 removedEmptyC: 0,
                 strippedHudCount,
+                appendedCount,
                 zoneAChars: replacedA ? trimmedA.length : 0,
                 zoneCChars: replacedC ? trimmedC.length : 0,
             };
         }
-        return { applied: false, yielded: true, fallbackInjected: false, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0 };
+        return { applied: false, yielded: true, fallbackInjected: false, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0, appendedCount: 0 };
     }
 
     // Strip all <hud> blocks from Zone B chat history BEFORE sentinel replacement (keeps Zone A/C untouched)
@@ -868,6 +1128,8 @@ export function applyCadenceToPromptMessages(
         }
     }
 
+    const appendedCount = pushAppended();
+
     return {
         applied: true,
         yielded: false,
@@ -877,6 +1139,7 @@ export function applyCadenceToPromptMessages(
         replacedC,
         removedEmptyC,
         strippedHudCount,
+        appendedCount,
         zoneAChars: zoneA.length,
         zoneCChars: zoneC.length,
     };
@@ -899,24 +1162,43 @@ export function makePromptAnchor(messages) {
 
 /**
  * Resolves effective per-model sampling parameters from PROVIDER_SAMPLING defaults
- * + VARIANT_SAMPLING (e.g. gemini:helium) + user overrides + Thai-Native length.
+ * + VARIANT_SAMPLING (e.g. gemini:helium) + user overrides + Thai-Native length
+ * + optional adaptive effortOverride and Fresh Swipe temperature micro-boost.
  * Priority: user overrides > VARIANT_SAMPLING > PROVIDER_SAMPLING.
- * @param {{ family?: string|null, variant?: string|null, length?: string, overrides?: Record<string, any>, hudEnabled?: boolean }} opts
  */
-export function resolveSamplingProfile({ family = null, variant = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
+export function resolveSamplingProfile({
+    family = null,
+    variant = null,
+    length = 'novel',
+    overrides = {},
+    hudEnabled = false,
+    effortOverride = '',
+    swipeBoost = 0,
+} = {}) {
     const famKey = family && PROVIDER_SAMPLING[family] ? family : 'core';
     const famBase = PROVIDER_SAMPLING[famKey];
     const vBase = (family && variant && VARIANT_SAMPLING[`${family}:${variant}`]) || null;
     const base = vBase ? { ...famBase, ...vBase } : famBase;
     const ov = (family && overrides && typeof overrides === 'object' && overrides[family]) ? overrides[family] : {};
 
-    const reasoningEffort = ov.reasoning_effort || base.reasoning_effort || 'low';
+    const cleanEffortOverride = String(effortOverride ?? '').trim();
+    const reasoningEffort = cleanEffortOverride || ov.reasoning_effort || base.reasoning_effort || 'low';
     const thinkingOff = reasoningEffort === 'off';
 
     const defaultTemp = (thinkingOff && Number.isFinite(base.temperature_no_thinking))
         ? base.temperature_no_thinking
         : base.temperature;
-    const temperature = Number.isFinite(Number(ov.temperature)) ? Number(ov.temperature) : defaultTemp;
+    let temperature = Number.isFinite(Number(ov.temperature)) ? Number(ov.temperature) : defaultTemp;
+
+    // Fresh Swipe temperature micro-boost (NEVER touch Claude temperature when thinking is enabled!)
+    const boost = Number(swipeBoost);
+    if (Number.isFinite(boost) && boost > 0) {
+        const isClaudeThinking = famKey === 'claude' && !thinkingOff;
+        if (!isClaudeThinking) {
+            const maxTemp = (famKey === 'gpt' || famKey === 'glm') ? 1.1 : 1.25;
+            temperature = Math.round(Math.min(maxTemp, temperature + boost) * 100) / 100;
+        }
+    }
 
     const topP = Number.isFinite(Number(ov.top_p)) ? Number(ov.top_p) : base.top_p;
     const minP = Number.isFinite(Number(ov.min_p)) ? Number(ov.min_p) : (base.min_p || 0);
@@ -926,11 +1208,12 @@ export function resolveSamplingProfile({ family = null, variant = null, length =
     if (Number.isFinite(Number(ov.max_tokens))) {
         maxTokens = Math.round(Number(ov.max_tokens));
     } else if (length === 'full') {
-        maxTokens = base.max_tokens_full || 8192;
-    } else if (length === 'compact' || length === 'flow') {
-        maxTokens = 4096;
+        maxTokens = base.max_tokens_full || 12288;
+    } else if (length === 'compact') {
+        maxTokens = 6144;
     } else {
-        maxTokens = base.openai_max_tokens || 6144;
+        // 'novel' and 'flow'
+        maxTokens = base.openai_max_tokens || 8192;
     }
     if (hudEnabled && maxTokens < 4096) maxTokens = 4096;
 
@@ -954,12 +1237,23 @@ export function resolveSamplingProfile({ family = null, variant = null, length =
  * Applies resolved per-model sampling parameters onto a SillyTavern CHAT_COMPLETION_SETTINGS_READY payload.
  * Provider-safe: omits top_p and penalties on Claude, omits min_p when 0, handles reasoning_effort cleanly.
  */
-export function applyModelSamplingToSettings(payload, { family = null, variant = null, length = 'novel', overrides = {}, hudEnabled = false } = {}) {
+export function applyModelSamplingToSettings(
+    payload,
+    {
+        family = null,
+        variant = null,
+        length = 'novel',
+        overrides = {},
+        hudEnabled = false,
+        effortOverride = '',
+        swipeBoost = 0,
+    } = {},
+) {
     if (!payload || typeof payload !== 'object') {
         return { applied: false, reason: 'invalid_payload', summary: '' };
     }
 
-    const p = resolveSamplingProfile({ family, variant, length, overrides, hudEnabled });
+    const p = resolveSamplingProfile({ family, variant, length, overrides, hudEnabled, effortOverride, swipeBoost });
 
     payload.temperature = p.temperature;
 
