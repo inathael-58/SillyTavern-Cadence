@@ -45,7 +45,7 @@ import {
     sanitizePacerState,
 } from './pacer.js';
 
-export const VERSION = '0.4.9';
+export const VERSION = '0.4.10';
 export const INHERIT = 'inherit';
 
 /**
@@ -1434,6 +1434,7 @@ export function applyModelSamplingToSettings(
         `T=${p.temperature}`,
         p.omitTopP ? 'P=off' : `P=${p.top_p}`,
         p.min_p > 0 ? `minP=${p.min_p}` : '',
+        p.presence_penalty > 0 && !p.omitPenalties ? `PP=${p.presence_penalty}` : '',
         `Max=${p.max_tokens}`,
         p.reasoning_effort !== 'keep' ? `Effort=${p.reasoning_effort}` : '',
         ('verbosity' in payload && p.verbosity) ? `Verb=${p.verbosity}` : '',

@@ -126,7 +126,6 @@ test('v0.4.9 foldBarMetric preserves 0/0, Zone C omits empty MP 0/0, and UI hide
 test('v0.4.9 release parity across manifest.json, package.json, and lib.js', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.4.9');
-    assert.equal(manifest.version, '0.4.9');
-    assert.equal(pkg.version, '0.4.9');
+    assert.equal(manifest.version, VERSION);
+    assert.equal(pkg.version, VERSION);
 });

@@ -243,13 +243,15 @@ test('applyModelSamplingToSettings auto-tunes Claude (omit top_p/penalties), Dee
     assert.equal(claudeNoThink.include_reasoning, false);
     assert.equal('reasoning_effort' in claudeNoThink, false);
 
-    // DeepSeek -> temp 1.1, top_p 0.95, min_p 0.05, compact -> 6144
+    // DeepSeek -> temp 1.2, top_p 0.95, min_p 0.05, presence_penalty 0.1, compact -> 6144
     const dsPayload = { model: 'deepseek-4.1-flash' };
-    applyModelSamplingToSettings(dsPayload, { family: 'deepseek', length: 'compact' });
-    assert.equal(dsPayload.temperature, 1.1);
+    const rDs = applyModelSamplingToSettings(dsPayload, { family: 'deepseek', length: 'compact' });
+    assert.equal(dsPayload.temperature, 1.2);
     assert.equal(dsPayload.top_p, 0.95);
     assert.equal(dsPayload.min_p, 0.05);
+    assert.equal(dsPayload.presence_penalty, 0.1);
     assert.equal(dsPayload.max_tokens, 6144);
+    assert.ok(rDs.summary.includes('PP=0.1'), 'DeepSeek summary should include PP=0.1');
 
     // User override on Gemini wins cleanly
     const gemPayload = { model: 'gemini-3.6-flash' };
