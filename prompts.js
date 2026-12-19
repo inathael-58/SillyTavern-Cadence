@@ -155,6 +155,9 @@ export const STYLE_PROMPTS = Object.freeze({
     crisp: `# Writing Style: Crisp & Spare
 - Keep narration lean, taut, and unsentimental; trim decorative adjectives, favor sharp verbs and clean dialogue exchanges, and let brief silences do the heavy lifting.
 - SOUND: เขาวางแก้วลง เหลือบตามองเพียงครั้งเดียวแล้วเอ่ยเสียงเรียบ "พูดมาตรงๆ"`,
+    lightnovel: `# Writing Style: Light Novel
+- Keep pacing brisk, lively, and easy to read: lead with snappy dialogue exchanges, crisp comedic timing, expressive inner-voice asides, and punchy paragraph breaks that highlight reactions and banter without bogging down in heavy exposition.
+- SOUND: "เดี๋ยวก่อนนะ นั่นมันหมายความว่ายังไงกันแน่" เขาชะงักมือกลางอากาศ ใบหูแดงก่ำขึ้นมาอย่างไม่มีปี่มีขลุ่ย ขณะที่ในหัวกำลังตีกันให้วุ่นว่าจะแก้ตัวยังไงไม่ให้ดูพิรุธไปกว่าเดิม`,
 });
 
 /** Character Resistance modules. */
@@ -324,12 +327,18 @@ export function buildWorldGroundingBlock(grounding, opposition) {
 
     if (grounding && typeof grounding === 'object') {
         const rows = [
-            ['Theme & Tone', grounding.theme_tone],
-            ['Period / Era', grounding.period_era],
-            ['Setting', grounding.setting],
-            ['Logic & Boundaries', grounding.logic_boundaries],
+            ['Theme & Tone', grounding.theme_tone, true],
+            ['Period / Era', grounding.period_era, true],
+            ['Setting', grounding.setting, false],
+            ['Logic & Boundaries', grounding.logic_boundaries, false],
         ]
-            .map(([label, val]) => [label, String(val ?? '').trim()])
+            .map(([label, val, singleLine]) => {
+                const text = String(val ?? '');
+                const normalized = singleLine
+                    ? text.replace(/\s*\r?\n\s*/g, ' ').replace(/[ \t]{2,}/g, ' ').trim()
+                    : text.trim();
+                return [label, normalized];
+            })
             .filter(([, val]) => val.length > 0);
 
         if (rows.length > 0) {

@@ -224,7 +224,7 @@ export function buildPreflightPrompts(scanPacket) {
 Read the character card and lore packet carefully and return ONLY one valid JSON object matching this exact schema (no prose outside JSON):
 {
   "toggles": {
-    "writingStyle": "card" | "inner" | "camera" | "crisp",
+    "writingStyle": "card" | "inner" | "camera" | "crisp" | "lightnovel",
     "resistance": "card" | "open" | "prove" | "clash",
     "length": "flow" | "compact" | "novel" | "full",
     "pov": "card" | "third" | "second" | "first",
@@ -249,6 +249,8 @@ CRITICAL RULES:
 - Choose "tags" strictly from the allowed ${STANDARD_TAGS.length} names.
 - Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
 - Choose "novel" as the baseline "length" for general Thai novel/roleplay bots; pick "flow" or "compact" only for bots designed specifically for short, rapid chat banter.
+- In "grounding.theme_tone", describe ONLY genre, emotional tone, mood, and chemistry. NEVER include media or prose-format labels such as "light novel", "web novel", "isekai", "manga", "anime", or "ไลท์โนเวล" (format labels inadvertently compress paragraph length).
+- Choose "lightnovel" for "toggles.writingStyle" ONLY when the character card genuinely calls for brisk banter, comedic inner asides, and light-novel pacing; otherwise prefer "card", "inner", "camera", or "crisp".
 - Output raw JSON only.`;
 
     const user = `Analyze this character packet (coverage ${scanPacket.coveragePct}%):\n\n${scanPacket.packetText || '(empty card)'}`;

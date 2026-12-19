@@ -50,7 +50,7 @@ test('v0.4.1 Zero Literal Em-Dash Audit across all Zone A, Zone C, adapters, len
         'glm-5.2',
     ];
     const lengths = ['compact', 'flow', 'novel', 'full'];
-    const styles = ['card', 'inner', 'camera', 'crisp'];
+    const styles = ['card', 'inner', 'camera', 'crisp', 'lightnovel'];
     const resistances = ['card', 'open', 'prove', 'clash'];
     const guards = ['off', 'light', 'full'];
     const beats = ['auto', 'hold', 'ready', 'drive', 'lust'];

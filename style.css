@@ -149,6 +149,18 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     line-height: 1.45;
 }
 
+.cad-textarea.cad-autogrow {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    resize: vertical;
+    min-height: 2.8em;
+    max-height: 220px;
+    overflow-y: auto;
+    line-height: 1.45;
+}
+
 .cad-hint {
     display: block;
     font-size: 0.8em;
