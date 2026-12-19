@@ -1100,6 +1100,8 @@ export function openOverlay(tab) {
         document.addEventListener('keydown', onKeyDown, true);
         H.diagnostics?.noteOpen(activeTab);
 
+        // Force live preset inspection every time the panel opens (TauriTavern / profile switch safe)
+        H.getPresetStatus?.();
         safeRenderOverlay();
     } catch (err) {
         document.getElementById(OVERLAY_ID)?.remove();
@@ -1310,7 +1312,7 @@ function renderRhythmTab(body, data) {
     ` : '';
 
     const effortVal = trace.reasoningEffort || adaptive?.effort || '';
-    const rutCard = `
+    const rutCard = showYieldBanner ? '' : `
         <div class="cad-card">
             <div class="cad-status-top">
                 <span class="cad-card-title"><i class="fa-solid fa-shield"></i> Anti-Rut &amp; จังหวะ</span>
@@ -1411,6 +1413,7 @@ function renderRhythmTab(body, data) {
 
     body.querySelector('#cad_toggle_preview_btn')?.addEventListener('click', e => {
         e.preventDefault();
+        e.stopPropagation();
         showPromptPreview = !showPromptPreview;
         safeRenderOverlay();
     });

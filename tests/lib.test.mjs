@@ -125,7 +125,7 @@ test('Zone C includes Beat Mode directive, 1-line adapter gate, Flash gate, and 
     assert.ok(!zoneCAuto.includes('[Scene Director:'));
     assert.ok(zoneCAuto.includes('Keep energy grounded'));
     assert.ok(zoneCAuto.includes('Press demands once'));
-    assert.ok(zoneCAuto.includes('never write for {{user}}'));
+    assert.ok(zoneCAuto.includes('never writing for {{user}}'));
 
     const zoneCHold = composeZoneC(resolved, { beatMode: 'hold' });
     assert.ok(zoneCHold.includes('[Scene Director: Hold Beat]'));

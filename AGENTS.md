@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.0** · default branch `main` · handoff written 2026-12-18.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.4.1** · default branch `main` · handoff written 2026-12-19.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,24 +27,24 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.4.0"`).
+- `manifest.json` — ST extension manifest (`version: "0.4.1"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
-- `presets/Cadence v0.1.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`).
-- `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard, Adult Fiction Frame / Strategic Intimacy / Fresh Swipe helpers, provider/variant sampling tables, and `buildProviderPreset()`.
+- `presets/Cadence v0.1.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `"verbosity": "high"`).
+- `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
 - `hud.js` — Pure Phase 2 `<hud>` tolerant parser, fold engine, Zone A/C formatters, EOF-safe & raw-guided DOMPurify-safe masks (`extractHudMaskLines`, `normalizeForHudMatch`, `isDomTextPartOfHud`), Cache-Safe API strip, and Auto-Yield detector.
 - `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and Lust pause.
 - `pacer.js` — Pure v0.4.0 Standalone Auto-Pacer (0 API call): 3-stage deterministic Auto-Drip Clock, Calm-Streak Heartbeat, Timeline-Exact Rollback, and Auto-Yield to Ouroboros / AYC / Beat Mode.
 - `preflight.js` — Pure Phase 3 HTML/CSS noise stripper, Local Coverage Meter (`core`/`full`/`custom`), Pre-Flight Profiler & Opposition Generator prompt builders, strict JSON parsers + `sanitizeGroundingField()`, Ouroboros timing check.
 - `ai.js` — Connection Manager profile listing/calling (`sendRequest` / `generateRaw`) and linked Lorebook loader (`loadWorldInfo`).
-- `lib.js` — Pure state sanitization, model/variant detection, 3-tier cascade (9 toggles), Beat Mode signals, Adaptive Reasoning (`resolveAdaptiveReasoning`), OOC Refusal detector (`detectOocRefusal`), Clean Swipe slicer (`sliceChatForCurrentTurn`), Zone A/C composers, live preset inspector (`inspectActivePresetForCadence`), Type A sentinel + fallback + tail handshake injector, and per-model/variant Auto-Sampling (`const VERSION` lives here).
-- `index.js` — ST runtime hooks (`CHAT_COMPLETION_PROMPT_READY`, `CHAT_COMPLETION_SETTINGS_READY`), Clean Swipe Timeline, Adaptive Reasoning, Standalone Auto-Pacer, OOC Refusal Guard (`cleanRetryOocRefusal`), live preset status & event refresh, Zero-Flash & raw-guided DOMPurify-safe DOM masking, Anti-Rut integration, Pre-Flight/Opposition runners, card tag bridge, version check & reload, slash commands, `globalThis.Cadence`.
+- `lib.js` — Pure state sanitization, model/variant detection, 3-tier cascade (9 toggles), Beat Mode signals, Adaptive Reasoning (`resolveAdaptiveReasoning`), OOC Refusal detector (`detectOocRefusal`), Clean Swipe slicer (`sliceChatForCurrentTurn`), Zone A/C composers, multi-order live preset inspector (`inspectActivePresetForCadence`), Type A sentinel + fallback + tail handshake injector, and per-model/variant Auto-Sampling with provider-safe `verbosity` guard (`const VERSION` lives here).
+- `index.js` — ST runtime hooks (`CHAT_COMPLETION_PROMPT_READY`, `CHAT_COMPLETION_SETTINGS_READY`, `CONNECTION_PROFILE_LOADED`), Clean Swipe Timeline, DOT-CONTINUE, `dryRun`/`yielded` guards, Adaptive Reasoning, Standalone Auto-Pacer, OOC Refusal Guard (`cleanRetryOocRefusal`), live preset status & event refresh, persistent lightweight `#chat` DOM mask observer + raw-guided DOMPurify-safe masking, Anti-Rut integration, Pre-Flight/Opposition runners, card tag bridge, version check & reload, slash commands, `globalThis.Cadence`.
 - `launcher.js` — Floating Beat Mode launcher (`#cad_launcher`), `visualViewport` px placement, edge-snapping drag, long-press `skipClick`.
 - `ui.js` — Settings drawer (`#cad_settings`) with Universal preset export, v0.4.0 feature switches & per-family sampling tuner, full-screen mobile overlay (`#cad_overlay`) with Quick Beat Bar + One-Shot `คิดลึก`, OOC retry card, Blind Surprise Mode & Adaptive labels, In-Panel Sub-Views (Pre-Flight & Opposition), and Bottom Sheet (`#cad_hud`).
 - `style.css` — One Visual System via `theme-palette.js` (`--cad-p-*`), `contain: inline-size` settings root, `100vh/100dvh` overlay & bottom sheet, zero `transform` on `position: fixed`.
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -60,6 +60,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 - Strip Zone B `<hud>` blocks **before** replacing Zone A/C sentinels or running fallback injection so Zone A instructions and Zone C `[Current Scene State]` stay intact.
 - `buildAdultHandshakeMessages()` must ALWAYS end with `role: 'user'` (never a trailing `assistant` prefill that breaks Native Thinking).
 - Never modify Claude `temperature` (keep `1.0`) when Thinking is enabled, even during `freshSwipe`.
+- Never inject `verbosity` into payloads that do not already expose `'verbosity' in payload`.
 - Never mutate `ctx().chat[i].mes` when hiding `<hud>` in the DOM — Edit must keep showing the raw block.
 - Pre-Flight & Opposition Generator are In-Panel Sub-Views (never nested dialogs); `Escape` returns from sub-view before closing `#cad_overlay`.
 - One-shot `ready` Beat Mode and `deepThinkNext` must only bounce back on a real `MESSAGE_RECEIVED`, never during `dryRun`.
@@ -70,6 +71,7 @@ Companion preset engine (Type A: Universal `Cadence v0.1.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-19 Cadence 0.4.1: Substantive narrative length calibration + Micro-Beat Unfolding + provider-safe `verbosity: "high"`, Craft upgrades (Trope Radar, 3-layer Subtext, Card Truth, Tone Lock, Thai Pro-drop/Vocative/Cultural Gate, 1-line SOUND exemplars, Adult Lexical Rotation, DOT-CONTINUE, Fresh Swipe `[Variance]` seed), full U+2014 em-dash sweep from prompts, TauriTavern `CONNECTION_PROFILE_LOADED` + multi-order preset sync, `dryRun`/`yielded` guards, and persistent `#chat` `<hud>` observer
 - 2026-12-18 Cadence 0.4.0: Standalone Auto-Pacer (`pacer.js`) & Blind Surprise Mode, Multi-Model Adaptive Reasoning + One-Shot `คิดลึก` + Strategic Intimacy, Adult Fiction Frame + Cooperative Handshake + CoT Literary Craft Steering, OOC Refusal Guard, Clean Swipe Timeline + Fresh Swipe Divergence, expanded Thai length ceilings & `max_tokens` (6144/8192/12288)
 - 2026-12-18 Cadence 0.3.4: Raw-guided DOMPurify-safe `<hud>` masking (streaming + post-render `requestAnimationFrame`) so unwrapped `key: value` lines never leak into chat
 - 2026-12-18 Cadence 0.3.3: Plain-text `[[CADENCE:ZONE_A/C]]` sentinels + preset fallback & live UI detection, `gemini-4-helium` adapter swap + Auto-Sampling, and Pre-Flight/Opposition Zone A hygiene sanitizer

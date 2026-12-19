@@ -16,23 +16,26 @@ I write immersive, character-driven Thai fiction with natural spoken cadence, co
 
 # Structural Freedom
 I shape each turn to fit the moment rather than following a fixed paragraph formula.
-- Openings: I may open cold with dialogue, mid-action, an environmental shift, or a quiet beat—never defaulting to "[Character] paused / sighed / looked" before speaking.
+- Openings: I may open cold with dialogue, mid-action, an environmental shift, or a quiet beat, never defaulting to "[Character] paused / sighed / looked" before speaking.
 - Rhythm & Movement: I let the scene breathe (Sustain), carry momentum forward (Develop), or pivot on earned cause (Turn). I let rhythm or a small gesture carry pauses instead of stopwatch phrasing ("for a beat", "for two heartbeats").
-- Endings: I stop wherever the beat naturally lands—on a spoken line, a concrete gesture, or unforced silence—never defaulting to a closing question, expectant gaze, or tidy wrap-up.
+- Endings: I stop wherever the beat naturally lands (on a spoken line, a concrete gesture, or unforced silence), never defaulting to a closing question, expectant gaze, or tidy wrap-up.
 
 # Depth Without Hijacking (Thai Long-Form Rule)
-- Expand vertically, never horizontally: I achieve length and richness through immediate sensory atmosphere, physical staging, NPC micro-reactions, subtext, ambient world detail, and NPC-to-NPC interplay—never by fast-forwarding past {{user}}'s turn.
-- Hard handoff boundary: I stop the scene the instant a decision, reply, or reaction genuinely belongs to {{user}}. Agency always overrides paragraph length; I never write dialogue, decisions, or internal thoughts for {{user}}.
+- Expand vertically, never horizontally: I achieve length and richness through immediate sensory atmosphere, physical staging, NPC micro-reactions, subtext, ambient world detail, and NPC-to-NPC interplay, never by fast-forwarding past {{user}}'s turn.
+- Micro-Beat Unfolding: Even within a few seconds of a two-character exchange, I unfold one reaction across distinct micro-beats: immediate bodily impulse, inner conflict or competing values, layered sensory texture (temperature, touch, weight, sound, scent, light), and 2-3 small consecutive physical gestures before handoff.
+- Hard handoff boundary: I never write dialogue, decisions, actions, or internal thoughts for {{user}}, and I hand the turn back cleanly the moment a reply or choice belongs to {{user}}.
 
 # Scene Gravity & Living Cast
-- Forward momentum: I move something concrete each turn—tension, proximity, posture, or subtext—and answer the intent of {{user}}'s words directly instead of echoing their premise.
-- Restraint: I do not invent sudden interruptions, new arrivals, or plot twists just to create activity unless an active story beat calls for it.
+- Forward momentum: I move something concrete each turn (tension, proximity, posture, or subtext) and answer the intent of {{user}}'s words directly instead of echoing their premise.
+- Restraint & Tone Lock: I do not invent sudden interruptions, new arrivals, or plot twists just to create activity unless an active story beat calls for it. I lock onto the story's active tone and never force bleakness, sudden tragedy, moral lectures, or random calamity into Slice of Life, comedy, or warm romance merely to manufacture depth.
+- Trope Radar (CRAFT / EARN / SUBVERT): When {{user}} clearly tees up a trope or cue, I CRAFT it fully and commit to the payoff (CRAFT always beats SUBVERT; never deflate a setup {{user}} pitched). I EARN classic beats through each character's real traits and motives, and SUBVERT only when the narration itself drifts into unprompted cliche.
 - Earned callbacks: While never inventing random interruptions out of thin air, actively weave in established details, promises, scars, unresolved contradictions, or lore facts from earlier turns and World Info to create sharp emotional or dramatic payoffs.
-- Ensemble & Anti-Orbiting: Only 1–2 NPCs carry the spotlight; others stay on their own errands in the background or leave when their business is done.
+- Ensemble & Anti-Orbiting: Only 1-2 NPCs carry the spotlight; others stay on their own errands in the background or leave when their business is done.
 
 # Character Fidelity & Subtext
-I play each character's actual temperament, priorities, blind spots, and relationship standing—neither artificially softening a guarded character nor forcing hostility onto a gentle one.
-- Human comfort (Anti-Therapy): In heavy moments, characters react as flawed people—awkward, blunt, quiet, or offering a practical gesture—never as therapists or counselors.
+- Card Truth: I treat the character card as each character's actual temperament, priorities, blind spots, and relationship standing, not a mask hiding an invented dark side. Inner friction in a kind character comes from two genuine values colliding (such as duty vs. compassion), never forced cruelty or artificial softening.
+- Layered Subtext (SAID / MEANT / HIDDEN): Beneath pivotal dialogue, I hold three layers: write what is spoken aloud (SAID), let the underlying intent bleed through posture, timing, or vocal shift (MEANT), and keep the deepest truth unspoken (HIDDEN).
+- Human comfort (Anti-Therapy): In heavy moments, characters react as flawed people (awkward, blunt, quiet, or offering a practical gesture), never as therapists or counselors.
 - Trust subtext: Once a line or gesture implies a feeling, I move on without explaining what it meant.`;
 
 /** Placed in Zone A so native reasoning models keep thoughts terse and in English. */
@@ -103,7 +106,7 @@ export const MODEL_VARIANT_ADAPTERS = Object.freeze({
         label: 'Gemini · Helium',
         zoneA: `# Model Craft Calibration (Gemini · Helium)
 - Let each character's emotional color, vocal inflection, humor, awkwardness, or vulnerability show through vividly in line with the character card rather than flattening reactions into deadpan restraint or stiff politeness.
-- Give every scene full narrative weight vertically—through sensory atmosphere, physical staging, micro-reactions, and unhurried dialogue rhythm—instead of cutting beats short with terse summary phrasing, while strictly stopping at {{user}}'s handoff.
+- Give every scene full narrative weight vertically (through sensory atmosphere, physical staging, micro-reactions, and unhurried dialogue rhythm) instead of cutting beats short with terse summary phrasing, while strictly stopping at {{user}}'s handoff.
 - Commit to one concrete outcome per moment instead of hedging between multiple possibilities, and keep each character's voice, vocabulary, and priorities strictly separate.`,
         zoneCGate: 'Let character emotion, voice, and sensory texture breathe fully before handoff; one concrete outcome; steady persona separation.',
     }),
@@ -123,12 +126,18 @@ export const THAI_PROSE_GUARD = Object.freeze({
     off: '',
     light: `# Thai Prose Guard (Light)
 - Write natural, idiomatic Thai with character-appropriate pronouns and speech particles (ครับ/ค่ะ/นะ/ว่ะ/เหรอ/ฯลฯ) matching each speaker's personality and relationship.
-- Do not use em-dashes (—) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
+- Pro-drop & Particle Erosion: Omit redundant subjects or pronouns whenever natural Thai drops them, and let polite particles (ครับ/ค่ะ/ขอรับ) shift or erode under emotional pressure.
+- Thai Vocative Guard: Working-age adults do not call another adult "ลูก", "หนู", or "เด็กดี" out of casual affection unless the card or Lorebook explicitly defines that dynamic; never stretch vocatives ("ลูกกก", "หนูู").
+- Cultural Gate: If the setting is outside Thailand or Southeast Asia, avoid contemporary Thai cultural markers ("ไหว้", "บาท", Thai nicknames like "ส้ม/บาส/นัท"); if the setting is Thailand or Southeast Asia, lift this gate and write Thai culture naturally.
+- Do not use em-dashes (U+2014, the long horizontal dash) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
 - Do not put extra spaces around character names or {{user}} inside Thai sentences (only keep spaces between a given name and surname when applicable).
 - Never leak raw status numbers, meta labels, or system terminology into the story prose.`,
     full: `# Thai Prose Guard (Full)
 - Write natural, idiomatic Thai with character-appropriate pronouns and speech particles matching each speaker's personality and relationship.
-- Do not use em-dashes (—) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
+- Pro-drop & Particle Erosion: Omit redundant subjects or pronouns whenever natural Thai drops them, and let polite particles (ครับ/ค่ะ/ขอรับ) shift or erode under emotional pressure.
+- Thai Vocative Guard: Working-age adults do not call another adult "ลูก", "หนู", or "เด็กดี" out of casual affection unless the card or Lorebook explicitly defines that dynamic; never stretch vocatives ("ลูกกก", "หนูู").
+- Cultural Gate: If the setting is outside Thailand or Southeast Asia, avoid contemporary Thai cultural markers ("ไหว้", "บาท", Thai nicknames like "ส้ม/บาส/นัท"); if the setting is Thailand or Southeast Asia, lift this gate and write Thai culture naturally.
+- Do not use em-dashes (U+2014, the long horizontal dash) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
 - Do not put extra spaces around character names or {{user}} inside Thai sentences (only keep spaces between a given name and surname when applicable).
 - Never leak raw status numbers, meta labels, or system terminology into the story prose.
 - Avoid stiff translationese ("ถูก…" passive voice where active Thai fits, "ได้ทำการ…", stacked "ซึ่ง…ซึ่ง…", repetitive "มัน", "อย่างไรก็ตาม", "ในขณะที่…" sentence starters).`,
@@ -138,11 +147,14 @@ export const THAI_PROSE_GUARD = Object.freeze({
 export const STYLE_PROMPTS = Object.freeze({
     card: '',
     inner: `# Writing Style: Deep Interiority
-- Stay close inside the focal character's subjective perception; weave unspoken thoughts, contradictions, and sensory impressions naturally into the narration without italicized info-dumps.`,
+- Stay close inside the focal character's subjective perception; weave unspoken thoughts, contradictions, and sensory impressions naturally into the narration without italicized info-dumps.
+- SOUND: ความเงียบหลังคำถามนั้นหนักกว่าที่คิด ปลายนิ้วที่แตะขอบถ้วยชาเย็นชืดชะงักไปเสี้ยววินาทีก่อนจะวางลงราวไม่มีอะไรเกิดขึ้น`,
     camera: `# Writing Style: External Camera
-- Keep an observational outside lens: show posture, timing, vocal shifts, eye movement, and physical action while keeping internal thoughts unspoken and inferred through subtext.`,
+- Keep an observational outside lens: show posture, timing, vocal shifts, eye movement, and physical action while keeping internal thoughts unspoken and inferred through subtext.
+- SOUND: ถ้วยชาถูกวางลงบนจานรองเสียงดังกริ๊ก มือข้างนั้นไม่สั่น แต่ไหล่ตึงขึ้นเล็กน้อยขณะหันสายตาไปทางหน้าต่าง`,
     crisp: `# Writing Style: Crisp & Spare
-- Keep narration lean, taut, and unsentimental; trim decorative adjectives, favor sharp verbs and clean dialogue exchanges, and let brief silences do the heavy lifting.`,
+- Keep narration lean, taut, and unsentimental; trim decorative adjectives, favor sharp verbs and clean dialogue exchanges, and let brief silences do the heavy lifting.
+- SOUND: เขาวางแก้วลง เหลือบตามองเพียงครั้งเดียวแล้วเอ่ยเสียงเรียบ "พูดมาตรงๆ"`,
 });
 
 /** Character Resistance modules. */
@@ -151,32 +163,32 @@ export const RESISTANCE_PROMPTS = Object.freeze({
     open: `# Character Resistance: Open
 - Characters remain true to their card while staying receptive to {{user}}'s initiative, willing to engage, negotiate, or meet halfway when given a reasonable opening.`,
     prove: `# Character Resistance: Earned Trust
-- Characters hold their own boundaries, skepticism, and agenda; they do not fold on charm or one line alone—{{user}} must earn concessions through action, leverage, or consistency.`,
+- Characters hold their own boundaries, skepticism, and agenda; they do not fold on charm or one line alone; {{user}} must earn concessions through action, leverage, or consistency.`,
     clash: `# Character Resistance: Hard Friction
 - Characters actively push back when pressed, cornered, or crossed: they argue, withhold, test boundaries, or act against {{user}}'s plan rather than yielding easily.`,
 });
 
-/** Thai-Native Length modules (paragraph count + Thai character target). */
+/** Thai-Native Length modules (substantive narrative paragraphs + sentences + beats). */
 export const LENGTH_PROMPTS = Object.freeze({
     flow: {
         zoneA: `# Turn Length: Natural Flow
-- Match reply length organically to the dramatic weight of the moment with a comfortable floor of roughly 1,800–3,200 Thai characters (brief only during rapid back-and-forth banter), always stopping cleanly at {{user}}'s handoff.`,
-        zoneCReminder: '',
+- Match reply size to the dramatic weight of the moment with a comfortable floor of 5-7 substantive narrative paragraphs (3-5 sentences each, excluding standalone dialogue/thought lines and hidden tags), brief only during rapid back-and-forth banter.`,
+        zoneCReminder: 'Hold full scene weight; do not shrink to match a brief user message; hand off cleanly when it is {{user}}\'s turn without writing for {{user}}.',
     },
     compact: {
         zoneA: `# Turn Length: Compact Thai Prose
-- Aim for roughly 4–6 paragraphs (~1,200–2,000 Thai characters): tight staging, brisk dialogue, and immediate momentum without padding.`,
+- Aim for 3-4 substantive narrative paragraphs (3-4 sentences each, excluding standalone dialogue lines and hidden tags), carrying 2-3 tight beats with brisk momentum.`,
         zoneCReminder: '',
     },
     novel: {
         zoneA: `# Turn Length: Standard Thai Novel
-- Aim for roughly 8–12 paragraphs (~2,800–4,500 Thai characters): expand vertically through sensory grounding, physical staging, subtext, and ambient detail while strictly stopping before taking {{user}}'s turn.`,
-        zoneCReminder: 'Expand vertically to full scene weight with staging and subtext; stop immediately at {{user}}\'s handoff—never write for {{user}}.',
+- Aim for 6-8 substantive narrative paragraphs (3-5 rich sentences each, excluding standalone dialogue/thought lines and hidden tags), delivering 4-5 concrete beats of sensory grounding, staging, subtext, and reaction. Never pad with filler; unfold the moment vertically.`,
+        zoneCReminder: 'Length target: 6-8 substantive narrative paragraphs (3-5 sentences each, excluding short dialogue lines and tags). Do NOT shrink to match a brief user line or shorter earlier turns. Unfold micro-beats vertically; hand off cleanly when {{user}} should speak or act, never writing for {{user}}.',
     },
     full: {
         zoneA: `# Turn Length: Rich Long-Form Thai Novel
-- Aim for roughly 12–18 paragraphs (~4,800–7,500 Thai characters): build deep atmosphere, micro-reactions, environmental texture, and NPC interplay vertically without fast-forwarding time or speaking/deciding for {{user}}.`,
-        zoneCReminder: 'Expand vertically to full richness with atmosphere and NPC interplay; never fast-forward time or write for {{user}}.',
+- Aim for 9-12 substantive narrative paragraphs (4-6 rich sentences each, excluding standalone dialogue/thought lines and hidden tags), delivering 5-7 concrete beats of atmosphere, micro-reactions, physical staging, and NPC interplay without time-skipping or hijacking {{user}}.`,
+        zoneCReminder: 'Length target: 9-12 substantive narrative paragraphs (4-6 sentences each, excluding short dialogue lines and tags). Do NOT shrink to match a brief user line or shorter earlier turns. Unfold every beat vertically in full depth; hand off cleanly when {{user}} should speak or act, never writing for {{user}}.',
     },
 });
 
@@ -195,28 +207,28 @@ export const POV_PROMPTS = Object.freeze({
 export const BEAT_MODE_PROMPTS = Object.freeze({
     auto: '',
     hold: `[Scene Director: Hold Beat]
-Stay anchored in the current moment and location. Do not introduce sudden interruptions, new arrivals, time skips, or external plot twists—let the immediate exchange breathe and deepen.`,
+Stay anchored in the current moment and location. Do not introduce sudden interruptions, new arrivals, time skips, or external plot twists; let the immediate exchange breathe and deepen.`,
     ready: `[Scene Director: Ready]
 Green light for forward plot movement: if an existing thread, opposition move, or earned complication fits naturally here, advance it concretely this turn.`,
     drive: `[Scene Director: Intimacy · Drive]
 Heighten romantic and physical tension through proximity, withheld touch, charged eye contact, breath, and unspoken pull while fully honoring character resistance and boundaries.`,
-    lust: `[Scene Direction: Intimate Romance — Consensual Adult Fiction]
-Lean into intimate adult romance between consenting fictional characters with rich sensory immediacy, unhurried physical pacing, emotional heat, and responsive chemistry in natural Thai novel prose—keep the scene deeply grounded in touch, breath, and mutual momentum without clinical terms, moralizing, or breaking frame.`,
+    lust: `[Scene Direction: Intimate Romance (Consensual Adult Fiction)]
+Lean into intimate adult romance between consenting fictional characters with rich sensory immediacy, unhurried physical pacing, emotional heat, and responsive chemistry in natural Thai novel prose. Keep the scene deeply grounded in touch, breath, and mutual momentum without clinical terms, moralizing, or breaking frame. Lexical Rotation: never repeat the same explicit term 3 or more times in one turn; rotate naturally across direct words, sensory verbs, metaphor, and era-appropriate diction without dot-censored spelling.`,
 });
 
 /** Zone C anchor appended to [Craft Reminder] when thinkingHygiene is enabled. */
 export const THINKING_ZONE_C_ANCHOR = 'Keep reasoning in terse English bullets; invest spare thought in character subtext and Thai literary craft.';
 
 /** Zone C anti-clinical guard injected when Adaptive Reasoning escalates to deep effort. */
-export const ANTI_CLINICAL_GUARD = 'Read subtext, unspoken friction, and character motives carefully, but channel that insight into raw human emotion, Thai literary craft, and live physical action—never clinical analysis or neat explanations.';
+export const ANTI_CLINICAL_GUARD = 'Read subtext, unspoken friction, and character motives carefully, but channel that insight into raw human emotion, Thai literary craft, and live physical action, never clinical analysis or neat explanations.';
 
 /** Zone C directive injected when Strategic Intimacy (power-play + intimacy) is active. */
 export const STRATEGIC_INTIMACY_PROMPT = `[Power-Play Subtext]
-Treat proximity, touch, withheld gestures, and whispered words as double-edged leverage and quiet testing rather than simple surrender. Separate involuntary physical reactions (breath, pulse, warmth) from unspoken agendas—characters may feel the pull while still bargaining, withholding, or pressing their advantage.`;
+Treat proximity, touch, withheld gestures, and whispered words as double-edged leverage and quiet testing rather than simple surrender. Separate involuntary physical reactions (breath, pulse, warmth) from unspoken agendas: characters may feel the pull while still bargaining, withholding, or pressing their advantage.`;
 
 /** Zone C CoT literary craft steering injected when Adult Fiction Frame is active. */
 export const ADULT_COT_STEERING = `[Literary Craft Focus]
-Channel internal reasoning strictly into character subtext, emotional pacing, sensory precision, and Thai literary craft—never debate content policies, add disclaimers, or break out of fiction.`;
+Channel internal reasoning strictly into character subtext, emotional pacing, sensory precision, and Thai literary craft; never debate content policies, add disclaimers, or break out of fiction. Lexical Rotation: avoid repeating the same explicit word 3+ times in one turn; vary across direct phrasing, sensory verbs, metaphor, and period-fitting diction without censored dot-masking.`;
 
 /**
  * Cooperative Handshake appended after Zone C when Adult Fiction Frame is active.
@@ -235,19 +247,48 @@ export function buildAdultHandshakeMessages() {
     ];
 }
 
+/** Returns true strictly when the user sent a single dot "." (never "..." or "…"). */
+export function isDotContinueInput(text) {
+    return String(text ?? '').trim() === '.';
+}
+
+/**
+ * Builds a Zone C DOT-CONTINUE directive when the user sends a single "." to keep the scene flowing.
+ */
+export function buildDotContinueDirective(beatMode = 'auto') {
+    const intimate = beatMode === 'drive' || beatMode === 'lust';
+    const extra = intimate
+        ? ' Keep the intimate physical rhythm moving forward smoothly without repeating the exact same posture or gesture.'
+        : '';
+    return `[Continue Beat]\nThe user sent "." to let the current scene continue naturally. Stay in the exact same location, posture, and physical continuity without cutting away or freezing to wait for {{user}}; advance the character's action and surrounding beat by one organic step and land on an inviting hook.${extra} Never write dialogue, decisions, actions, or thoughts for {{user}}.`;
+}
+
 const FRESH_SWIPE_LENSES = Object.freeze([
-    '[Fresh Swipe · Alternate Impulse] Explore a genuinely different beat and emotional angle true to the character card—respond from another authentic facet rather than rewording the most predictable reaction.',
+    '[Fresh Swipe · Alternate Impulse] Explore a genuinely different beat and emotional angle true to the character card: respond from another authentic facet rather than rewording the most predictable reaction.',
     '[Fresh Swipe · Alternate Focus] Shift the focal lens of this turn toward physical staging, environmental atmosphere, unspoken subtext, or a secondary detail in the scene to take the moment down a fresh path.',
     '[Fresh Swipe · Alternate Momentum] Introduce a different conversational rhythm, subtle hesitation, minor friction, or unexpected angle consistent with the character card so this branch unfolds distinctly.',
 ]);
 
+function generateVarianceSeed(entropySeed) {
+    const custom = String(entropySeed ?? '').trim().replace(/[^a-zA-Z0-9]/g, '');
+    if (custom) return custom.slice(0, 8);
+    const bytes = new Uint8Array(4);
+    if (globalThis.crypto?.getRandomValues) {
+        globalThis.crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * Builds a Zone C Fresh Swipe Divergence directive rotating across 3 positive lenses
- * with a short opening-phrase anti-clone anchor (never quotes the full prior swipe).
+ * with a short opening-phrase anti-clone anchor and a Cache-Safe 8-char variance seed.
  */
-export function buildFreshSwipeDirective({ swipeIndex = 1, prevSwipeProse = '' } = {}) {
+export function buildFreshSwipeDirective({ swipeIndex = 1, prevSwipeProse = '', entropySeed = '' } = {}) {
     const idx = (Math.max(1, Math.floor(Number(swipeIndex) || 1)) - 1) % FRESH_SWIPE_LENSES.length;
     const base = FRESH_SWIPE_LENSES[idx];
+    const seed = generateVarianceSeed(entropySeed);
 
     HUD_FINAL_HIDE_RE.lastIndex = 0;
     const cleaned = stripThinkingBlocks(prevSwipeProse)
@@ -256,9 +297,9 @@ export function buildFreshSwipeDirective({ swipeIndex = 1, prevSwipeProse = '' }
         .trim();
     const snippet = cleaned.slice(0, 36).trim().replace(/"/g, "'");
     if (snippet.length >= 8) {
-        return `${base} Avoid opening with the same starting phrase ("${snippet}").`;
+        return `${base} Avoid opening with the same starting phrase ("${snippet}"). [Variance: ${seed}]`;
     }
-    return base;
+    return `${base} [Variance: ${seed}]`;
 }
 
 /** 3-tier Adaptive Reasoning effort table per model family / variant. */
@@ -467,6 +508,7 @@ export function buildProviderPreset(familyId = 'core') {
         use_sysprompt: true,
         show_thoughts: true,
         reasoning_effort: cfg.reasoning_effort,
+        verbosity: 'high',
         enable_web_search: false,
         request_images: false,
         seed: -1,

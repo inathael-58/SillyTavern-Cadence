@@ -6,10 +6,17 @@
 
 ---
 
-## ความสามารถปัจจุบัน (v0.4.0 — Standalone-First, Adaptive Reasoning, Fresh Swipe & Adult Craft Guard)
+## ความสามารถปัจจุบัน (v0.4.1 — Depth & Length Calibration, Craft Upgrade & TauriTavern Stability)
+
+### ใหม่ใน v0.4.1
+- **ปรับจูนความยาวแบบย่อหน้าบรรยายจริง (Substantive Narrative Paragraphs) + Micro-Beat Unfolding + `verbosity: "high"`:** เปลี่ยนจากการกะตัวอักษรไทยมาเป็นเกณฑ์ย่อหน้าบรรยายจริง (`compact` 3–4 · `flow` 5–7 · `novel` 6–8 · `full` 9–12 ย่อหน้า ไม่นับบทพูดเดี่ยวและแท็ก `<hud>`) พร้อมคำสั่งต้านการหดความยาวใน Zone C และเปิด `verbosity: "high"` แบบ Provider-Safe (ไม่เติมคีย์ใส่ค่ายที่ไม่รองรับ)
+- **ยกระดับงานเขียนไทย & การรับมุก (Zero `<planning>` · Cache-Safe):** เพิ่ม Trope Radar (`CRAFT / EARN / SUBVERT` โดย `CRAFT` ชนะ `SUBVERT` เสมอ), Subtext 3 ชั้น (`SAID / MEANT / HIDDEN`), Card Truth, Tone Lock, เกราะภาษาไทย (Pro-drop, Vocative Guard, Cultural Gate), บรรทัด `SOUND` ในสไตล์การเขียน, และ Lexical Rotation ในฉากผู้ใหญ่
+- **โหมดพิมพ์จุดเดียวต่อเนื่อง (`DOT-CONTINUE`) & Fresh Swipe `[Variance]`:** พิมพ์ `.` เดี่ยวเพื่อเดินฉากเดิมต่อทันที (ไม่จับ `...`/`…`) พร้อมรหัสสุ่ม `[Variance: xxxxxxxx]` ใน Zone C เฉพาะตอนปัด Swipe โดยไม่กระทบ Prompt Cache ของ Zone A/B
+- **กวาด `—` (Em-Dash) ออกจากพรอมต์ทั้งหมด:** ปลอดตัวอักษร `—` (U+2014) ใน Zone A และ Zone C เพื่อไม่ให้โมเดลเผลอเลียนแบบลงบทบรรยายไทย
+- **เสถียรภาพบน TauriTavern & การซ่อน `<hud>`:** ซิงก์สถานะพรีเซตเมื่อสลับ Connection Profile (`CONNECTION_PROFILE_LOADED`) และหลาย `prompt_order`, กัน `dryRun`/`yielded` ทับสถานะ, ซ่อนการ์ด Anti-Rut ตอนหลบทาง, และคงตัวเฝ้าซ่อน `<hud>` แบบเบาต่อเนื่องหลังจบเทิร์น
 
 ### ใหม่ใน v0.4.0
-- **ขยายเพดานความยาวนิยายไทย & `max_tokens` + Earned Callbacks:** `compact` 4–6 ย่อหน้า (`6144`), `flow`/`novel` 8–12 ย่อหน้า (`8192`), `full` 12–18 ย่อหน้า (`12288`) พร้อมสิทธิ์หยิบปมเก่า/คำสัญญา/บาดแผลเดิมมาขยี้ต่อในฉาก
+- **ขยายเพดานความยาวนิยายไทย & `max_tokens` + Earned Callbacks:** `compact` (`6144`), `flow`/`novel` (`8192`), `full` (`12288`) พร้อมสิทธิ์หยิบปมเก่า/คำสัญญา/บาดแผลเดิมมาขยี้ต่อในฉาก
 - **Multi-Model Adaptive Reasoning + ปุ่ม `คิดลึก` + Strategic Intimacy:** ปรับระดับ Reasoning 3 ชั้นตามค่ายโมเดล แท็กการ์ด (`Mystery`/`Mindgames`/`Politics`) ความซับซ้อนรายเทิร์น และปุ่ม One-Shot **คิดลึก** บนแถบ Beat Bar พร้อมแยก `Drive` และ `Lust` (หวานล้วน vs คลื่นใต้น้ำ)
 - **เกราะฉากผู้ใหญ่ (Adult Fiction Frame) & CoT Literary Craft Steering:** Toggle ที่ 9 (`อัตโนมัติ` / `เปิดตลอด` / `ปิด`) ส่ง Cooperative Handshake ต่อท้าย Zone C แบบไม่ทำลาย Prompt Cache และบังคับ CoT ให้ทุ่มเทกับซับเท็กซ์และวรรณศิลป์ไทย
 - **OOC Refusal Guard:** ตรวจจับข้อความปฏิเสธแบบ AI โดยไม่จับผิดบทสนทนาตัวละคร พร้อมปุ่ม 1 แตะลบแล้วเจนใหม่ และดักลบซาก OOC อัตโนมัติตอนกด Regenerate/Swipe

@@ -43,7 +43,7 @@ import {
     sanitizePacerState,
 } from './pacer.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 export const INHERIT = 'inherit';
 
 /**
@@ -75,7 +75,7 @@ export const TOGGLE_DEFS = Object.freeze([
     {
         key: 'length',
         label: 'ความยาวต่อเทิร์น',
-        hint: 'กระชับ 4–6 · นิยายมาตรฐาน 8–12 · จัดเต็ม 12–18 ย่อหน้า',
+        hint: 'กระชับ 3–4 · นิยายมาตรฐาน 6–8 · จัดเต็ม 9–12 ย่อหน้าบรรยายจริง',
         options: [
             { value: 'flow', label: 'ตามจังหวะ' },
             { value: 'compact', label: 'กระชับ' },
@@ -952,10 +952,22 @@ export function inspectActivePresetForCadence(oaiSettings) {
     );
 
     const promptOrders = Array.isArray(oaiSettings.prompt_order) ? oaiSettings.prompt_order : [];
-    const orderEntry = promptOrders.find(o => Number(o?.character_id) === 100001)
+    const cadenceIds = new Set([
+        'cadence_zone_a',
+        'cadence_zone_c',
+        ...zoneAPrompts.map(p => p.identifier).filter(Boolean),
+        ...zoneCPrompts.map(p => p.identifier).filter(Boolean),
+    ]);
+    const orderHasCadenceId = entry => Array.isArray(entry?.order)
+        && entry.order.some(o => o && cadenceIds.has(o.identifier));
+
+    const primaryOrderEntry = promptOrders.find(o => Number(o?.character_id) === 100001)
         || promptOrders.find(o => Number(o?.character_id) === 100000)
         || promptOrders[0]
         || null;
+    const orderEntry = (primaryOrderEntry && orderHasCadenceId(primaryOrderEntry))
+        ? primaryOrderEntry
+        : (promptOrders.find(orderHasCadenceId) || primaryOrderEntry);
     const orderList = Array.isArray(orderEntry?.order) ? orderEntry.order : null;
 
     const isEntryEnabled = entry => {
@@ -1217,6 +1229,8 @@ export function resolveSamplingProfile({
     }
     if (hudEnabled && maxTokens < 4096) maxTokens = 4096;
 
+    const verbosity = (length === 'novel' || length === 'full') ? 'high' : 'auto';
+
     return {
         family: famKey,
         variant: vBase ? variant : null,
@@ -1228,6 +1242,7 @@ export function resolveSamplingProfile({
         presence_penalty: base.presence_penalty ?? 0,
         max_tokens: maxTokens,
         reasoning_effort: reasoningEffort,
+        verbosity,
         omitTopP: Boolean(base.omitTopP) && !Number.isFinite(Number(ov.top_p)),
         omitPenalties: Boolean(base.omitPenalties),
     };
@@ -1235,7 +1250,8 @@ export function resolveSamplingProfile({
 
 /**
  * Applies resolved per-model sampling parameters onto a SillyTavern CHAT_COMPLETION_SETTINGS_READY payload.
- * Provider-safe: omits top_p and penalties on Claude, omits min_p when 0, handles reasoning_effort cleanly.
+ * Provider-safe: omits top_p and penalties on Claude, omits min_p when 0, handles reasoning_effort cleanly,
+ * and updates verbosity only when the payload already exposes a verbosity key.
  */
 export function applyModelSamplingToSettings(
     payload,
@@ -1289,12 +1305,18 @@ export function applyModelSamplingToSettings(
         payload.reasoning_effort = p.reasoning_effort;
     }
 
+    // Provider-Safe Guard: only set verbosity when ST/provider adapter already includes the key
+    if ('verbosity' in payload && p.verbosity) {
+        payload.verbosity = p.verbosity;
+    }
+
     const parts = [
         `T=${p.temperature}`,
         p.omitTopP ? 'P=off' : `P=${p.top_p}`,
         p.min_p > 0 ? `minP=${p.min_p}` : '',
         `Max=${p.max_tokens}`,
         p.reasoning_effort !== 'keep' ? `Effort=${p.reasoning_effort}` : '',
+        ('verbosity' in payload && p.verbosity) ? `Verb=${p.verbosity}` : '',
     ].filter(Boolean);
 
     return {
