@@ -31,6 +31,8 @@ import {
     REASONING_EFFORT_OPTIONS,
 } from './prompts.js';
 import {
+    DEFAULT_HUD_ORDER,
+    sanitizeHudOrder,
     sanitizeCustomFields,
     sanitizeCustomModules,
     resolveHudSchema,
@@ -43,7 +45,7 @@ import {
     sanitizePacerState,
 } from './pacer.js';
 
-export const VERSION = '0.4.6';
+export const VERSION = '0.4.7';
 export const INHERIT = 'inherit';
 
 /**
@@ -256,7 +258,8 @@ export const DEFAULT_OPPOSITION = Object.freeze({
 });
 
 export const DEFAULT_HUD_CUSTOM = Object.freeze({
-    modules: { scene: true, vibe: false, rpg: false },
+    modules: { scene: true, vibe: false, rpg: false, custom: false },
+    order: [...DEFAULT_HUD_ORDER],
     fields: [],
 });
 
@@ -392,9 +395,18 @@ export function sanitizeOpposition(raw) {
 
 export function sanitizeHudCustom(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
+    const fields = sanitizeCustomFields(src.fields);
+    const rawMods = sanitizeCustomModules(src.modules);
+    const customOn = rawMods.custom === undefined ? fields.length > 0 : Boolean(rawMods.custom);
     return {
-        modules: sanitizeCustomModules(src.modules),
-        fields: sanitizeCustomFields(src.fields),
+        modules: {
+            scene: Boolean(rawMods.scene),
+            vibe: Boolean(rawMods.vibe),
+            rpg: Boolean(rawMods.rpg),
+            custom: customOn,
+        },
+        order: sanitizeHudOrder(src.order),
+        fields,
     };
 }
 
@@ -586,23 +598,25 @@ export function resolveWorldData(botEntry, chatMeta) {
 export function resolveEffectiveHud({ settings, botEntry, chatMeta, resolved, builtinEngine } = {}) {
     const bundle = resolved?.effective?.hudBundle || 'off';
     const customCfg = chatMeta?.hudCustom || botEntry?.hudCustom || settings?.hudCustom || DEFAULT_HUD_CUSTOM;
+    const cleanCustom = sanitizeHudCustom(customCfg);
     const forceEnable = typeof chatMeta?.hudForceEnable === 'boolean'
         ? chatMeta.hudForceEnable
         : Boolean(botEntry?.hudForceEnable);
 
     const autoYielded = Boolean(builtinEngine?.detected) && !forceEnable && bundle !== 'off';
     const schema = autoYielded
-        ? resolveHudSchema({ bundle: 'off' })
+        ? resolveHudSchema({ bundle: 'off', customOrder: cleanCustom.order })
         : resolveHudSchema({
             bundle,
-            customModules: customCfg.modules,
-            customFields: customCfg.fields,
+            customModules: cleanCustom.modules,
+            customFields: cleanCustom.fields,
+            customOrder: cleanCustom.order,
         });
 
     return {
         schema,
         configuredBundle: bundle,
-        customCfg: sanitizeHudCustom(customCfg),
+        customCfg: cleanCustom,
         autoYielded,
         autoYieldReason: builtinEngine?.reason || '',
         forceEnable,

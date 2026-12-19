@@ -77,6 +77,25 @@ export function sanitizeCustomFields(raw) {
     return out;
 }
 
+export const DEFAULT_HUD_ORDER = Object.freeze(['scene', 'vibe', 'rpg', 'custom']);
+
+/** Sanitizes HUD module display order so all 4 module IDs appear once in valid order. */
+export function sanitizeHudOrder(raw) {
+    const out = [];
+    if (Array.isArray(raw)) {
+        for (const item of raw) {
+            const id = String(item ?? '').trim().toLowerCase();
+            if (DEFAULT_HUD_ORDER.includes(id) && !out.includes(id)) {
+                out.push(id);
+            }
+        }
+    }
+    for (const id of DEFAULT_HUD_ORDER) {
+        if (!out.includes(id)) out.push(id);
+    }
+    return out;
+}
+
 /** Sanitizes the custom module checklist used when hudBundle === 'custom'. */
 export function sanitizeCustomModules(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
@@ -84,49 +103,89 @@ export function sanitizeCustomModules(raw) {
         scene: src.scene !== false,
         vibe: Boolean(src.vibe),
         rpg: Boolean(src.rpg),
+        custom: src.custom === undefined ? undefined : Boolean(src.custom),
     };
 }
 
+/** Derives the active module booleans for a given bundle + custom config. */
+export function bundleToModuleFlags(bundle = 'off', customCfg = null) {
+    const cm = sanitizeCustomModules(customCfg?.modules);
+    const fields = sanitizeCustomFields(customCfg?.fields);
+    if (bundle === 'off') return { scene: false, vibe: false, rpg: false, custom: false };
+    if (bundle === 'scene') return { scene: true, vibe: false, rpg: false, custom: false };
+    if (bundle === 'romance') return { scene: true, vibe: true, rpg: false, custom: false };
+    if (bundle === 'rpg') return { scene: true, vibe: false, rpg: true, custom: false };
+    if (bundle === 'custom') {
+        const customOn = cm.custom === undefined ? fields.length > 0 : Boolean(cm.custom);
+        return { scene: Boolean(cm.scene), vibe: Boolean(cm.vibe), rpg: Boolean(cm.rpg), custom: customOn };
+    }
+    return { scene: false, vibe: false, rpg: false, custom: false };
+}
+
+/** Maps 4 independent module booleans back to the cleanest hudBundle value. */
+export function moduleFlagsToBundle(flags = {}) {
+    const scene = Boolean(flags.scene);
+    const vibe = Boolean(flags.vibe);
+    const rpg = Boolean(flags.rpg);
+    const custom = Boolean(flags.custom);
+    if (!scene && !vibe && !rpg && !custom) return 'off';
+    if (scene && !vibe && !rpg && !custom) return 'scene';
+    if (scene && vibe && !rpg && !custom) return 'romance';
+    if (scene && !vibe && rpg && !custom) return 'rpg';
+    // Any multi-combo (e.g. Romance + RPG together), non-scene combo, or Custom enabled -> 'custom'
+    return 'custom';
+}
+
 /**
- * Resolves active HUD schema from bundle + custom settings.
- * @param {{ bundle?: string, customModules?: any, customFields?: any[] }} cfg
+ * Resolves active HUD schema from bundle + custom settings (preserving module order).
+ * @param {{ bundle?: string, customModules?: any, customFields?: any[], customOrder?: string[] }} cfg
  */
-export function resolveHudSchema({ bundle = 'off', customModules, customFields } = {}) {
+export function resolveHudSchema({ bundle = 'off', customModules, customFields, customOrder } = {}) {
+    const order = sanitizeHudOrder(customOrder);
     if (!bundle || bundle === 'off') {
-        return { enabled: false, bundle: 'off', modules: [], customFields: [], keys: [] };
+        return { enabled: false, bundle: 'off', modules: [], customFields: [], order, keys: [] };
     }
 
-    let modules = [];
+    const active = new Set();
     let fields = [];
+    let customEnabled = false;
 
     if (bundle === 'scene') {
-        modules = ['scene'];
+        active.add('scene');
     } else if (bundle === 'romance') {
-        modules = ['scene', 'vibe'];
+        active.add('scene');
+        active.add('vibe');
     } else if (bundle === 'rpg') {
-        modules = ['scene', 'rpg'];
+        active.add('scene');
+        active.add('rpg');
     } else if (bundle === 'custom') {
         const cm = sanitizeCustomModules(customModules);
-        if (cm.scene) modules.push('scene');
-        if (cm.vibe) modules.push('vibe');
-        if (cm.rpg) modules.push('rpg');
-        fields = sanitizeCustomFields(customFields);
-        if (!modules.length && !fields.length) modules = ['scene'];
+        const allFields = sanitizeCustomFields(customFields);
+        customEnabled = cm.custom === undefined ? allFields.length > 0 : Boolean(cm.custom);
+        if (cm.scene) active.add('scene');
+        if (cm.vibe) active.add('vibe');
+        if (cm.rpg) active.add('rpg');
+        fields = customEnabled ? allFields : [];
+        if (!active.size && !fields.length && !customEnabled) active.add('scene');
     } else {
-        return { enabled: false, bundle: 'off', modules: [], customFields: [], keys: [] };
+        return { enabled: false, bundle: 'off', modules: [], customFields: [], order, keys: [] };
     }
 
+    const modules = order.filter(id => id !== 'custom' && active.has(id));
     const keys = [];
-    for (const m of modules) {
-        for (const k of HUD_MODULES[m].keys) {
-            if (!keys.includes(k)) keys.push(k);
+    for (const id of order) {
+        if (id === 'custom') {
+            for (const f of fields) {
+                if (!keys.includes(f.key)) keys.push(f.key);
+            }
+        } else if (active.has(id)) {
+            for (const k of HUD_MODULES[id].keys) {
+                if (!keys.includes(k)) keys.push(k);
+            }
         }
     }
-    for (const f of fields) {
-        if (!keys.includes(f.key)) keys.push(f.key);
-    }
 
-    return { enabled: true, bundle, modules, customFields: fields, keys };
+    return { enabled: true, bundle, modules, customFields: fields, order, keys };
 }
 
 /** Removes <think>/<thought>/<reasoning> blocks so HUD parsing ignores reasoning drafts. */
@@ -483,18 +542,18 @@ export function buildHudZoneAInstruction(schema) {
         '- Never mention raw numbers or `<hud>` keys inside the narrative prose.',
     ];
 
-    if (schema.modules.includes('scene')) {
-        lines.push('- Scene keys (snapshot): `loc` (location), `time` (in-story time & weather), `cast` (present characters, tag background ones as `(ambient)`), `pos` (physical staging/posture).');
-    }
-    if (schema.modules.includes('vibe')) {
-        lines.push('- Vibe keys (snapshot): `outfit` (current attire & condition), `mood` (scene/character emotional weather), `dist` (physical proximity), `note` (one concrete detail to keep steady).');
-    }
-    if (schema.modules.includes('rpg')) {
-        lines.push('- RPG keys: `hp` & `mp` (`cur/max` or `cur/max (±delta)`), `st` (status effects or `+`/`-`), `hand` (held item), `inv` (use `+item` / `-item` deltas only when inventory changes), `gold` (amount or `±delta`).');
-    }
-    if (schema.customFields.length) {
-        const desc = schema.customFields.map(f => `\`${f.key}\` (${f.label}: ${f.type})`).join(', ');
-        lines.push(`- Custom keys: ${desc}.`);
+    const order = Array.isArray(schema.order) && schema.order.length ? schema.order : DEFAULT_HUD_ORDER;
+    for (const id of order) {
+        if (id === 'scene' && schema.modules.includes('scene')) {
+            lines.push('- Scene keys (snapshot): `loc` (location), `time` (in-story time & weather), `cast` (present characters, tag background ones as `(ambient)`), `pos` (physical staging/posture).');
+        } else if (id === 'vibe' && schema.modules.includes('vibe')) {
+            lines.push('- Vibe keys (snapshot): `outfit` (current attire & condition), `mood` (scene/character emotional weather), `dist` (physical proximity), `note` (one concrete detail to keep steady).');
+        } else if (id === 'rpg' && schema.modules.includes('rpg')) {
+            lines.push('- RPG keys: `hp` & `mp` (`cur/max` or `cur/max (±delta)`), `st` (status effects or `+`/`-`), `hand` (held item), `inv` (use `+item` / `-item` deltas only when inventory changes), `gold` (amount or `±delta`).');
+        } else if (id === 'custom' && schema.customFields.length) {
+            const desc = schema.customFields.map(f => `\`${f.key}\` (${f.label}: ${f.type})`).join(', ');
+            lines.push(`- Custom keys: ${desc}.`);
+        }
     }
 
     return lines.join('\n');
@@ -508,42 +567,44 @@ export function formatCurrentSceneState(folded, schema) {
     if (!schema?.enabled || !schema.keys.length) return '';
 
     const rows = [];
+    const order = Array.isArray(schema.order) && schema.order.length ? schema.order : DEFAULT_HUD_ORDER;
 
     if (folded?.hasData) {
-        if (schema.modules.includes('scene')) {
-            const sc = folded.scene;
-            const castStr = [
-                ...sc.cast.active,
-                ...sc.cast.ambient.map(n => `${n} (ambient)`),
-            ].join(', ');
-            if (sc.loc) rows.push(`loc: ${sc.loc}`);
-            if (sc.time) rows.push(`time: ${sc.time}`);
-            if (castStr) rows.push(`cast: ${castStr}`);
-            if (sc.pos) rows.push(`pos: ${sc.pos}`);
-        }
-        if (schema.modules.includes('vibe')) {
-            const vb = folded.vibe;
-            if (vb.outfit) rows.push(`outfit: ${vb.outfit}`);
-            if (vb.mood) rows.push(`mood: ${vb.mood}`);
-            if (vb.dist) rows.push(`dist: ${vb.dist}`);
-            if (vb.note) rows.push(`note: ${vb.note}`);
-        }
-        if (schema.modules.includes('rpg')) {
-            const rp = folded.rpg;
-            if (rp.hp) rows.push(`hp: ${rp.hp.current}/${rp.hp.max}`);
-            if (rp.mp) rows.push(`mp: ${rp.mp.current}/${rp.mp.max}`);
-            if (rp.st.length) rows.push(`st: ${rp.st.join(', ')}`);
-            if (rp.hand) rows.push(`hand: ${rp.hand}`);
-            if (rp.inv.length) rows.push(`inv: ${rp.inv.join(', ')}`);
-            if (rp.gold) rows.push(`gold: ${rp.gold.value}${rp.gold.unit ? ' ' + rp.gold.unit : ''}`);
-        }
-        for (const f of schema.customFields) {
-            const val = folded.custom?.[f.key];
-            if (!val) continue;
-            if (f.type === 'bar') rows.push(`${f.key}: ${val.current}/${val.max}`);
-            else if (f.type === 'counter') rows.push(`${f.key}: ${val.value}${val.unit ? ' ' + val.unit : ''}`);
-            else if (f.type === 'list' && val.items?.length) rows.push(`${f.key}: ${val.items.join(', ')}`);
-            else if (f.type === 'text' && val.text) rows.push(`${f.key}: ${val.text}`);
+        for (const id of order) {
+            if (id === 'scene' && schema.modules.includes('scene')) {
+                const sc = folded.scene;
+                const castStr = [
+                    ...sc.cast.active,
+                    ...sc.cast.ambient.map(n => `${n} (ambient)`),
+                ].join(', ');
+                if (sc.loc) rows.push(`loc: ${sc.loc}`);
+                if (sc.time) rows.push(`time: ${sc.time}`);
+                if (castStr) rows.push(`cast: ${castStr}`);
+                if (sc.pos) rows.push(`pos: ${sc.pos}`);
+            } else if (id === 'vibe' && schema.modules.includes('vibe')) {
+                const vb = folded.vibe;
+                if (vb.outfit) rows.push(`outfit: ${vb.outfit}`);
+                if (vb.mood) rows.push(`mood: ${vb.mood}`);
+                if (vb.dist) rows.push(`dist: ${vb.dist}`);
+                if (vb.note) rows.push(`note: ${vb.note}`);
+            } else if (id === 'rpg' && schema.modules.includes('rpg')) {
+                const rp = folded.rpg;
+                if (rp.hp) rows.push(`hp: ${rp.hp.current}/${rp.hp.max}`);
+                if (rp.mp) rows.push(`mp: ${rp.mp.current}/${rp.mp.max}`);
+                if (rp.st.length) rows.push(`st: ${rp.st.join(', ')}`);
+                if (rp.hand) rows.push(`hand: ${rp.hand}`);
+                if (rp.inv.length) rows.push(`inv: ${rp.inv.join(', ')}`);
+                if (rp.gold) rows.push(`gold: ${rp.gold.value}${rp.gold.unit ? ' ' + rp.gold.unit : ''}`);
+            } else if (id === 'custom') {
+                for (const f of schema.customFields) {
+                    const val = folded.custom?.[f.key];
+                    if (!val) continue;
+                    if (f.type === 'bar') rows.push(`${f.key}: ${val.current}/${val.max}`);
+                    else if (f.type === 'counter') rows.push(`${f.key}: ${val.value}${val.unit ? ' ' + val.unit : ''}`);
+                    else if (f.type === 'list' && val.items?.length) rows.push(`${f.key}: ${val.items.join(', ')}`);
+                    else if (f.type === 'text' && val.text) rows.push(`${f.key}: ${val.text}`);
+                }
+            }
         }
     }
 
