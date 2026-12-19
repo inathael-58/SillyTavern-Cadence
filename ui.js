@@ -10,6 +10,7 @@ import {
     STANDARD_TAGS,
     INHERIT,
     getToggleOptionDesc,
+    resolveScopeDisplayValue,
     composeZoneA,
     composeZoneC,
     exportConfigBundle,
@@ -1372,7 +1373,13 @@ function renderRhythmTab(body, data) {
         const effRaw = resolved.raw[def.key];
         const effLabel = optionLabel(def.key, effRaw);
         const src = resolved.sources[def.key];
-        const activeDesc = getToggleOptionDesc(def.key, resolved.effective[def.key]);
+        const displayVal = resolveScopeDisplayValue(def.key, {
+            scope: activeScope,
+            globalToggles: s.global,
+            botToggles: botEntry?.toggles,
+            chatToggles: chatMeta?.toggles,
+        });
+        const activeDesc = getToggleOptionDesc(def.key, displayVal);
 
         return `
             <div class="cad-card cad-toggle-card">

@@ -43,7 +43,7 @@ import {
     sanitizePacerState,
 } from './pacer.js';
 
-export const VERSION = '0.4.5';
+export const VERSION = '0.4.6';
 export const INHERIT = 'inherit';
 
 /**
@@ -332,6 +332,24 @@ export function getToggleOptionDesc(key, value) {
     const def = TOGGLE_DEFS.find(d => d.key === key);
     const opt = def?.options?.find(o => o.value === value);
     return opt?.desc || '';
+}
+
+/**
+ * Resolves the toggle value displayed for the active editor scope without letting
+ * a narrower override (e.g. chat) mask the description while editing bot/global.
+ */
+export function resolveScopeDisplayValue(key, { scope = 'chat', globalToggles, botToggles, chatToggles } = {}) {
+    const gVal = globalToggles?.[key];
+    if (scope === 'global') return gVal;
+
+    const bVal = botToggles?.[key];
+    const hasBot = bVal != null && bVal !== '' && bVal !== INHERIT;
+    if (scope === 'bot') return hasBot ? bVal : gVal;
+
+    const cVal = chatToggles?.[key];
+    const hasChat = cVal != null && cVal !== '' && cVal !== INHERIT;
+    if (hasChat) return cVal;
+    return hasBot ? bVal : gVal;
 }
 
 /** Sanitizes a toggle layer (global has no 'inherit'; bot/chat default to 'inherit'). */

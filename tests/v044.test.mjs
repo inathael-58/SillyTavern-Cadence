@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     VERSION,
+    INHERIT,
     TOGGLE_DEFS,
     getToggleOptionDesc,
+    resolveScopeDisplayValue,
 } from '../lib.js';
 import { STYLE_PROMPTS, buildWorldGroundingBlock } from '../prompts.js';
 import { buildPreflightPrompts, parsePreflightResponse } from '../preflight.js';
@@ -96,4 +98,55 @@ test('v0.4.4 World Grounding UI uses auto-grow textareas in World tab and Pre-Fl
 
     assert.match(uiSrc, /bindAutoGrow\(body\)/);
     assert.match(cssSrc, /\.cad-textarea\.cad-autogrow/);
+});
+
+test('v0.4.6 resolveScopeDisplayValue matches active editor scope without chat override masking', () => {
+    const globalToggles = { writingStyle: 'card' };
+    const botToggles = { writingStyle: 'inner' };
+    const chatToggles = { writingStyle: 'lightnovel' };
+
+    // Explicit bot choice stays visible while editing bot even when chat overrides
+    assert.equal(
+        resolveScopeDisplayValue('writingStyle', { scope: 'bot', globalToggles, botToggles, chatToggles }),
+        'inner',
+    );
+    // Editing global always displays global even when bot/chat override
+    assert.equal(
+        resolveScopeDisplayValue('writingStyle', { scope: 'global', globalToggles, botToggles, chatToggles }),
+        'card',
+    );
+    // Editing chat displays chat override
+    assert.equal(
+        resolveScopeDisplayValue('writingStyle', { scope: 'chat', globalToggles, botToggles, chatToggles }),
+        'lightnovel',
+    );
+
+    // INHERIT falls back to parent layer
+    assert.equal(
+        resolveScopeDisplayValue('writingStyle', {
+            scope: 'bot',
+            globalToggles,
+            botToggles: { writingStyle: INHERIT },
+            chatToggles,
+        }),
+        'card',
+    );
+    assert.equal(
+        resolveScopeDisplayValue('writingStyle', {
+            scope: 'chat',
+            globalToggles,
+            botToggles,
+            chatToggles: { writingStyle: INHERIT },
+        }),
+        'inner',
+    );
+    assert.equal(
+        resolveScopeDisplayValue('writingStyle', {
+            scope: 'chat',
+            globalToggles,
+            botToggles: { writingStyle: INHERIT },
+            chatToggles: { writingStyle: INHERIT },
+        }),
+        'card',
+    );
 });

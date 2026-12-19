@@ -54,7 +54,6 @@ test('v0.4.5 brief reasoning directive and zero U+2014 in added rules', () => {
 test('v0.4.5 release parity across manifest.json, package.json, and lib.js', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.4.5');
-    assert.equal(manifest.version, '0.4.5');
-    assert.equal(pkg.version, '0.4.5');
+    assert.equal(manifest.version, VERSION);
+    assert.equal(pkg.version, VERSION);
 });
