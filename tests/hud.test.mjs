@@ -215,9 +215,12 @@ cast: เซราฟิน, {{user}}
         'cast: เซราฟิน, {{user}}',
     ]);
 
-    // Unclosed <hud> during streaming
+    // Unclosed <hud> at EOF is extracted in both streaming and final modes (v0.5.1)
     const streamingRaw = 'เธอยิ้มให้เบาๆ\n<hud>\nloc: ระเบียงไม้\nmood: อบอุ่น';
-    assert.equal(extractHudMaskLines(streamingRaw, { streaming: false }), null);
+    assert.deepEqual(extractHudMaskLines(streamingRaw, { streaming: false }), [
+        'loc: ระเบียงไม้',
+        'mood: อบอุ่น',
+    ]);
     assert.deepEqual(extractHudMaskLines(streamingRaw, { streaming: true }), [
         'loc: ระเบียงไม้',
         'mood: อบอุ่น',

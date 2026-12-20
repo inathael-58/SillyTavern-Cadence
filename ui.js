@@ -35,7 +35,10 @@ import {
     HUD_THEMES,
     getHudTheme,
     getHudThemeOrnamentHtml,
+    getHudMiniOrnamentHtml,
+    getHudSheetCrownHtml,
     getHudHeaderDividerHtml,
+    getHudHeaderEmblemHtml,
 } from './hud-themes.js';
 import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
 import {
@@ -442,7 +445,12 @@ export function mountSettings() {
     root.querySelector('#cad_set_enabled')?.addEventListener('change', e => {
         H.getSettings().enabled = Boolean(e.target.checked);
         H.saveSettings();
-        refreshSettingsDrawer();
+        if (typeof H.syncPresetStandby === 'function') {
+            H.syncPresetStandby();
+        } else {
+            H.renderLauncher?.();
+            refreshSettingsDrawer();
+        }
     });
 
     root.querySelector('#cad_set_autosampling')?.addEventListener('change', e => {
@@ -1020,9 +1028,10 @@ function ensureHudSheetElement() {
         <div class="cad-backdrop" data-cad-hud-backdrop></div>
         <div class="cad-hud-sheet" data-hud-theme="clean">
             <div class="cad-sheet-handle" aria-hidden="true"></div>
+            <div class="cad-hud-crown-slot" id="cad_hud_crown_slot"></div>
             <header class="cad-header cad-hud-header">
                 <div class="cad-title-wrap">
-                    <i class="fa-solid fa-gauge cad-brand-icon" aria-hidden="true"></i>
+                    <span id="cad_hud_emblem_slot">${getHudHeaderEmblemHtml(DEFAULT_HUD_THEME)}</span>
                     <div class="cad-title-col">
                         <div class="cad-title">HUD หน้าฉาก</div>
                         <div class="cad-subtitle" id="cad_hud_sub"></div>
@@ -1051,6 +1060,7 @@ function ensureHudSheetElement() {
 
     const sheet = el.querySelector('.cad-hud-sheet');
     bindHudSwipeDismiss(sheet, [
+        el.querySelector('#cad_hud_crown_slot'),
         el.querySelector('.cad-sheet-handle'),
         el.querySelector('.cad-hud-header'),
     ]);
@@ -1126,7 +1136,17 @@ function safeRenderHudSheet() {
         const { bot, beatMode, hud, hudState } = H.getCurrentResolved();
         const themeId = hud.theme || DEFAULT_HUD_THEME;
         const sheet = el.querySelector('.cad-hud-sheet');
-        if (sheet) sheet.dataset.hudTheme = themeId;
+        const crownHtml = getHudSheetCrownHtml(themeId);
+        if (sheet) {
+            sheet.dataset.hudTheme = themeId;
+            sheet.classList.toggle('has-crown', Boolean(crownHtml));
+        }
+
+        const crownSlot = el.querySelector('#cad_hud_crown_slot');
+        if (crownSlot) crownSlot.innerHTML = crownHtml;
+
+        const emblemSlot = el.querySelector('#cad_hud_emblem_slot');
+        if (emblemSlot) emblemSlot.innerHTML = getHudHeaderEmblemHtml(themeId);
 
         const sub = el.querySelector('#cad_hud_sub');
         if (sub) {
@@ -2948,12 +2968,15 @@ function renderHudTab(body, data) {
 
     const themeGridHtml = HUD_THEMES.map(t => {
         const isSelected = displayTheme === t.id;
+        const miniBadge = t.id === 'oriental'
+            ? '<span class="cad-theme-mini-seal">記</span>'
+            : '<span class="cad-theme-mini-dot"></span>';
         return `
             <button type="button" class="cad-theme-swatch ${isSelected ? 'is-active' : ''}" data-cad-hud-theme="${esc(t.id)}">
                 <div class="cad-theme-mini" data-hud-theme="${esc(t.id)}" aria-hidden="true">
-                    ${getHudThemeOrnamentHtml(t.id)}
+                    ${getHudMiniOrnamentHtml(t.id)}
                     <div class="cad-theme-mini-head">
-                        <span class="cad-theme-mini-dot"></span>
+                        ${miniBadge}
                         <span class="cad-theme-mini-line"></span>
                     </div>
                     <div class="cad-theme-mini-bar"><span class="cad-theme-mini-fill"></span></div>

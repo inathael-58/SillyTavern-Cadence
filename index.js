@@ -28,6 +28,7 @@ import {
     detectOocRefusal,
     sliceChatForCurrentTurn,
     inspectActivePresetForCadence,
+    shouldCadenceBeActive,
     applyCadenceToPromptMessages,
     makePromptAnchor,
     applyModelSamplingToSettings,
@@ -117,7 +118,10 @@ let chatObserverRoot = null;
 let isMaskingDom = false;
 let maskMicroScheduled = false;
 let maskRafId = 0;
+let maskDelayedTimers = [];
 let pendingSamplingTurn = null;
+let lastTurnApplied = false;
+let lastPresetSig = '';
 let remoteVersion = null;
 let forceAdultFrameNextTurn = false;
 let forceIntimateRetryNextTurn = false;
@@ -182,6 +186,43 @@ function getPresetStatus() {
     const c = ctx();
     const oai = c.chatCompletionSettings || c.oai_settings || null;
     return inspectActivePresetForCadence(oai);
+}
+
+const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}`;
+
+function isCadenceActiveOnPreset() {
+    return shouldCadenceBeActive({
+        enabled: Boolean(getSettings().enabled),
+        presetStatus: getPresetStatus(),
+    });
+}
+
+function syncPresetStandby({ forceReset = false } = {}) {
+    const preset = getPresetStatus();
+    const nextSig = presetSignature(preset);
+    const presetChanged = nextSig !== lastPresetSig;
+    lastPresetSig = nextSig;
+
+    if (presetChanged || forceReset) {
+        resetLastTrace();
+    }
+
+    const active = isCadenceActiveOnPreset();
+    if (!active) {
+        if (isHudSheetOpen()) closeHudSheet();
+        lastOocRefusal = null;
+        forceAdultFrameNextTurn = false;
+        forceIntimateRetryNextTurn = false;
+        pendingSamplingTurn = null;
+        lastTurnApplied = false;
+    } else if (presetChanged) {
+        lastTurnApplied = false;
+    }
+
+    renderLauncher();
+    ensureChatMaskObserver();
+    scheduleFinalHudMask();
+    refreshUI();
 }
 
 // ───────────────────────── state & context helpers ─────────────────────────
@@ -357,6 +398,10 @@ function getSwipeContext(rawChat, genType) {
 }
 
 async function cleanRetryOocRefusal() {
+    if (!isCadenceActiveOnPreset()) {
+        globalThis.toastr?.info('Cadence อยู่ในโหมดสแตนด์บายบนพรีเซตนี้ — ยกเลิกการลบและเจนใหม่', 'Cadence', { timeOut: 2600 });
+        return false;
+    }
     const c = ctx();
     const chat = Array.isArray(c.chat) ? c.chat : [];
     if (!chat.length) return false;
@@ -593,23 +638,60 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
 
     const directChildren = [...mesTextEl.children];
     if (directChildren.length) {
+        const SKIP_TRAILING_TAGS = new Set(['DETAILS', 'IFRAME', 'STYLE', 'SCRIPT', 'DIV', 'SECTION', 'ASIDE']);
         let matchedAny = false;
+        let inspectedBeforeMatch = 0;
+
         for (let i = directChildren.length - 1; i >= 0; i--) {
             const child = directChildren[i];
             if (child.classList.contains('cad-hud-masked')) continue;
             const tag = (child.tagName || '').toUpperCase();
+            if (tag === 'STYLE' || tag === 'SCRIPT') continue;
             const t = (child.textContent || '').trim();
-            if (!t) continue;
-
-            // Skip trailing extension elements (<details>, <iframe>) before hitting the HUD block
-            if (!matchedAny && (tag === 'DETAILS' || tag === 'IFRAME')) {
+            if (!t) {
+                if (!matchedAny && (tag.includes('-') || SKIP_TRAILING_TAGS.has(tag))) continue;
                 continue;
             }
 
+            // Whole child matches HUD (covers <p>, <blockquote>, <ul>, <li>, and split <em>/<strong> via textContent)
             if (isDomTextPartOfHud(t, rawHudLines, { streaming })) {
                 child.classList.add('cad-hud-masked');
                 matchedAny = true;
                 continue;
+            }
+
+            // Handle Showdown wrapping HUD lines inside <blockquote> or <ul>/<ol>/<li>
+            if (tag === 'BLOCKQUOTE' || tag === 'UL' || tag === 'OL') {
+                const innerKids = [...child.children];
+                let innerMatched = false;
+                for (let k = innerKids.length - 1; k >= 0; k--) {
+                    const kid = innerKids[k];
+                    if (kid.classList.contains('cad-hud-masked')) continue;
+                    const kt = (kid.textContent || '').trim();
+                    if (!kt) continue;
+                    if (isDomTextPartOfHud(kt, rawHudLines, { streaming })) {
+                        kid.classList.add('cad-hud-masked');
+                        innerMatched = true;
+                        continue;
+                    }
+                    if (maskTrailingHudNodesInElement(kid, rawHudLines, { streaming })) {
+                        innerMatched = true;
+                        if (!(kid.textContent || '').trim()) {
+                            kid.classList.add('cad-hud-masked');
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if (innerMatched) {
+                    matchedAny = true;
+                    const hasVisibleKid = innerKids.some(k => !k.classList.contains('cad-hud-masked') && (k.textContent || '').trim());
+                    if (!hasVisibleKid) {
+                        child.classList.add('cad-hud-masked');
+                        continue;
+                    }
+                    break;
+                }
             }
 
             // Mixed paragraph (story prose + <br> + HUD lines in the same <p>): strip trailing HUD nodes only
@@ -620,8 +702,22 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
                     child.classList.add('cad-hud-masked');
                     continue;
                 }
+                break;
             }
-            // Stop walking upward immediately at the first non-HUD prose element so prose above is never touched
+
+            // Before hitting the HUD block, skip custom web components (e.g. <grimoire-journal>),
+            // non-prose extension wrappers, and up to 6 trailing non-empty direct children (e.g. bot <grim> block)
+            if (!matchedAny) {
+                if (tag.includes('-') || SKIP_TRAILING_TAGS.has(tag)) {
+                    continue;
+                }
+                inspectedBeforeMatch++;
+                if (inspectedBeforeMatch < 6) {
+                    continue;
+                }
+            }
+
+            // Stop walking upward once prose above the matched HUD block is reached
             break;
         }
     } else {
@@ -644,16 +740,53 @@ function maskTrailingHudNodesInElement(el, rawHudLines, { streaming = false } = 
     let removedAny = false;
     const nodes = [...el.childNodes];
 
-    for (let i = nodes.length - 1; i >= 0; i--) {
+    let i = nodes.length - 1;
+    while (i >= 0) {
         const node = nodes[i];
+        if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains('cad-hud-masked')) {
+            i--;
+            continue;
+        }
+        if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'BR') {
+            if (removedAny) node.classList.add('cad-hud-masked');
+            i--;
+            continue;
+        }
+        if (node.nodeType === Node.TEXT_NODE && !(node.nodeValue || '').trim()) {
+            i--;
+            continue;
+        }
+
+        // First try grouping the whole trailing inline segment up to the nearest preceding <br>
+        // (handles Showdown splitting a single HUD line across <em>/<strong> and text nodes)
+        let segStart = i;
+        while (segStart > 0) {
+            const prev = nodes[segStart - 1];
+            if (prev.nodeType === Node.ELEMENT_NODE && prev.tagName === 'BR') break;
+            segStart--;
+        }
+        if (segStart < i) {
+            const segNodes = nodes.slice(segStart, i + 1).filter(n => !(n.nodeType === Node.ELEMENT_NODE && n.classList.contains('cad-hud-masked')));
+            const segText = segNodes.map(n => n.textContent || '').join('').trim();
+            if (segText && isDomTextPartOfHud(segText, rawHudLines, { streaming })) {
+                for (const sn of segNodes) {
+                    if (sn.nodeType === Node.TEXT_NODE) sn.nodeValue = '';
+                    else if (sn.nodeType === Node.ELEMENT_NODE) sn.classList.add('cad-hud-masked');
+                }
+                removedAny = true;
+                hidePrecedingBreak(nodes, segStart);
+                i = segStart - 1;
+                continue;
+            }
+        }
+
         if (node.nodeType === Node.TEXT_NODE) {
             const val = node.nodeValue || '';
-            if (!val.trim()) continue;
-
             if (isDomTextPartOfHud(val, rawHudLines, { streaming })) {
                 node.nodeValue = '';
                 removedAny = true;
                 hidePrecedingBreak(nodes, i);
+                i--;
                 continue;
             }
 
@@ -678,19 +811,20 @@ function maskTrailingHudNodesInElement(el, rawHudLines, { streaming = false } = 
             }
             break;
         } else if (node.nodeType === Node.ELEMENT_NODE) {
-            if (node.classList.contains('cad-hud-masked')) continue;
-            if (node.tagName === 'BR') {
-                if (removedAny) node.classList.add('cad-hud-masked');
+            const t = (node.textContent || '').trim();
+            if (!t) {
+                i--;
                 continue;
             }
-            const t = (node.textContent || '').trim();
-            if (!t) continue;
             if (isDomTextPartOfHud(t, rawHudLines, { streaming })) {
                 node.classList.add('cad-hud-masked');
                 removedAny = true;
                 hidePrecedingBreak(nodes, i);
+                i--;
                 continue;
             }
+            break;
+        } else {
             break;
         }
     }
@@ -784,12 +918,25 @@ function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
     }
 }
 
+function clearMaskDelayedTimers() {
+    for (const id of maskDelayedTimers) clearTimeout(id);
+    maskDelayedTimers = [];
+}
+
 function scheduleFinalHudMask() {
+    clearMaskDelayedTimers();
     maskVisibleChatMessages({ streaming: false });
     if (typeof globalThis.requestAnimationFrame === 'function') {
         globalThis.requestAnimationFrame(() => {
             maskVisibleChatMessages({ streaming: false });
         });
+    }
+    for (const delay of [180, 550]) {
+        const tid = setTimeout(() => {
+            maskDelayedTimers = maskDelayedTimers.filter(x => x !== tid);
+            maskVisibleChatMessages({ streaming: false });
+        }, delay);
+        maskDelayedTimers.push(tid);
     }
 }
 
@@ -1030,6 +1177,7 @@ function onChatCompletionPromptReady(data) {
         if (isDry) return;
 
         if (res.applied) {
+            lastTurnApplied = true;
             lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
             lastPacerStatus = { ...pacerRes };
             lastAdaptiveReasoning = adaptiveRes;
@@ -1088,6 +1236,7 @@ function onChatCompletionPromptReady(data) {
             };
         } else {
             // Guard yielded: keep clean yielded state without leaking unapplied Anti-Rut / Reasoning / Pacer
+            lastTurnApplied = false;
             pendingSamplingTurn = null;
             lastAntiRut = {
                 status: 'yielded',
@@ -1191,29 +1340,35 @@ function onMessageReceived() {
     if (genQuiet) return;
     isGenerating = false;
     liveStreamRaw = '';
+    ensureChatMaskObserver();
     scheduleFinalHudMask();
 
-    // Bounce one-shot deepThinkNext back to false after a real reply
-    const cm = getChatMeta({ create: false });
-    if (cm?.deepThinkNext) {
-        cm.deepThinkNext = false;
-        saveChatMeta();
-        diagnostics?.diag('deepThink one-shot -> false');
+    const wasCadenceTurn = isCadenceActiveOnPreset() && lastTurnApplied;
+    lastTurnApplied = false;
+
+    if (wasCadenceTurn) {
+        // Bounce one-shot deepThinkNext back to false after a real Cadence reply
+        const cm = getChatMeta({ create: false });
+        if (cm?.deepThinkNext) {
+            cm.deepThinkNext = false;
+            saveChatMeta();
+            diagnostics?.diag('deepThink one-shot -> false');
+        }
+
+        const current = getBeatMode();
+        const next = nextBeatModeAfterReply(current);
+        if (next !== current) {
+            setBeatMode(next, { silent: true });
+            diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
+        }
     }
 
-    const current = getBeatMode();
-    const next = nextBeatModeAfterReply(current);
-    if (next !== current) {
-        setBeatMode(next, { silent: true });
-        diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
-    }
-
-    // OOC Refusal Guard check on the latest bot message
+    // OOC Refusal Guard check on the latest bot message (strictly on active Cadence turns)
     const s = getSettings();
     const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
     const lastIdx = chat.length - 1;
     const lastMsg = lastIdx >= 0 ? chat[lastIdx] : null;
-    if (s.enabled && s.oocGuard && lastMsg && !lastMsg.is_user && !lastMsg.is_system) {
+    if (s.enabled && s.oocGuard && wasCadenceTurn && lastMsg && !lastMsg.is_user && !lastMsg.is_system) {
         const check = detectOocRefusal(lastMsg.mes);
         if (check.refused) {
             lastOocRefusal = {
@@ -1252,6 +1407,7 @@ function onMessageReceived() {
 }
 
 function onChatTimelineChanged() {
+    ensureChatMaskObserver();
     scheduleFinalHudMask();
     updateLauncher();
     refreshUI();
@@ -1448,6 +1604,7 @@ function init() {
         renderLauncher,
         updateLauncher,
         resetLauncherPos,
+        syncPresetStandby,
         getPalette: () => themePalette,
         checkVersion,
         inheritToken: INHERIT,
@@ -1456,6 +1613,7 @@ function init() {
     initLauncher({
         settings: getSettings,
         save: saveSettings,
+        isVisible: () => Boolean(getSettings().launcher) && isCadenceActiveOnPreset(),
         open: () => {
             const { hud } = getCurrentResolved();
             if (hud.schema.enabled) openHudSheet();
@@ -1476,13 +1634,12 @@ function init() {
 
     mountSettings();
     mountWandMenu();
+    lastPresetSig = presetSignature(getPresetStatus());
     renderLauncher();
     registerCommands();
     maskVisibleChatMessages({ streaming: false });
     ensureChatMaskObserver();
 
-    const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}`;
-    let lastPresetSig = presetSignature(getPresetStatus());
     let settingsRefreshTimer = null;
     let profileRefreshTimer = null;
 
@@ -1501,11 +1658,12 @@ function init() {
                 liveStreamRaw = '';
                 if (!genQuiet) {
                     isGenerating = true;
+                    lastTurnApplied = false;
                     ensureChatMaskObserver();
 
                     // Intercept Regenerate / Swipe on an OOC refusal message to strip OOC corpse & arm Adult Frame
                     const s = getSettings();
-                    if (s.enabled && s.oocGuard && (currentGenType === 'regenerate' || currentGenType === 'swipe')) {
+                    if (s.enabled && s.oocGuard && isCadenceActiveOnPreset() && (currentGenType === 'regenerate' || currentGenType === 'swipe')) {
                         const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
                         const lastMsg = chat.length ? chat[chat.length - 1] : null;
                         if (lastMsg && !lastMsg.is_user && !lastMsg.is_system && detectOocRefusal(lastMsg.mes).refused) {
@@ -1574,9 +1732,7 @@ function init() {
         }
         if (E.OAI_PRESET_CHANGED_AFTER) {
             eventSource.on(E.OAI_PRESET_CHANGED_AFTER, () => {
-                resetLastTrace();
-                lastPresetSig = presetSignature(getPresetStatus());
-                refreshUI();
+                syncPresetStandby({ forceReset: true });
             });
         }
         if (E.CONNECTION_PROFILE_LOADED) {
@@ -1584,9 +1740,7 @@ function init() {
                 if (profileRefreshTimer) clearTimeout(profileRefreshTimer);
                 profileRefreshTimer = setTimeout(() => {
                     profileRefreshTimer = null;
-                    resetLastTrace();
-                    lastPresetSig = presetSignature(getPresetStatus());
-                    refreshUI();
+                    syncPresetStandby({ forceReset: true });
                 }, 120);
             });
         }
@@ -1597,9 +1751,7 @@ function init() {
                     settingsRefreshTimer = null;
                     const nextSig = presetSignature(getPresetStatus());
                     if (nextSig !== lastPresetSig) {
-                        lastPresetSig = nextSig;
-                        resetLastTrace();
-                        refreshUI();
+                        syncPresetStandby({ forceReset: true });
                     }
                 }, 180);
             });
@@ -1611,16 +1763,12 @@ function init() {
                 currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
+                lastTurnApplied = false;
                 forceAdultFrameNextTurn = false;
                 forceIntimateRetryNextTurn = false;
                 lastOocRefusal = null;
                 oocAutoRetryCount = 0;
-                resetLastTrace();
-                lastPresetSig = presetSignature(getPresetStatus());
-                ensureChatMaskObserver();
-                scheduleFinalHudMask();
-                updateLauncher();
-                refreshUI();
+                syncPresetStandby({ forceReset: true });
                 checkVersion();
             });
         }

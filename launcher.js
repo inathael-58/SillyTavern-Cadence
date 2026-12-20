@@ -65,6 +65,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  *   title: () => string,
  *   getPalette?: () => any,
  *   onPaletteChange?: (fn: () => void) => void,
+ *   isVisible?: () => boolean,
  * }}
  */
 let host = null;
@@ -262,7 +263,8 @@ export function updateLauncher() {
 export function renderLauncher() {
     if (!host) return;
     let el = document.getElementById(ID);
-    if (!host.settings().launcher) {
+    const visible = typeof host.isVisible === 'function' ? host.isVisible() : Boolean(host.settings().launcher);
+    if (!visible) {
         clearIdleTimer();
         el?.remove();
         return;

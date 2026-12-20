@@ -628,13 +628,13 @@ export function maskHudTextForDisplay(text, { streaming = false } = {}) {
 
 /**
  * Extracts non-empty lines from the LAST <hud> block in raw message text (outside thinking tags).
+ * Supports both closed `<hud>...</hud>` and unclosed `<hud>...$` at EOF (even when `streaming: false`)
+ * so truncated or unclosed trailing HUD blocks are still masked.
  * Returns `null` when no <hud> block exists so DOM masking never guesses on normal prose.
  */
 export function extractHudMaskLines(rawText, { streaming = false } = {}) {
     const visible = stripThinkingBlocks(rawText);
-    const re = streaming
-        ? /<hud\b[^>]*>([\s\S]*?)(?:<\/hud>|$)/gi
-        : /<hud\b[^>]*>([\s\S]*?)<\/hud>/gi;
+    const re = /<hud\b[^>]*>([\s\S]*?)(?:<\/hud>|$)/gi;
 
     let last = null;
     let match;
@@ -647,19 +647,47 @@ export function extractHudMaskLines(rawText, { streaming = false } = {}) {
         .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
         .replace(/\n?\s*(?:```|~~~)\s*$/i, '');
 
-    return cleaned
+    const baseLines = cleaned
         .split(/\r?\n/)
         .map(line => line.trim())
         .filter(line => line.length > 0 && !/^(?:```|~~~)[a-z0-9_-]*$/i.test(line));
+
+    const out = [];
+    const seen = new Set();
+    const pushUnique = s => {
+        const trimmed = s.trim();
+        if (!trimmed || seen.has(trimmed)) return;
+        seen.add(trimmed);
+        out.push(trimmed);
+    };
+
+    for (const line of baseLines) {
+        pushUnique(line);
+        if (line.includes('|')) {
+            for (const part of line.split('|')) {
+                pushUnique(part);
+            }
+        }
+    }
+
+    return out;
 }
 
 /**
- * Normalizes text for DOMPurify-safe HUD line comparison (strips Markdown markers Showdown may remove).
+ * Normalizes text for DOMPurify-safe HUD line comparison (strips Markdown markers
+ * and normalizes typographic transforms performed by Showdown / ST renderers).
  */
 export function normalizeForHudMatch(text) {
     return String(text ?? '')
+        .replace(/[\u201c\u201d]/g, '"')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/\u2026/g, '...')
+        .replace(/[\u2013\u2014]/g, '-')
+        .replace(/\u00a0/g, ' ')
         .replace(/[*_~`]/g, '')
         .replace(/\s+/g, ' ')
+        .replace(/\s*:\s*/g, ': ')
+        .replace(/\s*\|\s*/g, ' | ')
         .trim()
         .toLowerCase();
 }
