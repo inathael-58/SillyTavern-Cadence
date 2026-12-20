@@ -12,6 +12,7 @@ import { floatColors } from './float-colors.js';
 export const LAUNCH_POS_DEFAULT = Object.freeze({ x: 1, y: 0.48, edge: 'right' });
 export const LAUNCH_SIZE = Object.freeze({ min: 28, max: 64, def: 44 });
 export const LAUNCH_OPACITY = Object.freeze({ min: 20, max: 100, def: 88 });
+export const LAUNCH_ICON_SCALE = Object.freeze({ min: 50, max: 150, step: 5, def: 100 });
 
 export const LAUNCH_SHAPES = Object.freeze([
     Object.freeze({ id: 'circle', label: 'วงกลม' }),
@@ -104,11 +105,13 @@ export function launcherLook(s) {
     const idleDim = s?.launcherIdleDim !== false;
     const badge = BADGE_IDS.has(s?.launcherBadge) ? s.launcherBadge : 'dot';
     const icon = ICON_BY_ID.has(s?.launcherIcon) ? s.launcherIcon : 'beat';
+    const rawIconScale = s?.launcherIconScale != null && s?.launcherIconScale !== '' ? Number(s.launcherIconScale) : NaN;
+    const iconScale = Number.isFinite(rawIconScale) ? clamp(Math.round(rawIconScale), LAUNCH_ICON_SCALE.min, LAUNCH_ICON_SCALE.max) : LAUNCH_ICON_SCALE.def;
     const colorMode = s?.launcherColorMode === 'custom' ? 'custom' : 'auto';
     const bgColor = colorMode === 'custom' && s?.launcherBgColor ? String(s.launcherBgColor) : '';
     const fgColor = colorMode === 'custom' && s?.launcherFgColor ? String(s.launcherFgColor) : '';
 
-    return { size, shape, surface, opacity, idleDim, badge, icon, colorMode, bgColor, fgColor };
+    return { size, shape, surface, opacity, idleDim, badge, icon, iconScale, colorMode, bgColor, fgColor };
 }
 
 export function launcherEdge(s) {
@@ -136,6 +139,7 @@ export function applyLauncherLook(el, s, modeId, palette = null) {
     el.style.setProperty('--cad-launch-size', `${look.size}px`);
     el.style.setProperty('--cad-launch-opacity', baseOpacity.toFixed(2));
     el.style.setProperty('--cad-launch-idle-opacity', idleOpacity.toFixed(2));
+    el.style.setProperty('--cad-launch-icon-scale', (look.iconScale / 100).toFixed(2));
 
     el.dataset.shape = look.shape;
     el.dataset.surface = look.surface;

@@ -49,7 +49,7 @@ import {
     HUD_THEMES,
 } from './hud-themes.js';
 
-export const VERSION = '0.5.2';
+export const VERSION = '0.5.3';
 export const INHERIT = 'inherit';
 
 /**
@@ -352,6 +352,7 @@ export const DEFAULTS = Object.freeze({
     launcherIdleDim: true,       // boolean: dim after 4s idle
     launcherBadge: 'dot',        // 'dot' | 'label' | 'none'
     launcherIcon: 'beat',        // 'beat' | 'wave' | 'feather' | 'bookmark' | 'compass' | 'music' | 'sliders'
+    launcherIconScale: 100,      // integer 50..150 (%)
     launcherColorMode: 'auto',   // 'auto' | 'custom'
     launcherBgColor: '',         // CSS hex color when custom (e.g. '#222026'), '' when auto
     launcherFgColor: '',         // CSS hex color when custom, '' when auto
@@ -587,6 +588,7 @@ export function sanitizeSettings(raw) {
 
     const rawSize = src.launcherSize != null && src.launcherSize !== '' ? Number(src.launcherSize) : NaN;
     const rawOpacity = src.launcherOpacity != null && src.launcherOpacity !== '' ? Number(src.launcherOpacity) : NaN;
+    const rawIconScale = src.launcherIconScale != null && src.launcherIconScale !== '' ? Number(src.launcherIconScale) : NaN;
     const scanLimitNum = Number(src.scanCharLimit);
     return {
         enabled: src.enabled !== false,
@@ -605,6 +607,7 @@ export function sanitizeSettings(raw) {
         launcherIdleDim: src.launcherIdleDim !== false,
         launcherBadge: VALID_LAUNCHER_BADGES.has(src.launcherBadge) ? src.launcherBadge : DEFAULTS.launcherBadge,
         launcherIcon: VALID_LAUNCHER_ICONS.has(src.launcherIcon) ? src.launcherIcon : DEFAULTS.launcherIcon,
+        launcherIconScale: Number.isFinite(rawIconScale) ? Math.min(150, Math.max(50, Math.round(rawIconScale))) : DEFAULTS.launcherIconScale,
         launcherColorMode: src.launcherColorMode === 'custom' ? 'custom' : 'auto',
         launcherBgColor: sanitizeHexColor(src.launcherBgColor),
         launcherFgColor: sanitizeHexColor(src.launcherFgColor),
