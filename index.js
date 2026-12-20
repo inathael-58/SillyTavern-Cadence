@@ -33,6 +33,7 @@ import {
     makePromptAnchor,
     applyModelSamplingToSettings,
     collectBotTagNames,
+    buildPublicWorldContext,
 } from './lib.js';
 import {
     buildAdultHandshakeMessages,
@@ -55,6 +56,7 @@ import {
 } from './antirut.js';
 import { evaluateAutoPacer } from './pacer.js';
 import {
+    stripBotCodeNoise,
     buildScanPacket,
     buildPreflightPrompts,
     parsePreflightResponse,
@@ -496,6 +498,50 @@ function emitOppositionUpdated(opposition) {
             depth: opposition.depth,
             seed: opposition.ouroboros_seed_en || null,
         });
+    } catch { /* ignore */ }
+}
+
+function getWorldContext(botKey) {
+    const c = ctx();
+    const s = getSettings();
+    const curBot = currentBotInfo();
+    const requestedKey = String(botKey ?? '').trim();
+    const targetKey = requestedKey || curBot.key;
+    const isCurrent = Boolean(targetKey && targetKey === curBot.key);
+
+    let targetChar = isCurrent ? curBot.char : null;
+    if (!targetChar && targetKey && Array.isArray(c.characters)) {
+        targetChar = c.characters.find(ch => ch?.avatar === targetKey) || null;
+    }
+
+    const botName = targetChar?.name || (isCurrent ? curBot.name : targetKey);
+    const botEntry = getBotEntry(targetKey, { create: false });
+    const chatMeta = isCurrent ? getChatMeta({ create: false }) : null;
+    const resolved = resolveEffectiveConfig({
+        global: s.global,
+        bot: botEntry?.toggles,
+        chat: chatMeta?.toggles,
+        modelName: currentModelName(),
+    });
+    const world = resolveWorldData(botEntry, chatMeta);
+    const tags = targetChar
+        ? collectBotTagNames({ tagMap: c.tagMap, tags: c.tags, char: targetChar })
+        : [];
+
+    return buildPublicWorldContext({
+        botKey: targetKey,
+        botName,
+        resolved,
+        world,
+        tags,
+    });
+}
+
+function emitPreflightSaved(botKey) {
+    try {
+        const key = String(botKey || currentBotInfo().key || '');
+        const context = getWorldContext(key);
+        ctx().eventSource?.emit?.('cadence:preflight_saved', { botKey: key, context });
     } catch { /* ignore */ }
 }
 
@@ -1596,6 +1642,7 @@ function init() {
         toggleBotCardTag,
         applyCardTagChanges,
         emitOppositionUpdated,
+        emitPreflightSaved,
         listConnectionProfiles,
         runLocalPreScan,
         runPreflightProfiler,
@@ -1781,6 +1828,7 @@ function init() {
         version: VERSION,
         open: openOverlay,
         close: closeOverlay,
+        openPreflight: () => openOverlay('world', 'preflight'),
         openHud: openHudSheet,
         closeHud: closeHudSheet,
         isHudOpen: isHudSheetOpen,
@@ -1790,6 +1838,8 @@ function init() {
         setDeepThinkNext,
         getBeatSignal: () => beatModeSignal(getBeatMode()),
         getOppositionSeed,
+        getWorldContext,
+        stripBotCodeNoise,
         isOuroborosPresent,
         getAntiRutStatus: () => ({ ...lastAntiRut }),
         getPacerStatus: () => ({ ...lastPacerStatus }),
