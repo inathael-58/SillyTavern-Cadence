@@ -279,6 +279,13 @@ export function mountSettings() {
                         <input type="checkbox" id="cad_set_autopacer">
                         <span>Auto-Pacer ปล่อยปมอัตโนมัติเมื่อไม่ใช้ Ouroboros</span>
                     </label>
+                    <div class="cad-field">
+                        <label class="cad-check-row">
+                            <input type="checkbox" id="cad_set_autochoreography">
+                            <span>Auto intimacy choreography</span>
+                        </label>
+                        <small class="cad-hint">Inject posture variety in Auto mode during intimate scenes</small>
+                    </div>
                     <label class="cad-check-row">
                         <input type="checkbox" id="cad_set_oocguard">
                         <span>OOC Refusal Guard (ตรวจจับและช่วยลบซาก OOC)</span>
@@ -487,6 +494,12 @@ export function mountSettings() {
         refreshSettingsDrawer();
     });
 
+    root.querySelector('#cad_set_autochoreography')?.addEventListener('change', e => {
+        H.getSettings().autoChoreography = Boolean(e.target.checked);
+        H.saveSettings();
+        refreshSettingsDrawer();
+    });
+
     root.querySelector('#cad_set_oocguard')?.addEventListener('change', e => {
         H.getSettings().oocGuard = Boolean(e.target.checked);
         H.saveSettings();
@@ -669,6 +682,7 @@ export function refreshSettingsDrawer() {
     setChecked('#cad_set_thinking', s.thinkingHygiene);
     setChecked('#cad_set_freshswipe', s.freshSwipe);
     setChecked('#cad_set_autopacer', s.autoPacer);
+    setChecked('#cad_set_autochoreography', s.autoChoreography);
     setChecked('#cad_set_oocguard', s.oocGuard);
     setChecked('#cad_set_oocautoretry', s.autoRetryOoc);
     setChecked('#cad_set_launcher', s.launcher);
@@ -2025,6 +2039,8 @@ function renderRhythmTab(body, data) {
             applyAntiClinicalGuard: Boolean(adaptive?.applyAntiClinicalGuard),
             adultFrameActive,
             isStrategicIntimacy: Boolean(adaptive?.isStrategicIntimacy),
+            autoChoreography: s.autoChoreography,
+            recentMessages: H.getRecentMessages?.() || [],
         });
         previewHtml = `
             <div class="cad-card cad-preview-card">

@@ -9,6 +9,8 @@ import {
     SENTINEL_A_TOKENS,
     SENTINEL_C_TOKENS,
     CORE_PROMPT,
+    EPISTEMIC_BOUNDARY_PROMPT,
+    PHYSICAL_CONTINUITY_PROMPT,
     THINKING_HYGIENE_PROMPT,
     THINKING_ZONE_C_ANCHOR,
     ANTI_CLINICAL_GUARD,
@@ -24,6 +26,7 @@ import {
     LENGTH_PROMPTS,
     POV_PROMPTS,
     BEAT_MODE_PROMPTS,
+    LUST_CHOREOGRAPHY_BLOCK,
     buildWorldGroundingBlock,
     MODEL_FAMILIES,
     PROVIDER_SAMPLING,
@@ -48,8 +51,11 @@ import {
     DEFAULT_HUD_THEME,
     HUD_THEMES,
 } from './hud-themes.js';
+import {
+    detectIntimacySignal,
+} from './intimacy-detector.js';
 
-export const VERSION = '0.5.4';
+export const VERSION = '0.5.5';
 export const INHERIT = 'inherit';
 
 /**
@@ -344,6 +350,7 @@ export const DEFAULTS = Object.freeze({
     autoRetryOoc: false,
     freshSwipe: true,
     autoPacer: true,
+    autoChoreography: true,
     launcher: true,
     launcherSize: 44,            // integer 28..64 (px)
     launcherShape: 'circle',     // 'circle' | 'squircle' | 'pill' | 'drop' | 'edge-tab' | 'rail'
@@ -599,6 +606,7 @@ export function sanitizeSettings(raw) {
         autoRetryOoc: Boolean(src.autoRetryOoc),
         freshSwipe: src.freshSwipe !== false,
         autoPacer: src.autoPacer !== false,
+        autoChoreography: src.autoChoreography !== false,
         launcher: src.launcher !== false,
         launcherSize: Number.isFinite(rawSize) ? Math.min(64, Math.max(28, Math.round(rawSize))) : DEFAULTS.launcherSize,
         launcherShape: sanitizeLauncherShape(src.launcherShape),
@@ -768,7 +776,7 @@ function resolveAdapterSpec(eff) {
  */
 export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene = true, hudSchema = null } = {}) {
     const eff = resolved.effective;
-    const blocks = [CORE_PROMPT];
+    const blocks = [CORE_PROMPT, EPISTEMIC_BOUNDARY_PROMPT, PHYSICAL_CONTINUITY_PROMPT];
 
     if (thinkingHygiene) {
         blocks.push(THINKING_HYGIENE_PROMPT);
@@ -810,8 +818,8 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
 
 /**
  * Composes Zone C (Dynamic Tail — safe to change per turn without invalidating Zone A/B cache).
- * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Craft Reminder]
- * -> [Power-Play Subtext] -> [Literary Craft Focus] -> extraBlocks.
+ * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Lust Choreography]
+ * -> [Craft Reminder] -> [Power-Play Subtext] -> [Literary Craft Focus] -> extraBlocks.
  */
 export function composeZoneC(
     resolved,
@@ -823,6 +831,8 @@ export function composeZoneC(
         applyAntiClinicalGuard = false,
         adultFrameActive = false,
         isStrategicIntimacy = false,
+        autoChoreography = true,
+        recentMessages = null,
     } = {},
 ) {
     const eff = resolved.effective;
@@ -833,6 +843,12 @@ export function composeZoneC(
 
     const beatText = BEAT_MODE_PROMPTS[beatMode] || '';
     if (beatText) blocks.push(beatText);
+
+    const shouldInjectChoreography = beatMode === 'lust'
+        || (beatMode === 'auto' && autoChoreography === true && detectIntimacySignal(recentMessages));
+    if (shouldInjectChoreography && LUST_CHOREOGRAPHY_BLOCK) {
+        blocks.push(LUST_CHOREOGRAPHY_BLOCK);
+    }
 
     const gateParts = [];
     const adapterSpec = resolveAdapterSpec(eff);

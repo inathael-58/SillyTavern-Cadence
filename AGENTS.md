@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.4** · default branch `main` · handoff written 2026-12-20.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.5** · default branch `main` · handoff written 2026-12-20.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,10 +27,11 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.4"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.5"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
-- `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
+- `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
+- `intimacy-detector.js` — Pure two-tier Thai/English intimacy signal detector (`detectIntimacySignal`, `sanitizeForIntimacyDetection`) over the 2 most recent non-system messages for Auto-mode choreography soft-trigger.
 - `hud.js` — Pure Phase 2 `<hud>` tolerant parser, fold engine, Zone A/C formatters, EOF-safe & raw-guided DOMPurify-safe masks (`extractHudMaskLines`, `normalizeForHudMatch`, `isDomTextPartOfHud`), Cache-Safe API strip, and Auto-Yield detector.
 - `hud-themes.js` — Pure v0.5.0 crafted HUD theme registry (`clean`, `fantasy`, `oriental`, `romcom`, `gothic`), sanitizers, and minimal inline SVG ornaments.
 - `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and Lust pause.
@@ -45,7 +46,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -73,6 +74,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-20 Add Zone A Epistemic Boundary & Physical Continuity guardrails, Zone C `LUST_CHOREOGRAPHY_BLOCK` (Lust mode + Auto-mode two-tier `intimacy-detector.js` soft-trigger), and `autoChoreography` settings toggle (0.5.5)
 - 2026-12-20 Exact 1:1 Studio SVG & CSS Sync across all 4 crafted Day/Night HUD themes (Oriental 5-lantern cloud-ribbon crown, gnarled plum blossoms, hanging Chinese knots & circular lattice medallions; Romcom peeking animals, stretching tabby cat, bunny, Shima Enaga & washi tape; Fantasy grimoire compass star & gem vials; Gothic Victorian ribbed arch filigree, rosary, lancet window & layered velvet roses) with zero `<defs>/<use>` IDs and full WebKit fixed-root safety (0.5.4)
 - 2026-12-20 Verified 4-Theme HUD Artwork (self-contained Oriental fretwork crown/plum/pagoda/Ruyi cloud, Romcom restored Washi Tape + Shima Enaga bird, Fantasy Dark-Mode brass/gem vial lift, Gothic cathedral spear-arch/filigree/rosary/lancet window/layered botanical roses with zero `<defs>/<use>` IDs), Dark-Mode contrast elevation across all 4 craft themes, and Floating Launcher center icon scale (`launcherIconScale` 50%–150% slider + `--cad-launch-icon-scale`) (0.5.3)
 - 2026-12-20 Illustrated Oriental & Kawaii Romcom HUD Craft (`getHudCardArtHtml`, `getHudSheetFooterHtml`, multi-pigment Day/Night palettes, 团寿/祥云/红梅/山水 scroll art, 5 peeking kawaii animals + ribbon bows + mascots) and Crystal-Clear Floating Launcher Studio (sticky preview dock, mock chat backdrop, edge-dock rail, idle-dim test, Auto→Drive auto-switch, descriptive tiles, zero-jump in-place updates) (0.5.2)
