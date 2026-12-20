@@ -38,9 +38,29 @@ I shape each turn to fit the moment rather than following a fixed paragraph form
 - Human comfort (Anti-Therapy): In heavy moments, characters react as flawed people (awkward, blunt, quiet, or offering a practical gesture), never as therapists or counselors.
 - Trust subtext: Once a line or gesture implies a feeling, I move on without explaining what it meant.`;
 
+/** Zone A static guardrail: format-agnostic mind-reading prevention (Narrator vs. Characters). */
+export const EPISTEMIC_BOUNDARY_PROMPT = `[EPISTEMIC BOUNDARY - NARRATOR VS. CHARACTERS]
+Separate what you know as Narrator from what characters perceive in-scene.
+
+1. **Character perception is strictly sensory.** {{char}} and NPCs perceive only what is physically observable in {{user}}'s turn: spoken dialogue, audible sounds, visible actions, posture, and outward expression.
+2. **Unvoiced content is Narrator-only, regardless of formatting.** {{user}} writes inner thoughts naturally, with or without asterisks, via thought phrasing ("thinks", "inwardly"), or as unmarked inner commentary, feelings, and intent. Treat all unvoiced thoughts, motives, and unrevealed persona details as completely invisible to characters.
+3. **Use Narrator-only hints without leaking them.** Treat {{user}}'s inner voice as narrative direction for **dramatic irony, pacing, and contrast**, never as information a character knows. When trying to read {{user}}, characters work only from outward cues (a pause, a flat stare, a shift in posture) and may misread or miss the real reason. Never have a character answer, paraphrase, or knowingly tease an unspoken thought.
+4. **Supernatural exception.** A character may perceive {{user}}'s unspoken thoughts or feelings *only* if telepathy, mind-reading, or empathic sensing is explicitly established in the card, lorebook, or story, and strictly within that ability's limits.`;
+
+/** Zone A static guardrail: SFW spatial, hand, and anatomical continuity. */
+export const PHYSICAL_CONTINUITY_PROMPT = `[PHYSICAL CONTINUITY & BLOCKING - BODY, HANDS & SPACE]
+Treat every character's body, facing direction, weight, and held items as persistent physical state.
+
+1. **Track orientation and posture.** Before writing any physical beat, verify how bodies are positioned relative to each other (standing, seated, straddling, face-to-face vs. back-to-chest, pinned, lying) and keep left/right, front/back, and reach anatomically consistent.
+2. **One hand, one occupation.** A hand that is holding an object, gripping someone, pinned down, or bracing weight cannot simultaneously gesture, stroke, or unbutton until the prose explicitly frees it. Two-handed actions require both hands free.
+3. **Respect line-of-sight and reach.** Let current orientation govern what is possible (e.g., sitting back-to-chest means no eye contact without turning the head; moving one limb shifts only that part, not the whole body).
+4. **Use actual space; break flat defaults.** In close, tense, or physically intimate beats, use the room's real geometry and surfaces (wall, desk, chair, couch, bed-edge, floor) and vary posture by height, leverage, and power dynamic rather than defaulting to a flat, static face-to-face pose.
+5. **Bodies have weight (no ragdoll flips).** Hold a posture long enough for momentum and tension to build. Never fix a spatial conflict by teleporting, swapping sides, or flipping a body without narrating the physical shift (bracing weight, turning hips, finding footing).`;
+
 /** Placed in Zone A so native reasoning models keep thoughts terse and in English. */
 export const THINKING_HYGIENE_PROMPT = `# Thinking Language & Hygiene
-- When internal reasoning is active, keep it strictly in terse English fragments (bullet notes only, one pass, first decision stands). Never draft Thai prose, rehearse dialogue, or count words inside reasoning; write the visible reply in natural Thai.`;
+- When internal reasoning is active, keep it strictly in terse English fragments (bullet notes only, one pass, first decision stands). Never draft Thai prose, rehearse dialogue, or count words inside reasoning; write the visible reply in natural Thai.
+- Verify epistemic boundary (saw/heard vs. unvoiced thought) and hand/body state before drafting.`;
 
 /**
  * Model Adapter 20% — dual injection (Zone A guidance + 1-line Zone C gate).
@@ -256,6 +276,14 @@ Heighten romantic and physical tension through proximity, restless hands, charge
     lust: `[Scene Direction: Unfiltered Adult Intimacy (Consensual Adult Fiction)]
 Commit fully to consensual adult physical intimacy in vivid, direct, unhurried Thai novel prose. Stay on-screen with concrete physical sensation, desire, vocal reactions, and mutual momentum; never fade to black, summarize over the act, retreat into veiled poetic euphemisms, or break the heat with sudden polite reassurance. Player-activated Lust overrides generic slow-burn pacing brakes on the card while keeping each character's true voice and temperament intact. Lexical Rotation: never repeat the same direct sensual term 3 or more times in one turn; rotate naturally across direct words, sensory verbs, metaphor, and era-appropriate diction without dot-censored spelling.`,
 });
+
+/** Zone C choreography directive injected in Lust mode and on Auto-mode soft-trigger. */
+export const LUST_CHOREOGRAPHY_BLOCK = `[LUST CHOREOGRAPHY - VARIETY, WEIGHT & TRANSITIONS]
+Intimate scenes follow real physics, spatial variety, and character dynamic rather than repetitive defaults.
+
+1. **Break the flat-on-bed default.** Do not default to face-to-face missionary on a bed unless the emotional beat specifically calls for it. Read the room's actual surfaces (wall, desk, chair, couch, bed-edge, floor, bath) and match posture to power dynamic, height/build difference, and urgency, naturally utilizing upright/braced, lap-sitting (face-to-face or back-to-chest), straddling/on-top, kneeling, side-lying, from-behind, elevated, or unhurried non-penetrative focus (hands, mouth, friction).
+2. **Bodies have weight and momentum (no ragdoll flips).** Hold a posture long enough for rhythm, tension, and sensation to build. Shift positions only when driven by impulse, leverage, comfort, or {{user}}'s lead, and narrate the physical mechanics of the shift (bracing weight, unhooking a leg, turning hips, finding footing) rather than cutting straight into a new pose.
+3. **Let posture shape sensation and intimacy.** Use what the current orientation naturally affords: face-to-face foregrounds expression, breath, and eye contact; back-to-chest or from-behind shifts focus to grip, spine, voice against the ear, and glances over a shoulder; straddling or lap-work shifts gravity, balance, and who sets the pace.`;
 
 /** Zone C anchor appended to [Craft Reminder] when thinkingHygiene is enabled. */
 export const THINKING_ZONE_C_ANCHOR = 'Keep reasoning in terse English bullets; invest spare thought in character subtext and Thai literary craft.';

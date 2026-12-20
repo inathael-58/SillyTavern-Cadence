@@ -1160,6 +1160,8 @@ function onChatCompletionPromptReady(data) {
             applyAntiClinicalGuard: adaptiveRes.applyAntiClinicalGuard,
             adultFrameActive,
             isStrategicIntimacy: adaptiveRes.isStrategicIntimacy,
+            autoChoreography: s.autoChoreography,
+            recentMessages: chatForTurn,
         });
 
         const presetInfo = getPresetStatus();
@@ -1579,6 +1581,7 @@ function init() {
         getChatMeta,
         saveChatMeta,
         getCurrentResolved,
+        getRecentMessages: () => (Array.isArray(ctx().chat) ? ctx().chat : []),
         getPresetStatus,
         getBeatMode,
         setBeatMode,

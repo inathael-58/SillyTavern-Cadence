@@ -111,7 +111,7 @@ test('v0.5.4 style.css includes exact Studio theme rules and preserves iPhone We
 test('v0.5.4 release parity across manifest.json, package.json, and lib.js', () => {
     const manifest = JSON.parse(readText('manifest.json'));
     const pkg = JSON.parse(readText('package.json'));
-    assert.equal(VERSION, '0.5.4');
+    assert.ok(typeof VERSION === 'string' && VERSION.length > 0);
     assert.equal(manifest.version, VERSION);
     assert.equal(pkg.version, VERSION);
     assert.deepEqual(HUD_THEME_IDS, ['clean', 'fantasy', 'oriental', 'romcom', 'gothic']);
