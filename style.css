@@ -1078,7 +1078,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 
 .cad-hud-crown svg {
     width: 100%;
-    max-width: 280px;
+    max-width: 360px;
     height: auto;
     display: block;
 }
@@ -1110,8 +1110,8 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     width: 28px;
     height: 28px;
     border-radius: 2px; /* slop-ok: square vermilion seal stamp */
-    border: 1.5px solid var(--cad-accent);
-    box-shadow: inset 0 0 0 1.5px var(--cad-surface), inset 0 0 0 2.5px var(--cad-accent);
+    border: 1px solid var(--cad-accent);
+    box-shadow: inset 0 0 0 2px var(--cad-surface), inset 0 0 0 3px var(--cad-accent);
     background: var(--cad-accent);
     color: var(--cad-on-accent);
     font-family: Georgia, 'Noto Serif Thai', serif;
@@ -1154,7 +1154,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 
 .cad-hud-divider svg {
     width: 100%;
-    max-width: 260px;
+    max-width: 320px;
     height: auto;
     display: block;
 }
@@ -1171,6 +1171,11 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     position: relative;
 }
 
+.cad-hud-card > :not(.cad-orn):not(.cad-card-art):not(.cad-rc-bow) {
+    position: relative;
+    z-index: 2;
+}
+
 .cad-orn {
     position: absolute;
     color: var(--cad-line);
@@ -1183,6 +1188,73 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 .cad-orn-tr { top: 4px; right: 4px; }
 .cad-orn-bl { bottom: 4px; left: 4px; }
 .cad-orn-br { bottom: 4px; right: 4px; }
+
+.cad-card-art {
+    position: absolute;
+    pointer-events: none;
+    line-height: 0;
+    z-index: 1;
+}
+
+.cad-or-art-tr {
+    top: 2px;
+    right: 6px;
+    opacity: 0.82;
+}
+
+.cad-or-art-br {
+    bottom: 2px;
+    right: 6px;
+    opacity: 0.28;
+}
+
+html:not([data-cad-scheme="light"]) .cad-or-art-br {
+    opacity: 0.24;
+}
+
+.cad-rc-bow {
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    margin-left: -23px;
+    pointer-events: none;
+    line-height: 0;
+    z-index: 3;
+}
+
+.cad-rc-mascot {
+    bottom: 4px;
+    right: 10px;
+    opacity: 0.9;
+}
+
+.cad-hud-footer-wrap {
+    position: relative;
+    border-radius: var(--cad-r-ctl);
+    overflow: hidden;
+    padding-top: 2px;
+}
+
+.cad-hud-footer-wrap .cad-hud-meta {
+    position: relative;
+    z-index: 2;
+}
+
+.cad-hud-footer-art {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    line-height: 0;
+    z-index: 1;
+}
+
+.cad-hud-footer-art svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
 
 .cad-scene-banner {
     display: flex;
@@ -1579,22 +1651,114 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 }
 
 /* ───────────────────────── Launcher Customizer UI ───────────────────────── */
+.cad-launch-sticky-dock {
+    position: sticky;
+    top: -12px;
+    z-index: 4;
+    background: var(--cad-surface);
+    padding: 4px 0 8px;
+    border-bottom: 1px solid var(--cad-line);
+    margin: -4px 0 2px;
+}
+
+.cad-launch-preview-card {
+    gap: 8px;
+}
+
+.cad-launch-summary {
+    font-size: 0.74em;
+    font-weight: 600;
+    color: var(--cad-muted);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
 .cad-launch-stage {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 96px;
+    min-height: 108px;
     padding: 16px;
     border-radius: var(--cad-r-ctl);
-    border: 1px dashed var(--cad-line);
-    background: var(--cad-surface);
+    border: 1px solid var(--cad-line);
+    background: color-mix(in srgb, var(--cad-fg) 6%, var(--cad-surface));
     overflow: hidden;
 }
 
+.cad-launch-stage.is-edge-docked {
+    justify-content: flex-end;
+    padding-right: 0;
+}
+
+.cad-launch-mock-chat {
+    position: absolute;
+    inset: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.cad-mock-msg {
+    max-width: 82%;
+    padding: 6px 9px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--cad-surface2) 86%, var(--cad-accent) 14%);
+    border: 1px solid color-mix(in srgb, var(--cad-line) 75%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    opacity: 0.78;
+}
+
+.cad-mock-msg-user {
+    align-self: flex-end;
+    background: color-mix(in srgb, var(--cad-accent) 18%, var(--cad-surface2));
+}
+
+.cad-mock-name {
+    font-size: 0.68em;
+    font-weight: 700;
+    color: var(--cad-accent-text);
+}
+
+.cad-mock-line {
+    font-size: 0.72em;
+    line-height: 1.3;
+    color: var(--cad-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cad-launch-edge-rail {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 3px;
+    background: color-mix(in srgb, var(--cad-accent) 45%, var(--cad-line));
+    pointer-events: none;
+    z-index: 2;
+}
+
 .cad-launch-preview {
+    position: relative;
+    z-index: 3;
     opacity: var(--cad-launch-opacity, 0.88);
     cursor: default;
+}
+
+.cad-launch-preview.is-idle {
+    opacity: var(--cad-launch-idle-opacity, 0.36);
+}
+
+.cad-launch-autoswitch-hint {
+    text-align: center;
+    color: var(--cad-accent-text);
 }
 
 .cad-lp-beat-row {
@@ -1605,6 +1769,9 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 }
 
 .cad-lp-beat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     padding: 4px 9px;
     border-radius: var(--cad-r-pill);
     border: 1px solid var(--cad-line);
@@ -1619,6 +1786,10 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     background: var(--cad-accent);
     border-color: var(--cad-accent);
     color: var(--cad-on-accent);
+}
+
+.cad-lp-idle-chip {
+    border-style: dashed;
 }
 
 .cad-tile-grid {
@@ -1640,7 +1811,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     padding: 10px 6px;
     border-radius: var(--cad-r-ctl);
     border: 1px solid var(--cad-line);
@@ -1660,9 +1831,58 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 
 .cad-tile-label {
     font-size: 0.78em;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.25;
     overflow-wrap: anywhere;
+}
+
+.cad-tile-desc {
+    font-size: 0.68em;
+    line-height: 1.28;
+    color: var(--cad-muted);
+    overflow-wrap: anywhere;
+}
+
+/* Mini visual badge glyphs */
+.cad-badge-glyph {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid var(--cad-fg);
+    background: var(--cad-surface2);
+    box-sizing: border-box;
+}
+
+.cad-badge-glyph-dot .cad-bg-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cad-accent);
+    border: 1.5px solid var(--cad-surface);
+}
+
+.cad-badge-glyph-label .cad-bg-pill {
+    position: absolute;
+    bottom: -5px;
+    padding: 1px 4px;
+    border-radius: 999px;
+    background: var(--cad-accent);
+    color: var(--cad-on-accent);
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.cad-badge-glyph-none {
+    border-color: var(--cad-accent);
+    border-width: 2px;
 }
 
 /* Mini CSS shape glyphs */
@@ -2053,63 +2273,89 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
     transform: rotate(45deg);
 }
 
-/* 3. Oriental (หมึกและชาด — Xuan Scroll & Vermilion Seal) */
+/* 3. Oriental (หมึกและชาด — Authentic Xuan Scroll, Vermilion Seal & Mountain Ink-Wash) */
 html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
-    --cad-surface: #f3efe5; /* slop-ok: oriental day xuan paper */
-    --cad-surface2: #ebe4d5; /* slop-ok: oriental day inner scroll */
-    --cad-fg: #22201e; /* slop-ok: oriental day sumi ink */
-    --cad-muted: #5b554d; /* slop-ok: oriental day muted ink */
-    --cad-line: #8c806d; /* slop-ok: oriental day ink-wash line */
-    --cad-accent: #a83226; /* slop-ok: oriental day vermilion seal */
-    --cad-accent-text: #962a20; /* slop-ok: oriental day vermilion text */
-    --cad-on-accent: #fdfaf5; /* slop-ok: oriental day on-accent */
+    --cad-surface: #f5f0e5; /* slop-ok: oriental day xuan paper */
+    --cad-surface2: #f8f4ea; /* slop-ok: oriental day clean inner paper */
+    --cad-fg: #26211d; /* slop-ok: oriental day sumi ink */
+    --cad-muted: #6e6255; /* slop-ok: oriental day muted ink */
+    --cad-line: #b8a386; /* slop-ok: oriental day antique bronze-ink */
+    --cad-accent: #a83328; /* slop-ok: oriental day vermilion seal */
+    --cad-accent-text: #942a20; /* slop-ok: oriental day vermilion text */
+    --cad-on-accent: #fdfaf4; /* slop-ok: oriental day on-accent */
+    --cad-or-ink: #8e775a; /* slop-ok: oriental day ink pigment */
+    --cad-or-jade: #627d73; /* slop-ok: oriental day jade pigment */
+    --cad-or-red: #b53a2d; /* slop-ok: oriental day plum/vermilion pigment */
+    --cad-or-mist: #cfc3ae; /* slop-ok: oriental day ink-wash mist */
 }
 html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
-    --cad-surface: #151517; /* slop-ok: oriental night black lacquer */
-    --cad-surface2: #1d1c20; /* slop-ok: oriental night inner scroll */
-    --cad-fg: #ece7dd; /* slop-ok: oriental night rice-paper ink */
-    --cad-muted: #aea69a; /* slop-ok: oriental night muted ink */
-    --cad-line: #696157; /* slop-ok: oriental night bronze line */
-    --cad-accent: #c84b3c; /* slop-ok: oriental night cinnabar seal */
-    --cad-accent-text: #e26d5f; /* slop-ok: oriental night cinnabar text */
-    --cad-on-accent: #fffaf5; /* slop-ok: oriental night on-accent */
+    --cad-surface: #161517; /* slop-ok: oriental night black lacquer */
+    --cad-surface2: #1e1c20; /* slop-ok: oriental night inner scroll */
+    --cad-fg: #ece5d8; /* slop-ok: oriental night rice-paper ink */
+    --cad-muted: #a89d8e; /* slop-ok: oriental night muted ink */
+    --cad-line: #6b5c48; /* slop-ok: oriental night bronze line */
+    --cad-accent: #c94c3d; /* slop-ok: oriental night cinnabar seal */
+    --cad-accent-text: #e26b5c; /* slop-ok: oriental night cinnabar text */
+    --cad-on-accent: #fffaf4; /* slop-ok: oriental night on-accent */
+    --cad-or-ink: #9e8768; /* slop-ok: oriental night ink pigment */
+    --cad-or-jade: #5a8275; /* slop-ok: oriental night jade pigment */
+    --cad-or-red: #cf5243; /* slop-ok: oriental night plum/vermilion pigment */
+    --cad-or-mist: #343038; /* slop-ok: oriental night ink-wash mist */
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
     background-color: var(--cad-surface);
-    background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--cad-fg) 7%, transparent) 0 1px, transparent 1px 28px);
+    background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--cad-or-ink) 8%, transparent) 0 1px, transparent 1px 28px);
     color: var(--cad-fg);
     border-color: var(--cad-line);
 }
 .cad-hud-sheet[data-hud-theme="oriental"] {
-    border-top: 2px solid var(--cad-accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cad-line) 55%, transparent);
+    border-top: 2px solid var(--cad-or-ink);
+    box-shadow: inset 0 0 24px color-mix(in srgb, var(--cad-or-mist) 30%, transparent);
+}
+.cad-hud-sheet[data-hud-theme="oriental"] .cad-hud-crown {
+    color: var(--cad-or-ink);
+    padding: 6px 10px 0;
 }
 .cad-hud-sheet[data-hud-theme="oriental"] .cad-hud-header,
 .cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-bar {
     background: transparent;
 }
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-chip {
-    border-radius: 2px; /* slop-ok: carved bamboo/jade tally */
+.cad-hud-sheet[data-hud-theme="oriental"] .cad-hud-header .cad-icon-btn {
+    background: var(--cad-surface2);
     border: 1px solid var(--cad-line);
-    box-shadow: inset 0 0 0 2px var(--cad-surface), inset 0 0 0 3px color-mix(in srgb, var(--cad-line) 35%, transparent);
+    color: var(--cad-fg);
+    border-radius: 3px; /* slop-ok: scroll action plaque */
+}
+.cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-chip {
+    border-radius: 6px; /* slop-ok: Chinese notched-corner plaque */
+    border: 1px solid var(--cad-line);
+    box-shadow: inset 0 0 0 2px var(--cad-surface), inset 0 0 0 3px color-mix(in srgb, var(--cad-or-ink) 35%, transparent);
     background: var(--cad-surface2);
 }
 .cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-chip.is-active {
     background: var(--cad-accent);
     color: var(--cad-on-accent);
     border-color: var(--cad-accent);
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cad-on-accent) 28%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cad-on-accent) 32%, transparent);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card {
     background: var(--cad-surface2);
     border-radius: 2px; /* slop-ok: crisp manuscript frame */
     border: 1px solid var(--cad-line);
-    border-top: 2px solid var(--cad-accent);
-    padding: 18px 18px;
+    padding: 20px 20px 22px;
+    overflow: hidden;
 }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn {
+    color: var(--cad-or-ink);
+    opacity: 0.92;
+}
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-tl { top: -1px; left: -1px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-tr { top: -1px; right: -1px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-bl { bottom: -1px; left: -1px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-br { bottom: -1px; right: -1px; }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card .cad-card-title {
-    padding: 0 12px 6px;
-    border-bottom: 1px solid var(--cad-line);
+    padding: 0 22px 6px 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--cad-line) 72%, transparent);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card .cad-card-title i {
     display: inline-flex;
@@ -2118,9 +2364,9 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
     width: 20px;
     height: 20px;
     font-size: 0.78em;
-    border: 1.5px solid var(--cad-accent);
+    border: 1px solid var(--cad-or-red);
     border-radius: 2px; /* slop-ok: vermilion seal stamp */
-    background: color-mix(in srgb, var(--cad-accent) 12%, var(--cad-surface));
+    background: color-mix(in srgb, var(--cad-or-red) 12%, var(--cad-surface));
     color: var(--cad-accent-text);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time {
@@ -2146,12 +2392,13 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
     background: var(--cad-surface);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-chip-cast-active {
-    border-left: 3px solid var(--cad-accent);
+    border-left: 3px solid var(--cad-or-red);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-vibe-note {
     border-radius: 2px;
-    border-left: 3px double var(--cad-accent);
-    background: var(--cad-surface);
+    border: 1px solid color-mix(in srgb, var(--cad-line) 55%, transparent);
+    border-left: 2.5px solid var(--cad-or-red);
+    background: color-mix(in srgb, var(--cad-or-mist) 18%, var(--cad-surface));
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-track {
     height: 8px;
@@ -2162,48 +2409,64 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-fill {
     height: 100%;
     border-radius: 1px;
-    border-right: 2px solid var(--cad-fg);
+    border-right: 2px solid var(--cad-or-jade);
 }
 .cad-theme-mini[data-hud-theme="oriental"] {
     border-radius: 2px;
-    border-top: 2px solid var(--cad-accent);
+    border-top: 2px solid var(--cad-or-red);
 }
 .cad-theme-mini[data-hud-theme="oriental"] .cad-theme-mini-bar,
 .cad-theme-mini[data-hud-theme="oriental"] .cad-theme-mini-fill {
     border-radius: 1px;
 }
 
-/* 4. Romcom (สมุดรอมคอม — Cute Sticker & Washi-Tape Diary) */
+/* 4. Romcom (สมุดรอมคอม — Genuine Japanese Kawaii Animal & Ribbon Stationery) */
 html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
-    --cad-surface: #fffaf4; /* slop-ok: romcom day milk-cream diary */
-    --cad-surface2: #ffffff; /* slop-ok: romcom day crisp note card */
-    --cad-fg: #3b2c2a; /* slop-ok: romcom day cocoa ink */
-    --cad-muted: #6e5652; /* slop-ok: romcom day muted ink */
-    --cad-line: #b58086; /* slop-ok: romcom day blush stitch line */
-    --cad-accent: #b9495a; /* slop-ok: romcom day rose-coral sticker */
-    --cad-accent-text: #a13a4b; /* slop-ok: romcom day rose text */
+    --cad-surface: #fff9f5; /* slop-ok: romcom day warm milk-cream */
+    --cad-surface2: #fffdfd; /* slop-ok: romcom day clean stationery card */
+    --cad-fg: #4a3533; /* slop-ok: romcom day soft cocoa ink */
+    --cad-muted: #8c6e6b; /* slop-ok: romcom day muted cocoa */
+    --cad-line: #eabec4; /* slop-ok: romcom day soft sakura rose */
+    --cad-accent: #d46273; /* slop-ok: romcom day warm rose accent */
+    --cad-accent-text: #b84a5b; /* slop-ok: romcom day rose text */
     --cad-on-accent: #ffffff; /* slop-ok: romcom day on-accent */
+    --cad-rc-ink: #6e504b; /* slop-ok: romcom day kawaii outline ink */
+    --cad-rc-cream: #fffdf9; /* slop-ok: romcom day kawaii cream fill */
+    --cad-rc-peach: #eab387; /* slop-ok: romcom day shiba/chick peach */
+    --cad-rc-pink: #f4b6c2; /* slop-ok: romcom day sakura ribbon pink */
+    --cad-rc-blush: #fce6ea; /* slop-ok: romcom day soft blush box */
+    --cad-rc-caramel: #c88d68; /* slop-ok: romcom day calico caramel */
 }
 html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
-    --cad-surface: #201a24; /* slop-ok: romcom night twilight berry */
-    --cad-surface2: #2b2230; /* slop-ok: romcom night note card */
-    --cad-fg: #f3eaf0; /* slop-ok: romcom night warm cream ink */
-    --cad-muted: #c2aebc; /* slop-ok: romcom night muted ink */
-    --cad-line: #755c6e; /* slop-ok: romcom night dusty rose line */
-    --cad-accent: #e07b8d; /* slop-ok: romcom night petal coral accent */
-    --cad-accent-text: #eb93a3; /* slop-ok: romcom night petal text */
-    --cad-on-accent: #1d151b; /* slop-ok: romcom night on-accent */
+    --cad-surface: #211a23; /* slop-ok: romcom night cozy twilight plum */
+    --cad-surface2: #2b222e; /* slop-ok: romcom night stationery card */
+    --cad-fg: #f5ebf0; /* slop-ok: romcom night warm cream ink */
+    --cad-muted: #bda6b3; /* slop-ok: romcom night muted ink */
+    --cad-line: #6b4e5f; /* slop-ok: romcom night sakura dusk line */
+    --cad-accent: #e07b8e; /* slop-ok: romcom night petal rose accent */
+    --cad-accent-text: #ee97a8; /* slop-ok: romcom night petal text */
+    --cad-on-accent: #1d141a; /* slop-ok: romcom night on-accent */
+    --cad-rc-ink: #e8d5dc; /* slop-ok: romcom night kawaii outline ink */
+    --cad-rc-cream: #3b2f3e; /* slop-ok: romcom night kawaii cream fill */
+    --cad-rc-peach: #c99272; /* slop-ok: romcom night shiba/chick peach */
+    --cad-rc-pink: #cf7b8e; /* slop-ok: romcom night sakura ribbon pink */
+    --cad-rc-blush: #382838; /* slop-ok: romcom night soft blush box */
+    --cad-rc-caramel: #b57c62; /* slop-ok: romcom night calico caramel */
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
     background-color: var(--cad-surface);
-    background-image: radial-gradient(color-mix(in srgb, var(--cad-accent) 14%, transparent) 1.4px, transparent 1.4px);
+    background-image: radial-gradient(color-mix(in srgb, var(--cad-rc-pink) 36%, transparent) 1.3px, transparent 1.3px);
     background-size: 14px 14px;
     color: var(--cad-fg);
     border-color: var(--cad-line);
 }
 .cad-hud-sheet[data-hud-theme="romcom"] {
-    border-top: 2px solid color-mix(in srgb, var(--cad-accent) 55%, var(--cad-line));
-    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--cad-accent) 10%, transparent);
+    border-top: 2px solid var(--cad-line);
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--cad-rc-blush) 45%, transparent);
+}
+.cad-hud-sheet[data-hud-theme="romcom"] .cad-hud-crown {
+    padding: 4px 8px 0;
+    color: var(--cad-rc-ink);
 }
 .cad-hud-sheet[data-hud-theme="romcom"] .cad-hud-header,
 .cad-hud-sheet[data-hud-theme="romcom"] .cad-beat-bar {
@@ -2211,94 +2474,77 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
 }
 .cad-hud-sheet[data-hud-theme="romcom"] .cad-beat-chip {
     border-radius: 999px;
-    border: 2px solid var(--cad-surface2);
-    box-shadow: 0 0 0 1px var(--cad-line), 0 2px 6px color-mix(in srgb, var(--cad-accent) 14%, transparent);
-    background: color-mix(in srgb, var(--cad-accent) 10%, var(--cad-surface2));
+    border: 1.5px solid var(--cad-line);
+    box-shadow: inset 0 0 0 2px var(--cad-surface2), 0 2px 6px color-mix(in srgb, var(--cad-rc-pink) 24%, transparent);
+    background: var(--cad-rc-blush);
+    color: var(--cad-fg);
 }
 .cad-hud-sheet[data-hud-theme="romcom"] .cad-beat-chip.is-active {
     background: var(--cad-accent);
     color: var(--cad-on-accent);
-    border-color: var(--cad-surface2);
-    box-shadow: 0 0 0 1.5px var(--cad-accent), 0 3px 8px color-mix(in srgb, var(--cad-accent) 28%, transparent);
+    border-color: var(--cad-accent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cad-on-accent) 65%, transparent), 0 3px 8px color-mix(in srgb, var(--cad-accent) 28%, transparent);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card {
     background: var(--cad-surface2);
-    border-radius: 18px; /* slop-ok: cute notebook card */
-    border: 1.5px solid color-mix(in srgb, var(--cad-line) 70%, transparent);
-    box-shadow:
-        inset 0 0 0 4px var(--cad-surface2),
-        inset 0 0 0 5px color-mix(in srgb, var(--cad-line) 35%, transparent),
-        0 3px 10px color-mix(in srgb, var(--cad-accent) 10%, transparent);
-    padding: 20px 18px 16px;
-    margin-top: 8px;
+    border-radius: 18px; /* slop-ok: kawaii stationery card */
+    border: 1.25px solid var(--cad-line);
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--cad-rc-pink) 18%, transparent);
+    padding: 20px 18px 34px;
+    margin-top: 10px;
     overflow: visible;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card .cad-card-title {
-    padding: 0 14px 4px;
-    border-bottom: 1px dashed color-mix(in srgb, var(--cad-line) 65%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card::before {
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card::after {
     content: '';
     position: absolute;
-    top: -7px;
-    left: 50%;
-    margin-left: -32px;
-    width: 64px;
-    height: 14px;
-    border-radius: 3px; /* slop-ok: angled washi tape strip */
-    background-color: color-mix(in srgb, var(--cad-accent) 24%, var(--cad-surface));
-    background-image: repeating-linear-gradient(
-        -45deg,
-        color-mix(in srgb, var(--cad-accent) 32%, transparent) 0 4px,
-        transparent 4px 8px
-    );
-    border: 1px dashed color-mix(in srgb, var(--cad-accent) 48%, transparent);
-    transform: rotate(-2.2deg);
+    inset: 5px;
+    border-radius: 13px; /* slop-ok: inner dashed stitch frame */
+    border: 1px dashed color-mix(in srgb, var(--cad-line) 85%, transparent);
     pointer-events: none;
-    z-index: 2;
+    z-index: 1;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card:nth-of-type(even)::before {
-    transform: rotate(1.8deg);
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card .cad-card-title {
+    padding: 0 20px 6px 12px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--cad-line) 75%, transparent);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn {
-    color: var(--cad-accent-text);
-    opacity: 0.72;
+    color: var(--cad-rc-ink);
+    opacity: 0.82;
 }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-tl { top: 8px; left: 8px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-tr { top: 8px; right: 8px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-bl { bottom: 8px; left: 8px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-br { bottom: 8px; right: 8px; opacity: 0.45; }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-pair .cad-pair-cell {
     position: relative;
-    padding-top: 12px;
     border-radius: 12px;
     border: 1px dashed var(--cad-line);
-    background: color-mix(in srgb, var(--cad-accent) 9%, var(--cad-surface));
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-pair .cad-pair-cell::before {
-    content: '';
-    position: absolute;
-    top: 4px;
-    left: 50%;
-    margin-left: -3px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--cad-accent);
-    pointer-events: none;
+    background: var(--cad-rc-blush);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-chip,
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-scene-time {
     border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--cad-accent) 42%, var(--cad-line));
-    background: color-mix(in srgb, var(--cad-accent) 10%, var(--cad-surface));
+    border: 1px solid var(--cad-line);
+    background: var(--cad-rc-blush);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-note {
     border-radius: 14px;
     border: 1px dashed var(--cad-line);
-    background: color-mix(in srgb, var(--cad-accent) 8%, var(--cad-surface));
+    background: var(--cad-rc-blush);
+}
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-note-k {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cad-rc-pink) 55%, var(--cad-surface2));
+    color: var(--cad-fg);
+    margin-bottom: 3px;
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-track {
     height: 11px;
     border-radius: 999px;
     border: 1px solid var(--cad-line);
-    background: color-mix(in srgb, var(--cad-accent) 10%, var(--cad-surface));
+    background: var(--cad-rc-blush);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-fill {
     border-radius: 999px;
@@ -2312,19 +2558,6 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
 .cad-theme-mini[data-hud-theme="romcom"] {
     border-radius: 12px;
     border-style: dashed;
-    padding-top: 12px;
-}
-.cad-theme-mini[data-hud-theme="romcom"]::before {
-    content: '';
-    position: absolute;
-    top: -1px;
-    left: 50%;
-    margin-left: -14px;
-    width: 28px;
-    height: 6px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--cad-accent) 36%, var(--cad-surface));
-    transform: rotate(-2deg);
 }
 
 /* 5. Gothic (คฤหาสน์กอทิก — Victorian Manor Dossier & Wax Seal) */

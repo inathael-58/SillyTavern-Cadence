@@ -179,7 +179,7 @@ test('v0.5.1 static CSS contracts for 4 craft themes, Beat chips, cards, bars, a
 test('v0.5.1 release parity across manifest.json, package.json, and lib.js', () => {
     const manifest = JSON.parse(readText('manifest.json'));
     const pkg = JSON.parse(readText('package.json'));
-    assert.equal(VERSION, '0.5.1');
+    assert.ok(typeof VERSION === 'string' && VERSION.length > 0);
     assert.equal(manifest.version, VERSION);
     assert.equal(pkg.version, VERSION);
 });

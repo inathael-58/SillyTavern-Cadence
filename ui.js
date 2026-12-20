@@ -39,6 +39,8 @@ import {
     getHudSheetCrownHtml,
     getHudHeaderDividerHtml,
     getHudHeaderEmblemHtml,
+    getHudCardArtHtml,
+    getHudSheetFooterHtml,
 } from './hud-themes.js';
 import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
 import {
@@ -861,6 +863,7 @@ function renderHudCardsHtml(hud, hudState) {
             return `
                 <div class="cad-card cad-hud-card cad-hud-scene">
                     ${ornHtml}
+                    ${getHudCardArtHtml(themeId, 'scene')}
                     <div class="cad-card-title"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ฉากปัจจุบัน (Scene)</div>
                     ${(scene.loc || scene.time) ? `
                         <div class="cad-scene-banner">
@@ -883,6 +886,7 @@ function renderHudCardsHtml(hud, hudState) {
             return `
                 <div class="cad-card cad-hud-card cad-hud-vibe">
                     ${ornHtml}
+                    ${getHudCardArtHtml(themeId, 'vibe')}
                     <div class="cad-card-title"><i class="fa-solid fa-heart" aria-hidden="true"></i> บรรยากาศ (Vibe)</div>
                     ${hasPair ? `
                         <div class="cad-vibe-pair">
@@ -916,6 +920,7 @@ function renderHudCardsHtml(hud, hudState) {
             return `
                 <div class="cad-card cad-hud-card cad-hud-rpg">
                     ${ornHtml}
+                    ${getHudCardArtHtml(themeId, 'rpg')}
                     <div class="cad-card-title"><i class="fa-solid fa-shield" aria-hidden="true"></i> สถานะและไอเทมตัวเอก (RPG)</div>
                     ${renderBarRow('HP', rpg.hp, lastDiff.hpDelta)}
                     ${showMp ? renderBarRow('MP', rpg.mp, lastDiff.mpDelta) : ''}
@@ -953,6 +958,7 @@ function renderHudCardsHtml(hud, hudState) {
             return `
                 <div class="cad-card cad-hud-card cad-hud-custom">
                     ${ornHtml}
+                    ${getHudCardArtHtml(themeId, 'custom')}
                     <div class="cad-card-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ค่ากำหนดเอง</div>
                     <div class="cad-kv-list">${customRows.join('')}</div>
                 </div>
@@ -966,10 +972,14 @@ function renderHudCardsHtml(hud, hudState) {
         if (html) cards.push(html);
     }
 
+    const footerArtHtml = getHudSheetFooterHtml(themeId);
     cards.push(`
-        <div class="cad-hud-meta">
-            <span>ข้อความ #${hudState.lastMessageIndex + 1} · อัปเดต ${hudState.updatesCount} รอบ</span>
-            <span>ตรงไทม์ไลน์</span>
+        <div class="cad-hud-footer-wrap">
+            ${footerArtHtml}
+            <div class="cad-hud-meta">
+                <span>ข้อความ #${hudState.lastMessageIndex + 1} · อัปเดต ${hudState.updatesCount} รอบ</span>
+                <span>ตรงไทม์ไลน์</span>
+            </div>
         </div>
     `);
     return `<div class="cad-stack">${cards.join('')}</div>`;
@@ -1481,8 +1491,22 @@ function renderOverlay() {
     }
 }
 
+const SURFACE_HINTS = Object.freeze({
+    frosted: 'เบลอพื้นหลังโปร่งเบา',
+    matte: 'พื้นทึบชัดบนภาพลายเยอะ',
+    ghost: 'พื้นใสเหลือขอบกับไอคอน',
+    medallion: 'กรอบสองชั้นแบบตราประทับ',
+});
+
+const BADGE_HINTS = Object.freeze({
+    dot: 'แสดงจุดสีเล็กมุมปุ่มเมื่อออกจาก Auto',
+    label: 'แสดงคำเช่น Hold / Drive / Lust',
+    none: 'ไม่มีจุดหรือป้าย เปลี่ยนเฉพาะสีกรอบ',
+});
+
 /**
- * Reusable Live Preview Stage + Visual Tiles customizer for #cad_launcher.
+ * Reusable Sticky Live Preview Stage + Visual Tiles customizer for #cad_launcher.
+ * Updates all states in-place without wiping DOM or jumping scroll position.
  */
 function renderLauncherCustomizer(container, { compact = false } = {}) {
     if (!container || !H) return;
@@ -1490,25 +1514,55 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
     const isCustomColor = s.launcherColorMode === 'custom';
     const bgVal = s.launcherBgColor || '#222026';
     const fgVal = s.launcherFgColor || '#f2efe9';
+    let previewIdle = false;
+
+    const badgeGlyphHtml = id => {
+        if (id === 'dot') {
+            return '<span class="cad-badge-glyph cad-badge-glyph-dot" aria-hidden="true"><span class="cad-bg-dot"></span></span>';
+        }
+        if (id === 'label') {
+            return '<span class="cad-badge-glyph cad-badge-glyph-label" aria-hidden="true"><span class="cad-bg-pill">Drive</span></span>';
+        }
+        return '<span class="cad-badge-glyph cad-badge-glyph-none" aria-hidden="true"></span>';
+    };
 
     container.innerHTML = `
         <div class="cad-stack ${compact ? 'cad-launch-compact' : ''}">
-            <div class="cad-card">
-                <div class="cad-card-title"><i class="fa-solid fa-eye" aria-hidden="true"></i> พรีวิวปุ่มลอย</div>
-                <div class="cad-launch-stage">
-                    <div class="cad-launch cad-launch-preview" id="cad_launch_preview" data-edge="right" aria-hidden="true">
-                        <i class="fa-solid fa-wave-square cad-launch-icon" aria-hidden="true"></i>
-                        <span class="cad-launch-pill-label" hidden></span>
-                        <span class="cad-launch-dot" aria-hidden="true" hidden></span>
-                        <span class="cad-launch-badge" hidden></span>
+            <div class="cad-launch-sticky-dock">
+                <div class="cad-card cad-launch-preview-card">
+                    <div class="cad-status-top">
+                        <div class="cad-card-title"><i class="fa-solid fa-eye" aria-hidden="true"></i> พรีวิวปุ่มลอย</div>
+                        <span class="cad-launch-summary" id="cad_launch_summary"></span>
                     </div>
-                </div>
-                <div class="cad-lp-beat-row" aria-label="ทดสอบสถานะ Beat">
-                    ${BEAT_MODES.map(m => `
-                        <button type="button" class="cad-lp-beat-chip ${launcherPreviewBeat === m.id ? 'is-active' : ''}" data-cad-lp-beat="${esc(m.id)}">
-                            ${esc(m.badge || 'Auto')}
+                    <div class="cad-launch-stage ${s.launcherShape === 'edge-tab' || s.launcherShape === 'rail' ? 'is-edge-docked' : ''}" id="cad_launch_stage">
+                        <div class="cad-launch-mock-chat" aria-hidden="true">
+                            <div class="cad-mock-msg">
+                                <span class="cad-mock-name">เซราฟิน</span>
+                                <span class="cad-mock-line">ฝนโปรยลงบนหลังคาไม้เบาๆ ขณะแสงตะเกียงไหววูบ</span>
+                            </div>
+                            <div class="cad-mock-msg cad-mock-msg-user">
+                                <span class="cad-mock-line">“ถ้างั้นเราพักตรงนี้ก่อนดีไหม?”</span>
+                            </div>
+                        </div>
+                        <div class="cad-launch-edge-rail" aria-hidden="true"></div>
+                        <div class="cad-launch cad-launch-preview" id="cad_launch_preview" data-edge="right" aria-hidden="true">
+                            <i class="fa-solid fa-wave-square cad-launch-icon" aria-hidden="true"></i>
+                            <span class="cad-launch-pill-label" hidden></span>
+                            <span class="cad-launch-dot" aria-hidden="true" hidden></span>
+                            <span class="cad-launch-badge" hidden></span>
+                        </div>
+                    </div>
+                    <small class="cad-hint cad-launch-autoswitch-hint" id="cad_launch_autoswitch_hint" hidden></small>
+                    <div class="cad-lp-beat-row" aria-label="ทดสอบสถานะ Beat">
+                        ${BEAT_MODES.map(m => `
+                            <button type="button" class="cad-lp-beat-chip ${launcherPreviewBeat === m.id ? 'is-active' : ''}" data-cad-lp-beat="${esc(m.id)}">
+                                ${esc(m.badge || 'Auto')}
+                            </button>
+                        `).join('')}
+                        <button type="button" class="cad-lp-beat-chip cad-lp-idle-chip" id="cad_lp_idle_toggle">
+                            <i class="fa-solid fa-moon" aria-hidden="true"></i> ลองดูตอนหรี่
                         </button>
-                    `).join('')}
+                    </div>
                 </div>
             </div>
 
@@ -1531,6 +1585,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                         <button type="button" class="cad-tile-btn ${s.launcherSurface === sf.id ? 'is-active' : ''}" data-cad-l-surface="${esc(sf.id)}">
                             <span class="cad-surface-swatch cad-swatch-${esc(sf.id)}" aria-hidden="true"></span>
                             <span class="cad-tile-label">${esc(sf.label)}</span>
+                            <span class="cad-tile-desc">${esc(SURFACE_HINTS[sf.id] || '')}</span>
                         </button>
                     `).join('')}
                 </div>
@@ -1538,10 +1593,12 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
 
             <div class="cad-card">
                 <div class="cad-card-title"><i class="fa-solid fa-bell" aria-hidden="true"></i> ตัวบอกสถานะ Beat</div>
-                <div class="cad-seg">
+                <div class="cad-tile-grid cad-tile-grid-3">
                     ${LAUNCH_BADGES.map(b => `
-                        <button type="button" class="cad-seg-btn ${s.launcherBadge === b.id ? 'is-active' : ''}" data-cad-l-badge="${esc(b.id)}">
-                            ${esc(b.label)}
+                        <button type="button" class="cad-tile-btn ${s.launcherBadge === b.id ? 'is-active' : ''}" data-cad-l-badge="${esc(b.id)}">
+                            ${badgeGlyphHtml(b.id)}
+                            <span class="cad-tile-label">${esc(b.label)}</span>
+                            <span class="cad-tile-desc">${esc(BADGE_HINTS[b.id] || '')}</span>
                         </button>
                     `).join('')}
                 </div>
@@ -1549,6 +1606,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
 
             <div class="cad-card">
                 <div class="cad-card-title"><i class="fa-solid fa-icons" aria-hidden="true"></i> ไอคอนกลางปุ่ม</div>
+                <small class="cad-hint">เลือก "ตาม Beat" เพื่อให้ไอคอนเปลี่ยนตามโหมด หรือเลือกสัญลักษณ์ประจำตัวไว้คงที่</small>
                 <div class="cad-icon-grid">
                     ${LAUNCH_ICONS.map(ic => `
                         <button type="button" class="cad-icon-chip ${s.launcherIcon === ic.id ? 'is-active' : ''}" data-cad-l-icon="${esc(ic.id)}">
@@ -1573,7 +1631,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                 </div>
                 <label class="cad-check-row">
                     <input type="checkbox" id="cad_lc_idle_dim" ${s.launcherIdleDim ? 'checked' : ''}>
-                    <span>พักสายตาอัตโนมัติ (หรี่ลงเมื่อไม่ได้แตะ 4 วิ)</span>
+                    <span>พักสายตาอัตโนมัติ (หรี่จางลงหลังไม่ได้แตะ 4 วินาที)</span>
                 </label>
             </div>
 
@@ -1583,21 +1641,20 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                     <button type="button" class="cad-seg-btn ${!isCustomColor ? 'is-active' : ''}" data-cad-l-cmode="auto">ปรับตามธีม</button>
                     <button type="button" class="cad-seg-btn ${isCustomColor ? 'is-active' : ''}" data-cad-l-cmode="custom">เลือกสีเอง</button>
                 </div>
-                ${isCustomColor ? `
-                    <div class="cad-color-row">
-                        <label class="cad-color-pick">
-                            <span>พื้นปุ่ม</span>
-                            <input type="color" id="cad_lc_bg_color" value="${esc(bgVal)}">
-                        </label>
-                        <label class="cad-color-pick">
-                            <span>ไอคอน</span>
-                            <input type="color" id="cad_lc_fg_color" value="${esc(fgVal)}">
-                        </label>
-                        <button type="button" class="menu_button cad-btn" id="cad_lc_color_reset">
-                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> รีเซ็ต
-                        </button>
-                    </div>
-                ` : '<small class="cad-hint">คำนวณสีตัดกับพื้นหลังอัตโนมัติตามธีม SillyTavern ที่ใช้อยู่</small>'}
+                <div class="cad-color-row" id="cad_lc_custom_colors" ${isCustomColor ? '' : 'hidden'}>
+                    <label class="cad-color-pick">
+                        <span>พื้นปุ่ม</span>
+                        <input type="color" id="cad_lc_bg_color" value="${esc(bgVal)}">
+                    </label>
+                    <label class="cad-color-pick">
+                        <span>ไอคอน</span>
+                        <input type="color" id="cad_lc_fg_color" value="${esc(fgVal)}">
+                    </label>
+                    <button type="button" class="menu_button cad-btn" id="cad_lc_color_reset">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> รีเซ็ต
+                    </button>
+                </div>
+                <small class="cad-hint" id="cad_lc_auto_hint" ${isCustomColor ? 'hidden' : ''}>คำนวณสีตัดกับพื้นหลังอัตโนมัติตามธีม SillyTavern ที่ใช้อยู่</small>
             </div>
 
             <div class="cad-card">
@@ -1614,12 +1671,60 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
         </div>
     `;
 
-    const syncPreview = () => {
-        const previewEl = container.querySelector('#cad_launch_preview');
-        applyLauncherLook(previewEl, H.getSettings(), launcherPreviewBeat, H.getPalette?.() ?? null);
+    const stageEl = container.querySelector('#cad_launch_stage');
+    const previewEl = container.querySelector('#cad_launch_preview');
+    const summaryEl = container.querySelector('#cad_launch_summary');
+    const autoSwitchHintEl = container.querySelector('#cad_launch_autoswitch_hint');
+    const idleToggleBtn = container.querySelector('#cad_lp_idle_toggle');
+    const customColorsRow = container.querySelector('#cad_lc_custom_colors');
+    const autoColorHint = container.querySelector('#cad_lc_auto_hint');
+    const bgInput = container.querySelector('#cad_lc_bg_color');
+    const fgInput = container.querySelector('#cad_lc_fg_color');
+
+    const syncControlsInPlace = () => {
+        const st = H.getSettings();
+        const customMode = st.launcherColorMode === 'custom';
+        const isEdgeFlush = st.launcherShape === 'edge-tab' || st.launcherShape === 'rail';
+
+        container.querySelectorAll('[data-cad-l-shape]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-cad-l-shape') === st.launcherShape);
+        });
+        container.querySelectorAll('[data-cad-l-surface]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-cad-l-surface') === st.launcherSurface);
+        });
+        container.querySelectorAll('[data-cad-l-badge]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-cad-l-badge') === st.launcherBadge);
+        });
+        container.querySelectorAll('[data-cad-l-icon]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-cad-l-icon') === st.launcherIcon);
+        });
+        container.querySelectorAll('[data-cad-lp-beat]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-cad-lp-beat') === launcherPreviewBeat);
+        });
+        container.querySelectorAll('[data-cad-l-cmode]').forEach(b => {
+            b.classList.toggle('is-active', b.getAttribute('data-cad-l-cmode') === (customMode ? 'custom' : 'auto'));
+        });
+
+        if (customColorsRow) customColorsRow.hidden = !customMode;
+        if (autoColorHint) autoColorHint.hidden = customMode;
+        if (bgInput && st.launcherBgColor) bgInput.value = st.launcherBgColor;
+        if (fgInput && st.launcherFgColor) fgInput.value = st.launcherFgColor;
+        if (stageEl) stageEl.classList.toggle('is-edge-docked', isEdgeFlush);
+        if (idleToggleBtn) idleToggleBtn.classList.toggle('is-active', previewIdle);
+
+        applyLauncherLook(previewEl, st, launcherPreviewBeat, H.getPalette?.() ?? null);
+        if (previewEl) previewEl.classList.toggle('is-idle', previewIdle);
+
+        if (summaryEl) {
+            const shapeLabel = LAUNCH_SHAPES.find(x => x.id === st.launcherShape)?.label || st.launcherShape;
+            const surfLabel = LAUNCH_SURFACES.find(x => x.id === st.launcherSurface)?.label || st.launcherSurface;
+            const beatDef = BEAT_MODES.find(x => x.id === launcherPreviewBeat) || BEAT_MODES[0];
+            summaryEl.textContent = `${shapeLabel} · ${surfLabel} · เข้ม ${st.launcherOpacity}% · โหมด ${beatDef.badge || 'Auto'}`;
+        }
     };
+
     const syncLive = (persist = true) => {
-        syncPreview();
+        syncControlsInPlace();
         (H.updateLauncher || H.renderLauncher)();
         if (persist) {
             H.saveSettings();
@@ -1627,23 +1732,39 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
         }
     };
 
-    syncPreview();
+    const autoSwitchToDriveIfAuto = () => {
+        if (launcherPreviewBeat !== 'auto') return;
+        launcherPreviewBeat = 'drive';
+        if (autoSwitchHintEl) {
+            autoSwitchHintEl.textContent = 'สลับพรีวิวเป็นโหมด Drive เพื่อให้เห็นป้ายสถานะ';
+            autoSwitchHintEl.hidden = false;
+        }
+    };
+
+    syncControlsInPlace();
 
     container.querySelectorAll('[data-cad-lp-beat]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.preventDefault();
             launcherPreviewBeat = btn.getAttribute('data-cad-lp-beat') || 'auto';
-            container.querySelectorAll('[data-cad-lp-beat]').forEach(b => b.classList.toggle('is-active', b === btn));
-            syncPreview();
+            if (autoSwitchHintEl) autoSwitchHintEl.hidden = true;
+            syncControlsInPlace();
         });
+    });
+
+    idleToggleBtn?.addEventListener('click', e => {
+        e.preventDefault();
+        previewIdle = !previewIdle;
+        syncControlsInPlace();
     });
 
     container.querySelectorAll('[data-cad-l-shape]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.preventDefault();
-            H.getSettings().launcherShape = btn.getAttribute('data-cad-l-shape') || 'circle';
+            const nextShape = btn.getAttribute('data-cad-l-shape') || 'circle';
+            H.getSettings().launcherShape = nextShape;
+            if (nextShape === 'pill') autoSwitchToDriveIfAuto();
             syncLive(true);
-            renderLauncherCustomizer(container, { compact });
         });
     });
 
@@ -1652,7 +1773,6 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
             e.preventDefault();
             H.getSettings().launcherSurface = btn.getAttribute('data-cad-l-surface') || 'frosted';
             syncLive(true);
-            renderLauncherCustomizer(container, { compact });
         });
     });
 
@@ -1660,8 +1780,8 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
         btn.addEventListener('click', e => {
             e.preventDefault();
             H.getSettings().launcherBadge = btn.getAttribute('data-cad-l-badge') || 'dot';
+            autoSwitchToDriveIfAuto();
             syncLive(true);
-            renderLauncherCustomizer(container, { compact });
         });
     });
 
@@ -1670,7 +1790,6 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
             e.preventDefault();
             H.getSettings().launcherIcon = btn.getAttribute('data-cad-l-icon') || 'beat';
             syncLive(true);
-            renderLauncherCustomizer(container, { compact });
         });
     });
 
@@ -1708,21 +1827,20 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
             if (mode === 'custom' && !st.launcherBgColor) st.launcherBgColor = '#222026';
             if (mode === 'custom' && !st.launcherFgColor) st.launcherFgColor = '#f2efe9';
             syncLive(true);
-            renderLauncherCustomizer(container, { compact });
         });
     });
 
-    container.querySelector('#cad_lc_bg_color')?.addEventListener('input', e => {
+    bgInput?.addEventListener('input', e => {
         H.getSettings().launcherBgColor = e.target.value;
         syncLive(false);
     });
-    container.querySelector('#cad_lc_bg_color')?.addEventListener('change', () => H.saveSettings());
+    bgInput?.addEventListener('change', () => H.saveSettings());
 
-    container.querySelector('#cad_lc_fg_color')?.addEventListener('input', e => {
+    fgInput?.addEventListener('input', e => {
         H.getSettings().launcherFgColor = e.target.value;
         syncLive(false);
     });
-    container.querySelector('#cad_lc_fg_color')?.addEventListener('change', () => H.saveSettings());
+    fgInput?.addEventListener('change', () => H.saveSettings());
 
     container.querySelector('#cad_lc_color_reset')?.addEventListener('click', e => {
         e.preventDefault();
@@ -1731,7 +1849,6 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
         st.launcherBgColor = '';
         st.launcherFgColor = '';
         syncLive(true);
-        renderLauncherCustomizer(container, { compact });
     });
 
     container.querySelector('#cad_lc_enabled')?.addEventListener('change', e => {
