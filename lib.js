@@ -49,7 +49,7 @@ import {
     HUD_THEMES,
 } from './hud-themes.js';
 
-export const VERSION = '0.5.3';
+export const VERSION = '0.5.4';
 export const INHERIT = 'inherit';
 
 /**
