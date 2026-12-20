@@ -40,6 +40,7 @@ import {
     getHudHeaderDividerHtml,
     getHudHeaderEmblemHtml,
     getHudCardArtHtml,
+    getHudTitleRuleHtml,
     getHudSheetFooterHtml,
 } from './hud-themes.js';
 import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
@@ -54,6 +55,7 @@ import {
 import {
     LAUNCH_SIZE,
     LAUNCH_OPACITY,
+    LAUNCH_ICON_SCALE,
     LAUNCH_SHAPES,
     LAUNCH_SURFACES,
     LAUNCH_BADGES,
@@ -795,6 +797,7 @@ function renderBarRow(label, metric, deltaOverride) {
     const delta = deltaOverride ?? metric.delta ?? 0;
     const fillClasses = ['cad-bar-fill'];
     if (label === 'HP') {
+        fillClasses.push('cad-bar-hp');
         if (pct < 25) fillClasses.push('is-danger');
         else if (pct < 50) fillClasses.push('is-warn');
     } else if (label === 'MP') {
@@ -815,6 +818,7 @@ function renderHudCardsHtml(hud, hudState) {
     const cards = [];
     const themeId = hud?.theme || DEFAULT_HUD_THEME;
     const ornHtml = getHudThemeOrnamentHtml(themeId);
+    const titleRuleHtml = getHudTitleRuleHtml(themeId);
 
     if (hud.autoYielded) {
         cards.push(`
@@ -865,6 +869,7 @@ function renderHudCardsHtml(hud, hudState) {
                     ${ornHtml}
                     ${getHudCardArtHtml(themeId, 'scene')}
                     <div class="cad-card-title"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ฉากปัจจุบัน (Scene)</div>
+                    ${titleRuleHtml}
                     ${(scene.loc || scene.time) ? `
                         <div class="cad-scene-banner">
                             <div class="cad-scene-loc">${esc(scene.loc || 'ไม่ระบุสถานที่')}</div>
@@ -888,6 +893,7 @@ function renderHudCardsHtml(hud, hudState) {
                     ${ornHtml}
                     ${getHudCardArtHtml(themeId, 'vibe')}
                     <div class="cad-card-title"><i class="fa-solid fa-heart" aria-hidden="true"></i> บรรยากาศ (Vibe)</div>
+                    ${titleRuleHtml}
                     ${hasPair ? `
                         <div class="cad-vibe-pair">
                             ${vibe.mood ? `<div class="cad-pair-cell"><span class="cad-pair-k">อารมณ์</span><span class="cad-pair-v">${esc(vibe.mood)}</span></div>` : ''}
@@ -922,6 +928,7 @@ function renderHudCardsHtml(hud, hudState) {
                     ${ornHtml}
                     ${getHudCardArtHtml(themeId, 'rpg')}
                     <div class="cad-card-title"><i class="fa-solid fa-shield" aria-hidden="true"></i> สถานะและไอเทมตัวเอก (RPG)</div>
+                    ${titleRuleHtml}
                     ${renderBarRow('HP', rpg.hp, lastDiff.hpDelta)}
                     ${showMp ? renderBarRow('MP', rpg.mp, lastDiff.mpDelta) : ''}
                     ${hasPair ? `
@@ -960,6 +967,7 @@ function renderHudCardsHtml(hud, hudState) {
                     ${ornHtml}
                     ${getHudCardArtHtml(themeId, 'custom')}
                     <div class="cad-card-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i> ค่ากำหนดเอง</div>
+                    ${titleRuleHtml}
                     <div class="cad-kv-list">${customRows.join('')}</div>
                 </div>
             `;
@@ -1625,6 +1633,11 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                     <span class="cad-range-val" id="cad_lc_size_val">${esc(s.launcherSize)}px</span>
                 </div>
                 <div class="cad-range-row">
+                    <label class="cad-label" for="cad_lc_icon_scale">ขนาดไอคอน</label>
+                    <input type="range" id="cad_lc_icon_scale" class="cad-range" min="${LAUNCH_ICON_SCALE.min}" max="${LAUNCH_ICON_SCALE.max}" step="${LAUNCH_ICON_SCALE.step}" value="${esc(s.launcherIconScale ?? LAUNCH_ICON_SCALE.def)}">
+                    <span class="cad-range-val" id="cad_lc_icon_scale_val">${esc(s.launcherIconScale ?? LAUNCH_ICON_SCALE.def)}%</span>
+                </div>
+                <div class="cad-range-row">
                     <label class="cad-label" for="cad_lc_opacity">ความเข้ม</label>
                     <input type="range" id="cad_lc_opacity" class="cad-range" min="${LAUNCH_OPACITY.min}" max="${LAUNCH_OPACITY.max}" step="1" value="${esc(s.launcherOpacity)}">
                     <span class="cad-range-val" id="cad_lc_opacity_val">${esc(s.launcherOpacity)}%</span>
@@ -1719,7 +1732,8 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
             const shapeLabel = LAUNCH_SHAPES.find(x => x.id === st.launcherShape)?.label || st.launcherShape;
             const surfLabel = LAUNCH_SURFACES.find(x => x.id === st.launcherSurface)?.label || st.launcherSurface;
             const beatDef = BEAT_MODES.find(x => x.id === launcherPreviewBeat) || BEAT_MODES[0];
-            summaryEl.textContent = `${shapeLabel} · ${surfLabel} · เข้ม ${st.launcherOpacity}% · โหมด ${beatDef.badge || 'Auto'}`;
+            const iconPct = st.launcherIconScale ?? LAUNCH_ICON_SCALE.def;
+            summaryEl.textContent = `${shapeLabel} · ${surfLabel} · ไอคอน ${iconPct}% · เข้ม ${st.launcherOpacity}% · โหมด ${beatDef.badge || 'Auto'}`;
         }
     };
 
@@ -1802,6 +1816,16 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
         syncLive(false);
     });
     sizeInput?.addEventListener('change', () => { H.saveSettings(); refreshSettingsDrawer(); });
+
+    const iconScaleInput = container.querySelector('#cad_lc_icon_scale');
+    const iconScaleVal = container.querySelector('#cad_lc_icon_scale_val');
+    iconScaleInput?.addEventListener('input', e => {
+        const v = Math.min(LAUNCH_ICON_SCALE.max, Math.max(LAUNCH_ICON_SCALE.min, Math.round(Number(e.target.value) || LAUNCH_ICON_SCALE.def)));
+        H.getSettings().launcherIconScale = v;
+        if (iconScaleVal) iconScaleVal.textContent = `${v}%`;
+        syncLive(false);
+    });
+    iconScaleInput?.addEventListener('change', () => { H.saveSettings(); refreshSettingsDrawer(); });
 
     const opInput = container.querySelector('#cad_lc_opacity');
     const opVal = container.querySelector('#cad_lc_opacity_val');

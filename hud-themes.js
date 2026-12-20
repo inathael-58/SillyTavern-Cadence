@@ -2,7 +2,7 @@
  * Cadence — Crafted HUD themes (pure module: zero DOM, zero SillyTavern imports).
  * Defines the 5 HUD visual themes, sanitizers, header emblems, sheet crowns,
  * header dividers, 4-corner inline SVG craft ornaments, card illustrations,
- * and sheet footers (100% offline, currentColor + CSS pigment vars).
+ * and sheet footers (100% offline, self-contained SVG paths, currentColor + CSS pigment vars).
  */
 
 export const DEFAULT_HUD_THEME = 'clean';
@@ -27,7 +27,7 @@ export const HUD_THEMES = Object.freeze([
     Object.freeze({
         id: 'oriental',
         label: 'หมึกและชาด',
-        tagline: 'กระดาษสา เมฆมงคล ดอกเหมย และตราประทับสีชาด',
+        tagline: 'กระดาษสา ลายประแจจีน ดอกเหมย และตราประทับสีชาด',
         icon: 'fa-scroll',
         emblemClass: 'cad-emblem-seal',
         sealText: '記',
@@ -35,7 +35,7 @@ export const HUD_THEMES = Object.freeze([
     Object.freeze({
         id: 'romcom',
         label: 'สมุดรอมคอม',
-        tagline: 'สมุดคาวาอี้แก๊งสัตว์น้อย โบว์ริบบิ้น และอุ้งเท้า',
+        tagline: 'สมุดจุดพาสเทล แก๊งสัตว์น้อย เทปวาชิ และนกอ้วนหิมะ',
         icon: 'fa-heart',
         emblemClass: 'cad-emblem-sticker',
         sealText: '',
@@ -43,7 +43,7 @@ export const HUD_THEMES = Object.freeze([
     Object.freeze({
         id: 'gothic',
         label: 'คฤหาสน์กอทิก',
-        tagline: 'กรอบตัดเฉียง ลินินทอละเอียด และตราครั่งขรึม',
+        tagline: 'ซุ้มวิหาร กรอบเงินประดับทับทิม กุหลาบกำมะหยี่ และตราครั่ง',
         icon: 'fa-feather-pointed',
         emblemClass: 'cad-emblem-wax',
         sealText: '',
@@ -70,94 +70,99 @@ export function getHudTheme(id) {
     return THEME_BY_ID.get(id) || HUD_THEMES[0];
 }
 
-function cornerSpan(posClass, size, svgInner) {
-    return `<span class="cad-orn ${posClass}" aria-hidden="true"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" fill="none">${svgInner}</svg></span>`;
+function cornerSpan(posClass, viewBoxSize, renderSize, svgInner) {
+    return `<span class="cad-orn ${posClass}" aria-hidden="true"><svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" width="${renderSize}" height="${renderSize}" fill="none">${svgInner}</svg></span>`;
 }
+
+// Explicit 6-unit Chinese fretwork band helper (self-contained paths, no shared IDs)
+const ORIENTAL_FRET_PATHS = [8, 32, 56, 80, 104, 128]
+    .map(x => `<path d="M${x} 12 H${x + 16} V26 H${x + 6} V18 H${x + 11} V22 H${x + 9} M${x + 16} 26 H${x + 24} V12" stroke="var(--cad-or-red, currentColor)" stroke-width="1.45" stroke-linecap="square"/>`)
+    .join('');
+
+// Exact verified corner paths (mirrored via CSS for tr / bl / br)
+const ORIENTAL_CORNER_SVG =
+    '<path d="M2 24 V13 H12 V2 H2 V10 H9 V5 H5 V7" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>'
+    + '<path d="M6 24 V17 H15 V11 H24 M15 2 H24 M15 2 V11" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>';
+
+const GOTHIC_CORNER_SVG =
+    '<path d="M4 27 V9 C4 6 6 4 9 4 H27" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
+    + '<path d="M8 21 V11.5 C8 9.5 9.5 8 11.5 8 H21" stroke="currentColor" stroke-width="1" opacity="0.75"/>'
+    + '<path d="M1 1 L5.5 3.5 L8.5 8.5 L3.5 5.5 Z" fill="var(--cad-gt-wine)" stroke="currentColor" stroke-width="0.9"/>'
+    + '<path d="M13 4 C15 1.5 18 1.5 19.5 4 M4 13 C1.5 15 1.5 18 4 19.5" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>';
+
+const GOTHIC_CREST_TOP =
+    '<svg class="cad-gt-crest-top" viewBox="0 0 48 22" fill="none" aria-hidden="true">'
+    + '<path d="M24 2 C26.5 6 27 10 24 14 C21 10 21.5 6 24 2 Z" fill="var(--cad-gt-silver-hi, currentColor)" stroke="var(--cad-gt-wine)" stroke-width="0.9"/>'
+    + '<path d="M24 13 C19 10 14 10 12 14 C15 15 18 14 21 16 M24 13 C29 10 34 10 36 14 C33 15 30 14 27 16" fill="var(--cad-gt-wine)" fill-opacity="0.75" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1" stroke-linecap="round"/>'
+    + '<path d="M24 14 L26 18 L24 21 L22 18 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.9"/>'
+    + '<path d="M6 12 H15 M33 12 H42" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.1"/>'
+    + '</svg>';
+
+const GOTHIC_CREST_BOT =
+    '<svg class="cad-gt-crest-bot" viewBox="0 0 46 18" fill="none" aria-hidden="true">'
+    + '<path d="M23 1 L27 9 L23 17 L19 9 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1"/>'
+    + '<path d="M23 5 L25 9 L23 13 L21 9 Z" fill="var(--cad-gt-silver-hi, currentColor)" fill-opacity="0.35"/>'
+    + '<path d="M6 9 L14 7.5 L12 9 L14 10.5 Z M40 9 L32 7.5 L34 9 L32 10.5 Z" fill="var(--cad-gt-silver-hi, currentColor)"/>'
+    + '</svg>';
 
 // 4-corner high-craft ornaments for .cad-hud-card (strictly outer-frame anchored)
 const ORNAMENTS = Object.freeze({
     clean: '',
     fantasy: [
         // Ornate curved brass filigree corner brackets (24x24)
-        cornerSpan('cad-orn-tl', 24,
+        cornerSpan('cad-orn-tl', 24, 24,
             '<path d="M2 22V6C2 3.8 3.8 2 6 2H22" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
             + '<path d="M5.5 17.5C5.5 11.2 11.2 5.5 17.5 5.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
             + '<path d="M6.5 6.5L9.5 4.8L8.2 8.2L4.8 9.5Z" fill="currentColor"/>'
             + '<circle cx="19.5" cy="2" r="1.1" fill="currentColor"/><circle cx="2" cy="19.5" r="1.1" fill="currentColor"/>'),
-        cornerSpan('cad-orn-tr', 24,
+        cornerSpan('cad-orn-tr', 24, 24,
             '<path d="M22 22V6C22 3.8 20.2 2 18 2H2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
             + '<path d="M18.5 17.5C18.5 11.2 12.8 5.5 6.5 5.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
             + '<path d="M17.5 6.5L14.5 4.8L15.8 8.2L19.2 9.5Z" fill="currentColor"/>'
             + '<circle cx="4.5" cy="2" r="1.1" fill="currentColor"/><circle cx="22" cy="19.5" r="1.1" fill="currentColor"/>'),
-        cornerSpan('cad-orn-bl', 24,
+        cornerSpan('cad-orn-bl', 24, 24,
             '<path d="M2 2V18C2 20.2 3.8 22 6 22H22" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
             + '<path d="M5.5 6.5C5.5 12.8 11.2 18.5 17.5 18.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
             + '<path d="M6.5 17.5L9.5 19.2L8.2 15.8L4.8 14.5Z" fill="currentColor"/>'
             + '<circle cx="19.5" cy="22" r="1.1" fill="currentColor"/><circle cx="2" cy="4.5" r="1.1" fill="currentColor"/>'),
-        cornerSpan('cad-orn-br', 24,
+        cornerSpan('cad-orn-br', 24, 24,
             '<path d="M22 2V18C22 20.2 20.2 22 18 22H2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
             + '<path d="M18.5 6.5C18.5 12.8 12.8 18.5 6.5 18.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
             + '<path d="M17.5 17.5L14.5 19.2L15.8 15.8L19.2 14.5Z" fill="currentColor"/>'
             + '<circle cx="4.5" cy="22" r="1.1" fill="currentColor"/><circle cx="22" cy="4.5" r="1.1" fill="currentColor"/>'),
     ].join(''),
     oriental: [
-        // Integrated traditional Chinese interlocking fretwork lattice corners (回纹, 26x26, flush to card border)
-        cornerSpan('cad-orn-tl', 26,
-            '<path d="M1 25V1H25" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/>'
-            + '<path d="M1 19H6V6H19V1" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M6 12H12V6" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M12 12V15H15V12" stroke="var(--cad-or-red, currentColor)" stroke-width="1" stroke-linecap="square" opacity="0.72"/>'),
-        cornerSpan('cad-orn-tr', 26,
-            '<path d="M25 25V1H1" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/>'
-            + '<path d="M25 19H20V6H7V1" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M20 12H14V6" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M14 12V15H11V12" stroke="var(--cad-or-red, currentColor)" stroke-width="1" stroke-linecap="square" opacity="0.72"/>'),
-        cornerSpan('cad-orn-bl', 26,
-            '<path d="M1 1V25H25" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/>'
-            + '<path d="M1 7H6V20H19V25" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M6 14H12V20" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M12 14V11H15V14" stroke="var(--cad-or-red, currentColor)" stroke-width="1" stroke-linecap="square" opacity="0.72"/>'),
-        cornerSpan('cad-orn-br', 26,
-            '<path d="M25 1V25H1" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/>'
-            + '<path d="M25 7H20V20H7V25" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M20 14H14V20" stroke="currentColor" stroke-width="1.1" stroke-linecap="square"/>'
-            + '<path d="M14 14V11H11V14" stroke="var(--cad-or-red, currentColor)" stroke-width="1" stroke-linecap="square" opacity="0.72"/>'),
+        // Exact ref interlocking corner lattice (26x26 viewBox, 24x24px, mirrored via CSS for tr/bl/br)
+        cornerSpan('cad-orn-tl', 26, 24, ORIENTAL_CORNER_SVG),
+        cornerSpan('cad-orn-tr', 26, 24, ORIENTAL_CORNER_SVG),
+        cornerSpan('cad-orn-bl', 26, 24, ORIENTAL_CORNER_SVG),
+        cornerSpan('cad-orn-br', 26, 24, ORIENTAL_CORNER_SVG),
     ].join(''),
     romcom: [
         // Kawaii sparkles + tiny paw print (肉球) outer corner accents (16x16)
-        cornerSpan('cad-orn-tl', 16,
+        cornerSpan('cad-orn-tl', 16, 16,
             '<path d="M7.5 2.5L8.6 6L12 7L8.6 8L7.5 11.5L6.4 8L3 7L6.4 6Z" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>'
             + '<circle cx="12.5" cy="3.5" r="1.1" fill="var(--cad-rc-peach, currentColor)"/>'),
-        cornerSpan('cad-orn-tr', 16,
+        cornerSpan('cad-orn-tr', 16, 16,
             '<ellipse cx="8" cy="10.2" rx="3.1" ry="2.4" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.85"/>'
             + '<circle cx="4.5" cy="6.8" r="1.25" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'
             + '<circle cx="7" cy="5.2" r="1.25" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'
             + '<circle cx="9.8" cy="5.4" r="1.25" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'
             + '<circle cx="11.9" cy="7.2" r="1.15" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'),
-        cornerSpan('cad-orn-bl', 16,
+        cornerSpan('cad-orn-bl', 16, 16,
             '<path d="M8 12.2C8 12.2 4 9.5 4 6.6C4 5.3 5 4.3 6.2 4.3C7 4.3 7.6 4.8 8 5.4C8.4 4.8 9 4.3 9.8 4.3C11 4.3 12 5.3 12 6.6C12 9.5 8 12.2 8 12.2Z" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>'),
-        cornerSpan('cad-orn-br', 16,
+        cornerSpan('cad-orn-br', 16, 16,
             '<path d="M8.5 3.5L9.5 6.5L12.5 7.5L9.5 8.5L8.5 11.5L7.5 8.5L4.5 7.5L7.5 6.5Z" fill="var(--cad-rc-peach, currentColor)" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>'
             + '<circle cx="3.8" cy="12" r="1" fill="currentColor"/>'),
     ].join(''),
     gothic: [
-        // Victorian ironwork filigree corner spurs (22x22)
-        cornerSpan('cad-orn-tl', 22,
-            '<path d="M2 20V5L5 2H20" stroke="currentColor" stroke-width="1.35"/>'
-            + '<path d="M5 14V7.5L7.5 5H14" stroke="currentColor" stroke-width="1"/>'
-            + '<path d="M2 2L9 9M9 4.5L11 2M4.5 9L2 11" stroke="currentColor" stroke-width="1"/>'),
-        cornerSpan('cad-orn-tr', 22,
-            '<path d="M20 20V5L17 2H2" stroke="currentColor" stroke-width="1.35"/>'
-            + '<path d="M17 14V7.5L14.5 5H8" stroke="currentColor" stroke-width="1"/>'
-            + '<path d="M20 2L13 9M13 4.5L11 2M17.5 9L20 11" stroke="currentColor" stroke-width="1"/>'),
-        cornerSpan('cad-orn-bl', 22,
-            '<path d="M2 2V17L5 20H20" stroke="currentColor" stroke-width="1.35"/>'
-            + '<path d="M5 8V14.5L7.5 17H14" stroke="currentColor" stroke-width="1"/>'
-            + '<path d="M2 20L9 13M9 17.5L11 20M4.5 13L2 11" stroke="currentColor" stroke-width="1"/>'),
-        cornerSpan('cad-orn-br', 22,
-            '<path d="M20 2V17L17 20H2" stroke="currentColor" stroke-width="1.35"/>'
-            + '<path d="M17 8V14.5L14.5 17H8" stroke="currentColor" stroke-width="1"/>'
-            + '<path d="M20 20L13 13M13 17.5L11 20M17.5 13L20 11" stroke="currentColor" stroke-width="1"/>'),
+        // 4-corner filigree brackets with crimson gems (30x30 viewBox, mirrored via CSS) + top Fleur-de-lis & bottom Crimson Clasp
+        cornerSpan('cad-orn-tl', 30, 26, GOTHIC_CORNER_SVG),
+        cornerSpan('cad-orn-tr', 30, 26, GOTHIC_CORNER_SVG),
+        cornerSpan('cad-orn-bl', 30, 26, GOTHIC_CORNER_SVG),
+        cornerSpan('cad-orn-br', 30, 26, GOTHIC_CORNER_SVG),
+        GOTHIC_CREST_TOP,
+        GOTHIC_CREST_BOT,
     ].join(''),
 });
 
@@ -165,15 +170,15 @@ const ORNAMENTS = Object.freeze({
 const MINI_ORNAMENTS = Object.freeze({
     clean: '',
     fantasy: [
-        cornerSpan('cad-orn-tl', 14, '<path d="M1.5 12.5V4C1.5 2.6 2.6 1.5 4 1.5H12.5" stroke="currentColor" stroke-width="1.2"/><circle cx="4.5" cy="4.5" r="1.2" fill="currentColor"/>'),
-        cornerSpan('cad-orn-tr', 14, '<path d="M12.5 12.5V4C12.5 2.6 11.4 1.5 10 1.5H1.5" stroke="currentColor" stroke-width="1.2"/><circle cx="9.5" cy="4.5" r="1.2" fill="currentColor"/>'),
+        cornerSpan('cad-orn-tl', 14, 14, '<path d="M1.5 12.5V4C1.5 2.6 2.6 1.5 4 1.5H12.5" stroke="currentColor" stroke-width="1.2"/><circle cx="4.5" cy="4.5" r="1.2" fill="currentColor"/>'),
+        cornerSpan('cad-orn-tr', 14, 14, '<path d="M12.5 12.5V4C12.5 2.6 11.4 1.5 10 1.5H1.5" stroke="currentColor" stroke-width="1.2"/><circle cx="9.5" cy="4.5" r="1.2" fill="currentColor"/>'),
     ].join(''),
     oriental: [
-        cornerSpan('cad-orn-tl', 14, '<path d="M1 13V1H13M1 9H4.5V4.5H9V1" stroke="currentColor" stroke-width="1.15" stroke-linecap="square"/>'),
-        cornerSpan('cad-orn-tr', 14, '<path d="M13 13V1H1M13 9H9.5V4.5H5V1" stroke="currentColor" stroke-width="1.15" stroke-linecap="square"/>'),
+        cornerSpan('cad-orn-tl', 26, 14, ORIENTAL_CORNER_SVG),
+        cornerSpan('cad-orn-tr', 26, 14, ORIENTAL_CORNER_SVG),
     ].join(''),
     romcom: [
-        cornerSpan('cad-orn-tr', 14,
+        cornerSpan('cad-orn-tr', 14, 14,
             '<ellipse cx="7" cy="9" rx="2.6" ry="2" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.85"/>'
             + '<circle cx="4.2" cy="6" r="1" fill="var(--cad-rc-pink, currentColor)"/>'
             + '<circle cx="6.2" cy="4.8" r="1" fill="var(--cad-rc-pink, currentColor)"/>'
@@ -181,8 +186,8 @@ const MINI_ORNAMENTS = Object.freeze({
             + '<circle cx="10.2" cy="6.4" r="0.95" fill="var(--cad-rc-pink, currentColor)"/>'),
     ].join(''),
     gothic: [
-        cornerSpan('cad-orn-tl', 14, '<path d="M1.5 12.5V4L4 1.5H12.5M1.5 1.5L5.5 5.5" stroke="currentColor" stroke-width="1.15"/>'),
-        cornerSpan('cad-orn-tr', 14, '<path d="M12.5 12.5V4L10 1.5H1.5M12.5 1.5L8.5 5.5" stroke="currentColor" stroke-width="1.15"/>'),
+        cornerSpan('cad-orn-tl', 30, 15, GOTHIC_CORNER_SVG),
+        cornerSpan('cad-orn-tr', 30, 15, GOTHIC_CORNER_SVG),
     ].join(''),
 });
 
@@ -202,44 +207,25 @@ const SHEET_CROWNS = Object.freeze({
         '</svg></div>',
     ].join(''),
     oriental: [
-        // Authentic Chinese scroll crown: circular 团寿 medallion + interlocking 回 brackets + flowing 祥云 clouds + jade-bead vermilion tassels
+        // Continuous Vermilion Fretwork Band + Centered Circular Medallion (self-contained paths)
         '<div class="cad-hud-crown cad-hud-crown-oriental" aria-hidden="true">',
-        '<svg viewBox="0 0 360 36" width="360" height="36" fill="none" preserveAspectRatio="xMidYMid meet">',
-        // Outer hanging jade-bead & vermilion silk tassel pendants (left & right)
-        '<path d="M18 11V17" stroke="var(--cad-or-ink, currentColor)" stroke-width="1"/>',
-        '<circle cx="18" cy="19" r="2.6" fill="var(--cad-or-jade, currentColor)" stroke="var(--cad-or-ink, currentColor)" stroke-width="0.9"/>',
-        '<path d="M18 22V33M16.2 23L15.4 32M19.8 23L20.6 32" stroke="var(--cad-or-red, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
-        '<path d="M342 11V17" stroke="var(--cad-or-ink, currentColor)" stroke-width="1"/>',
-        '<circle cx="342" cy="19" r="2.6" fill="var(--cad-or-jade, currentColor)" stroke="var(--cad-or-ink, currentColor)" stroke-width="0.9"/>',
-        '<path d="M342 22V33M340.2 23L339.4 32M343.8 23L344.6 32" stroke="var(--cad-or-red, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
-        // Left flowing auspicious cloud scroll (祥云) with soft jade fill
-        '<path d="M24 14C34 14 42 8 54 9C62 9.5 67 14 75 13C81 12 85 7 93 8C99 9 101 14 96 17C91 20 84 18 82 15C74 18 63 20 52 17C42 15 34 18 24 14Z" fill="var(--cad-or-jade, currentColor)" fill-opacity="0.22"/>',
-        '<path d="M18 11H44C50 11 54 7 61 8C66 9 67 14 62 15C58 16 56 13 58 11" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M68 14C76 14 82 8 92 8C98 8 102 12 100 16C98 19 93 19 91 16C89 14 91 12 94 12.5" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M48 18C62 19 78 19 96 20" stroke="var(--cad-or-ink, currentColor)" stroke-width="0.85" stroke-linecap="round" opacity="0.65"/>',
-        // Right flowing auspicious cloud scroll (mirrored 祥云)
-        '<path d="M336 14C326 14 318 8 306 9C298 9.5 293 14 285 13C279 12 275 7 267 8C261 9 259 14 264 17C269 20 276 18 278 15C286 18 297 20 308 17C318 15 326 18 336 14Z" fill="var(--cad-or-jade, currentColor)" fill-opacity="0.22"/>',
-        '<path d="M342 11H316C310 11 306 7 299 8C294 9 293 14 298 15C302 16 304 13 302 11" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M292 14C284 14 278 8 268 8C262 8 258 12 260 16C262 19 267 19 269 16C271 14 269 12 266 12.5" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M312 18C298 19 282 19 264 20" stroke="var(--cad-or-ink, currentColor)" stroke-width="0.85" stroke-linecap="round" opacity="0.65"/>',
-        // Flanking interlocking key-scroll brackets (回)
-        '<path d="M112 17H154M118 12H144V21H124V15H136" stroke="currentColor" stroke-width="1.15" stroke-linecap="square"/>',
-        '<path d="M248 17H206M242 12H216V21H236V15H224" stroke="currentColor" stroke-width="1.15" stroke-linecap="square"/>',
-        // Center circular longevity/lattice medallion (团寿圆章)
-        '<circle cx="180" cy="17" r="13.5" fill="var(--cad-surface, transparent)" stroke="currentColor" stroke-width="1.35"/>',
-        '<circle cx="180" cy="17" r="10.2" stroke="currentColor" stroke-width="0.95"/>',
-        '<path d="M174 11.5H186M174 22.5H186M180 8V26M171.5 17H188.5" stroke="currentColor" stroke-width="1"/>',
-        '<rect x="176.2" y="13.2" width="7.6" height="7.6" stroke="var(--cad-or-red, currentColor)" stroke-width="1.1" fill="var(--cad-or-red, currentColor)" fill-opacity="0.14"/>',
-        '<circle cx="180" cy="17" r="1.4" fill="var(--cad-or-red, currentColor)"/>',
+        '<svg viewBox="0 0 360 38" width="360" height="38" fill="none" preserveAspectRatio="xMidYMid meet">',
+        `<g transform="translate(0, 2)">${ORIENTAL_FRET_PATHS}</g>`,
+        `<g transform="translate(360, 2) scale(-1, 1)">${ORIENTAL_FRET_PATHS}</g>`,
+        '<g transform="translate(180, 19)">',
+        '<circle cx="0" cy="0" r="16" stroke="var(--cad-or-red, currentColor)" stroke-width="1.8" fill="var(--cad-surface2)"/>',
+        '<circle cx="0" cy="0" r="12" stroke="var(--cad-or-red, currentColor)" stroke-width="1.2"/>',
+        '<path d="M-2.2 -15 V-5.5 M2.2 -15 V-5.5 M-2.2 5.5 V15 M2.2 5.5 V15 M-15 -2.2 H-5.5 M-15 2.2 H-5.5 M5.5 -2.2 H15 M5.5 2.2 H15" stroke="var(--cad-or-red, currentColor)" stroke-width="1.5"/>',
+        '<path d="M-9 -6 H-5 V-9 M9 -6 H5 V-9 M-9 6 H-5 V9 M9 6 H5 V9" stroke="var(--cad-or-red, currentColor)" stroke-width="1.35"/>',
+        '<circle cx="0" cy="0" r="4.8" fill="var(--cad-or-red, currentColor)"/>',
+        '</g>',
         '</svg></div>',
     ].join(''),
     romcom: [
         // 5 Japanese-kawaii peeking animals (Shiba, White Kitty, Bunny, Little Chick, Calico Kitty) with paws resting on the top rim
         '<div class="cad-hud-crown cad-hud-crown-romcom" aria-hidden="true">',
         '<svg viewBox="0 0 360 44" width="360" height="44" fill="none" preserveAspectRatio="xMidYMid meet">',
-        // Clean horizontal rim line
         '<path d="M12 36H348" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.3" stroke-linecap="round" opacity="0.55"/>',
-        // Tiny scattered sparkles & paw accents
         '<path d="M22 14L23.2 17L26.2 18.2L23.2 19.4L22 22.4L20.8 19.4L17.8 18.2L20.8 17Z" fill="var(--cad-rc-pink, currentColor)"/>',
         '<path d="M338 13L339.1 16L342 17.1L339.1 18.2L338 21.2L336.9 18.2L334 17.1L336.9 16Z" fill="var(--cad-rc-pink, currentColor)"/>',
         '<circle cx="144" cy="11" r="1.5" fill="var(--cad-rc-pink, currentColor)"/><circle cx="216" cy="11" r="1.5" fill="var(--cad-rc-pink, currentColor)"/>',
@@ -284,14 +270,14 @@ const SHEET_CROWNS = Object.freeze({
         '<ellipse cx="168.5" cy="36" rx="4.2" ry="2.8" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
         '<ellipse cx="191.5" cy="36" rx="4.2" ry="2.8" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
         '</g>',
-        // 4. Little chick (x=244)
+        // 4. Little chick (x=244, uses --cad-rc-butter for Day/Night harmony)
         '<g class="cad-rc-animal cad-rc-chick">',
         '<path d="M242 18C241 14 244 13 244 17C245.5 14 248 15 246 18" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M230 36C230 24.5 236 18.5 244 18.5C252 18.5 258 24.5 258 36Z" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25"/>',
+        '<path d="M230 36C230 24.5 236 18.5 244 18.5C252 18.5 258 24.5 258 36Z" fill="var(--cad-rc-butter, var(--cad-rc-peach, currentColor))" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25"/>',
         '<circle cx="239" cy="27" r="1.45" fill="var(--cad-rc-ink, currentColor)"/><circle cx="249" cy="27" r="1.45" fill="var(--cad-rc-ink, currentColor)"/>',
         '<path d="M242 29.5L244 31.8L246 29.5Z" fill="var(--cad-rc-caramel, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="0.9" stroke-linejoin="round"/>',
-        '<ellipse cx="233" cy="35.5" rx="3.8" ry="2.5" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '<ellipse cx="255" cy="35.5" rx="3.8" ry="2.5" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
+        '<ellipse cx="233" cy="35.5" rx="3.8" ry="2.5" fill="var(--cad-rc-butter, var(--cad-rc-peach, currentColor))" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
+        '<ellipse cx="255" cy="35.5" rx="3.8" ry="2.5" fill="var(--cad-rc-butter, var(--cad-rc-peach, currentColor))" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
         '</g>',
         // 5. Calico kitty (right, x=304)
         '<g class="cad-rc-animal cad-rc-calico">',
@@ -308,13 +294,15 @@ const SHEET_CROWNS = Object.freeze({
         '</svg></div>',
     ].join(''),
     gothic: [
+        // Crossed Spear-Arch + Crimson Faceted Diamond Star (viewBox="0 0 360 40")
         '<div class="cad-hud-crown cad-hud-crown-gothic" aria-hidden="true">',
-        '<svg viewBox="0 0 280 24" width="280" height="24" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M10 18H106L122 10L140 2L158 10L174 18H270" stroke="currentColor" stroke-width="1.35"/>',
-        '<path d="M40 21H114L140 8L166 21H240" stroke="currentColor" stroke-width="0.9" opacity="0.75"/>',
-        '<path d="M140 9L145 14L140 19L135 14Z" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity="0.18"/>',
-        '<path d="M140 5V22M132 14H148" stroke="currentColor" stroke-width="0.9"/>',
-        '<path d="M10 18L18 14M270 18L262 14" stroke="currentColor" stroke-width="1.1"/>',
+        '<svg viewBox="0 0 360 40" width="360" height="40" fill="none" preserveAspectRatio="xMidYMid meet">',
+        '<path d="M12 24 H136 L160 12 L180 3 L200 12 L224 24 H348" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.35"/>',
+        '<path d="M142 24 L180 6 L218 24" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" opacity="0.8"/>',
+        '<path d="M150 9 L167 19 M210 9 L193 19" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.15" stroke-linecap="round"/>',
+        '<path d="M180 4 L183.5 15 L195 19 L183.5 23 L180 36 L176.5 23 L165 19 L176.5 15 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.15" stroke-linejoin="round"/>',
+        '<path d="M180 11 L182 17 L188 19 L182 21 L180 27 L178 21 L172 19 L178 17 Z" fill="var(--cad-gt-silver-hi, currentColor)" fill-opacity="0.32"/>',
+        '<path d="M22 19 L23.8 22.8 L27.5 24 L23.8 25.2 L22 29 L20.2 25.2 L16.5 24 L20.2 22.8 Z M338 19 L339.8 22.8 L343.5 24 L339.8 25.2 L338 29 L336.2 25.2 L332.5 24 L336.2 22.8 Z" fill="var(--cad-gt-silver-hi, currentColor)"/>',
         '</svg></div>',
     ].join(''),
 });
@@ -332,13 +320,11 @@ const HEADER_DIVIDERS = Object.freeze({
         '</svg></div>',
     ].join(''),
     oriental: [
-        // Refined double-ended brush-ink hairline with stepped Chinese bracket hooks and centered cloud-knot scroll
         '<div class="cad-hud-divider" aria-hidden="true">',
-        '<svg viewBox="0 0 320 12" width="320" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M6 9V6H12V3H18M314 9V6H308V3H302" stroke="currentColor" stroke-width="1.05" stroke-linecap="square"/>',
-        '<path d="M18 6H140M180 6H302" stroke="currentColor" stroke-width="1.05"/>',
-        '<path d="M140 6C146 6 149 2.5 154 3.5C157 4.2 158 7.8 160 6C162 4.2 163 7.8 166 8.5C171 9.5 174 6 180 6" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>',
-        '<circle cx="160" cy="6" r="1.4" fill="var(--cad-or-red, currentColor)"/>',
+        '<svg viewBox="0 0 330 12" width="330" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
+        '<path d="M6 8 V4 H14 M324 8 V4 H316 M14 6 H148 M182 6 H316" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.15" stroke-linecap="square"/>',
+        '<path d="M156 6 C159 2.5 164 2.5 165 6 C166 9.5 171 9.5 174 6" stroke="var(--cad-or-red, currentColor)" stroke-width="1.4" stroke-linecap="round"/>',
+        '<circle cx="165" cy="6" r="1.8" fill="var(--cad-or-red, currentColor)"/>',
         '</svg></div>',
     ].join(''),
     romcom: [
@@ -352,78 +338,51 @@ const HEADER_DIVIDERS = Object.freeze({
     gothic: [
         '<div class="cad-hud-divider" aria-hidden="true">',
         '<svg viewBox="0 0 260 12" width="260" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M4 6H112M148 6H256" stroke="currentColor" stroke-width="1.15"/>',
-        '<path d="M4 6L12 3.5L10 6L12 8.5Z M256 6L248 3.5L250 6L248 8.5Z" fill="currentColor"/>',
-        '<path d="M130 1V11M122 6H138M126 3L134 9M134 3L126 9" stroke="currentColor" stroke-width="1.1"/>',
-        '<circle cx="130" cy="6" r="2.2" stroke="currentColor" stroke-width="1" fill="none"/>',
+        '<path d="M4 6H112M148 6H256" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.15"/>',
+        '<path d="M4 6L12 3.5L10 6L12 8.5Z M256 6L248 3.5L250 6L248 8.5Z" fill="var(--cad-gt-silver-hi, currentColor)"/>',
+        '<path d="M130 1V11M122 6H138M126 3L134 9M134 3L126 9" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1"/>',
+        '<circle cx="130" cy="6" r="2.2" stroke="var(--cad-gt-wine, currentColor)" stroke-width="1.1" fill="var(--cad-gt-wine, currentColor)" fill-opacity="0.35"/>',
         '</svg></div>',
     ].join(''),
 });
 
-// Card-specific illustrated art (edge-safe, pointer-events: none, 100% inline SVG)
+// ─── Exact Verified Oriental Card Illustrations ───
 const ORIENTAL_PLUM_BRANCH = [
-    '<span class="cad-card-art cad-or-art-tr" aria-hidden="true">',
-    '<svg viewBox="0 0 88 52" width="88" height="52" fill="none">',
-    // Gnarled plum twig
-    '<path d="M86 6C72 10 58 14 44 24C34 31 24 34 14 38M58 15C50 10 42 8 34 11M46 23C40 28 36 35 30 42" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.35" stroke-linecap="round"/>',
-    // 5-petal vermilion plum blossoms & buds (红梅)
+    '<svg class="cad-card-art cad-or-plum" viewBox="0 0 120 70" fill="none" aria-hidden="true">',
+    '<path d="M118 8 C102 10 94 22 76 30 C58 38 36 48 10 58 C28 53 54 44 74 36 C92 28 104 16 118 14 Z" fill="var(--cad-or-ink, currentColor)"/>',
+    '<path d="M78 28 C66 20 52 14 34 8 C50 16 62 22 72 30 Z" fill="var(--cad-or-ink, currentColor)"/>',
     '<g fill="var(--cad-or-red, currentColor)">',
-    '<circle cx="44" cy="22" r="2.4"/><circle cx="48" cy="24" r="2.2"/><circle cx="46" cy="28" r="2.2"/><circle cx="42" cy="28" r="2.2"/><circle cx="40" cy="24" r="2.2"/>',
-    '<circle cx="64" cy="11" r="2"/><circle cx="67.5" cy="12.5" r="1.9"/><circle cx="66" cy="16" r="1.9"/><circle cx="62.5" cy="16" r="1.9"/><circle cx="61" cy="12.5" r="1.9"/>',
-    '<circle cx="29" cy="34" r="2"/><circle cx="32" cy="36" r="1.8"/><circle cx="30" cy="39" r="1.8"/><circle cx="27" cy="38" r="1.8"/>',
-    '<circle cx="35" cy="11" r="1.8"/><circle cx="16" cy="37" r="1.6"/>',
+    '<circle cx="80" cy="24" r="4.2"/><circle cx="85" cy="28" r="4"/><circle cx="77" cy="31" r="4"/><circle cx="73" cy="26" r="3.8"/><circle cx="79" cy="20" r="3.6"/>',
+    '<circle cx="50" cy="38" r="3.6"/><circle cx="54" cy="42" r="3.4"/><circle cx="47" cy="43" r="3.4"/><circle cx="45" cy="39" r="3.2"/>',
+    '<circle cx="56" cy="16" r="3.4"/><circle cx="60" cy="19" r="3.2"/><circle cx="53" cy="20" r="3.2"/>',
+    '<circle cx="30" cy="50" r="3"/><circle cx="96" cy="20" r="2.6"/>',
     '</g>',
-    '<circle cx="44" cy="25" r="1.2" fill="var(--cad-surface2, #f8f4ea)"/>',
-    '<circle cx="64.5" cy="13.5" r="1" fill="var(--cad-surface2, #f8f4ea)"/>',
-    '</svg></span>',
+    '<g fill="var(--cad-surface2)">',
+    '<circle cx="79" cy="26" r="1.4"/><circle cx="50" cy="40" r="1.2"/><circle cx="56" cy="18" r="1.1"/>',
+    '</g>',
+    '</svg>',
 ].join('');
 
 const ORIENTAL_PAGODA_WATERMARK = [
-    '<span class="cad-card-art cad-or-art-br" aria-hidden="true">',
-    '<svg viewBox="0 0 112 54" width="112" height="54" fill="none">',
-    // Misty ink-wash hills
-    '<path d="M6 52C22 36 38 34 56 42C72 30 90 26 110 38V52H6Z" fill="var(--cad-or-mist, currentColor)" fill-opacity="0.45"/>',
-    '<path d="M26 52C44 40 66 38 92 48L110 44V52H26Z" fill="var(--cad-or-jade, currentColor)" fill-opacity="0.28"/>',
-    // Delicate Chinese pavilion / pagoda silhouette (山水楼阁)
-    '<path d="M74 20L82 14L90 20H74ZM71 27L82 21L93 27H71ZM69 35L82 28L95 35H69Z" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.1" fill="var(--cad-or-ink, currentColor)" fill-opacity="0.22" stroke-linejoin="round"/>',
-    '<path d="M76 20V39M88 20V39M82 10V14" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.1"/>',
-    '</svg></span>',
+    '<svg class="cad-card-art cad-or-pagoda" viewBox="0 0 140 64" fill="none" aria-hidden="true">',
+    '<path d="M0 64 Q36 38 78 52 T140 44 V64 Z" fill="var(--cad-or-mist, currentColor)"/>',
+    '<path d="M96 48 H124 L119 42 H101 Z M99 40 H121 L117 35 H103 Z M102 33 H118 L114 28 H106 Z M109 22 L111 28 H109 Z" fill="var(--cad-or-jade, currentColor)"/>',
+    '<rect x="103" y="48" width="14" height="10" fill="var(--cad-or-ink, currentColor)" fill-opacity="0.7"/>',
+    '</svg>',
 ].join('');
 
 const ORIENTAL_CLOUD_TR = [
-    '<span class="cad-card-art cad-or-art-tr" aria-hidden="true">',
-    '<svg viewBox="0 0 76 32" width="76" height="32" fill="none">',
-    '<path d="M10 18C18 18 24 10 34 11C42 12 46 18 56 16C62 15 66 10 72 12" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.15" stroke-linecap="round"/>',
-    '<path d="M24 22C34 22 42 18 54 20C60 21 65 20 70 18" stroke="var(--cad-or-jade, currentColor)" stroke-width="1.1" stroke-linecap="round" opacity="0.7"/>',
-    '<path d="M28 15C31 11 36 11 38 14C39.5 16 37 18 35 16.5" stroke="var(--cad-or-ink, currentColor)" stroke-width="1" stroke-linecap="round"/>',
-    '</svg></span>',
+    '<svg class="cad-card-art cad-or-cloud-tr" viewBox="0 0 96 34" fill="none" aria-hidden="true">',
+    '<path d="M6 25 C22 25 30 14 44 14 C50 14 54 18 50 22 C47 24 42 22 44 19 C45 17 48 18 47 20 M44 14 C48 6 60 4 68 9 C74 6 84 9 86 17 C91 19 90 27 82 28 C74 29 66 24 58 26 C42 30 22 30 6 25 Z" fill="var(--cad-or-ink, currentColor)" fill-opacity="0.22" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.35" stroke-linecap="round"/>',
+    '<path d="M72 19 C76 16 81 18 80 22 C79 25 75 24 76 21" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.25" stroke-linecap="round"/>',
+    '</svg>',
 ].join('');
 
-const ORIENTAL_MIST_BR = [
-    '<span class="cad-card-art cad-or-art-br" aria-hidden="true">',
-    '<svg viewBox="0 0 96 36" width="96" height="36" fill="none">',
-    '<path d="M8 34C26 22 44 22 64 28C76 22 86 20 94 24V34H8Z" fill="var(--cad-or-mist, currentColor)" fill-opacity="0.4"/>',
-    '<path d="M28 24C38 20 50 22 60 20C68 18 76 14 86 16" stroke="var(--cad-or-jade, currentColor)" stroke-width="1" stroke-linecap="round" opacity="0.55"/>',
-    '</svg></span>',
-].join('');
-
-const ROMCOM_RIBBON_BOW = [
-    '<span class="cad-rc-bow" aria-hidden="true">',
-    '<svg viewBox="0 0 46 20" width="46" height="20" fill="none">',
-    '<path d="M20 11L12 18L16 18.5L21.5 12.5" fill="var(--cad-rc-pink, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.05" stroke-linejoin="round"/>',
-    '<path d="M26 11L34 18L30 18.5L24.5 12.5" fill="var(--cad-rc-pink, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.05" stroke-linejoin="round"/>',
-    '<path d="M22 9.5C16 4 6 4.5 6 9.8C6 14.5 15.5 14 22 10.5Z" fill="var(--cad-rc-pink, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15" stroke-linejoin="round"/>',
-    '<path d="M24 9.5C30 4 40 4.5 40 9.8C40 14.5 30.5 14 24 10.5Z" fill="var(--cad-rc-pink, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15" stroke-linejoin="round"/>',
-    '<circle cx="23" cy="10" r="3" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
-    '</svg></span>',
-].join('');
-
+// ─── Exact Verified Romcom Mascots (Washi Tape handled via CSS ::before) ───
 const ROMCOM_SLEEPING_CAT = [
     '<span class="cad-card-art cad-rc-mascot" aria-hidden="true">',
     '<svg viewBox="0 0 52 34" width="52" height="34" fill="none">',
-    // Tiny floating heart
     '<path d="M38 9C38 9 35 7 35 5.2C35 4.2 35.8 3.5 36.7 3.5C37.3 3.5 37.8 3.9 38 4.4C38.2 3.9 38.7 3.5 39.3 3.5C40.2 3.5 41 4.2 41 5.2C41 7 38 9 38 9Z" fill="var(--cad-rc-pink, currentColor)"/>',
-    // Curled-up sleeping calico kitten
     '<ellipse cx="26" cy="24" rx="17" ry="8.5" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
     '<path d="M20 16.5C25 15 32 16 36 19.5C32 21.5 24 21 20 16.5Z" fill="var(--cad-rc-caramel, currentColor)" opacity="0.8"/>',
     '<path d="M14 20L15.5 13.5L20 17.5Z" fill="var(--cad-rc-caramel, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.1" stroke-linejoin="round"/>',
@@ -444,23 +403,107 @@ const ROMCOM_PEEKING_BUNNY = [
     '<circle cx="19" cy="26" r="1.35" fill="var(--cad-rc-ink, currentColor)"/><circle cx="29" cy="26" r="1.35" fill="var(--cad-rc-ink, currentColor)"/>',
     '<ellipse cx="15.5" cy="29" rx="2.2" ry="1.2" fill="var(--cad-rc-pink, currentColor)" opacity="0.75"/>',
     '<ellipse cx="32.5" cy="29" rx="2.2" ry="1.2" fill="var(--cad-rc-pink, currentColor)" opacity="0.75"/>',
-    // Tiny sakura blossom by ear
     '<circle cx="34.5" cy="16.5" r="2.2" fill="var(--cad-rc-pink, currentColor)"/><circle cx="37.5" cy="18.5" r="2" fill="var(--cad-rc-pink, currentColor)"/><circle cx="33.5" cy="19.5" r="2" fill="var(--cad-rc-pink, currentColor)"/>',
     '<circle cx="35" cy="18.2" r="1" fill="var(--cad-rc-peach, currentColor)"/>',
     '</svg></span>',
 ].join('');
 
-const ROMCOM_HAPPY_CHICK = [
-    '<span class="cad-card-art cad-rc-mascot" aria-hidden="true">',
-    '<svg viewBox="0 0 46 36" width="46" height="36" fill="none">',
-    '<path d="M35 6L36 9L39 10L36 11L35 14L34 11L31 10L34 9Z" fill="var(--cad-rc-pink, currentColor)"/>',
-    '<path d="M21 12C20 8.5 23 8 23 11.5C24.5 9 27 10 25 12.5" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15" stroke-linecap="round"/>',
-    '<ellipse cx="23" cy="23.5" rx="13" ry="10.5" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
-    '<path d="M16.5 22Q18.2 20 20 22M26 22Q27.8 20 29.5 22" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15" stroke-linecap="round"/>',
-    '<path d="M21.2 24.5L23 26.8L24.8 24.5Z" fill="var(--cad-rc-caramel, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="0.9" stroke-linejoin="round"/>',
-    '<ellipse cx="14.5" cy="25.5" rx="2.2" ry="1.2" fill="var(--cad-rc-pink, currentColor)" opacity="0.8"/>',
-    '<ellipse cx="31.5" cy="25.5" rx="2.2" ry="1.2" fill="var(--cad-rc-pink, currentColor)" opacity="0.8"/>',
-    '</svg></span>',
+// Exact Shima Enaga Snow Bird (นกอ้วนหิมะ) for rpg & custom cards
+const ROMCOM_SHIMA_ENAGA = [
+    '<svg class="cad-card-art cad-rc-mascot cad-rc-shima-enaga" width="44" height="40" viewBox="0 0 56 50" fill="none" aria-hidden="true">',
+    '<path d="M36 37 L49 43 L46 47 L33 41 Z" fill="var(--cad-rc-ink, currentColor)"/>',
+    '<path d="M10 21 C5 26 5 33 10 35 C12 31 13 25 12 20 Z" fill="var(--cad-rc-ink, currentColor)"/>',
+    '<path d="M44 21 C49 26 49 33 44 35 C42 31 41 25 42 20 Z" fill="var(--cad-rc-ink, currentColor)"/>',
+    '<path d="M10 28 C10 12 17 5 27 5 C37 5 44 12 44 28 C44 38 36 42 27 42 C18 42 10 38 10 28 Z" fill="var(--cad-rc-cream)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="2"/>',
+    '<circle cx="20.5" cy="20" r="2" fill="var(--cad-rc-ink, currentColor)"/><circle cx="33.5" cy="20" r="2" fill="var(--cad-rc-ink, currentColor)"/>',
+    '<path d="M24.5 21.5 L27 18.5 L29.5 21.5 Z" fill="var(--cad-rc-ink, currentColor)"/>',
+    '<circle cx="15.5" cy="24" r="3.2" fill="var(--cad-rc-pink)" opacity="0.85"/><circle cx="38.5" cy="24" r="3.2" fill="var(--cad-rc-pink)" opacity="0.85"/>',
+    '<path d="M23 28 V30 M27 28.5 V30.8 M31 28 V30" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.3" stroke-linecap="round"/>',
+    '<path d="M22 42 V46 M22 45 L19 47 M22 45 L25 47 M32 42 V46 M32 45 L29 47 M32 45 L35 47" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.5" stroke-linecap="round"/>',
+    '</svg>',
+].join('');
+
+// ─── Exact Verified Gothic Cathedral & Layered Botanical Rose SVGs ───
+const GOTHIC_ROSARY = [
+    '<svg class="cad-card-art cad-gt-rosary" viewBox="0 0 60 66" fill="none" aria-hidden="true">',
+    '<path d="M4 2 Q22 24 44 10" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.1" stroke-dasharray="1.8 2.2" stroke-linecap="round"/>',
+    '<path d="M28 15 V38" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.1" stroke-dasharray="1.6 2"/>',
+    '<path d="M28 38 V55 M23 43 H33" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.45" stroke-linecap="round"/>',
+    '<circle cx="28" cy="43" r="1.4" fill="var(--cad-gt-wine)"/>',
+    '<path d="M12 24 L13.8 28.2 L18 30 L13.8 31.8 L12 36 L10.2 31.8 L6 30 L10.2 28.2 Z" fill="var(--cad-gt-silver, currentColor)" opacity="0.55"/>',
+    '</svg>',
+].join('');
+
+const GOTHIC_ROSARY_SOFT = GOTHIC_ROSARY.replace('cad-gt-rosary"', 'cad-gt-rosary cad-gt-rosary-soft"');
+
+const GOTHIC_WINDOW = [
+    '<svg class="cad-card-art cad-gt-window" viewBox="0 0 100 160" fill="none" aria-hidden="true">',
+    '<path d="M10 158 V70 C10 34 32 14 50 4 C68 14 90 34 90 70 V158" stroke="currentColor" stroke-width="2.2"/>',
+    '<path d="M18 158 V72 C18 42 36 24 50 14 C64 24 82 42 82 72 V158" stroke="currentColor" stroke-width="1.3"/>',
+    '<circle cx="50" cy="54" r="18" stroke="currentColor" stroke-width="1.5"/>',
+    '<circle cx="50" cy="54" r="7" stroke="currentColor" stroke-width="1.2"/>',
+    '<path d="M50 36 V72 M32 54 H68 M37 41 L63 67 M63 41 L37 67" stroke="currentColor" stroke-width="1.1"/>',
+    '<path d="M36 158 V84 C36 74 44 68 50 64 C56 68 64 74 64 84 V158 M50 74 V158" stroke="currentColor" stroke-width="1.4"/>',
+    '</svg>',
+].join('');
+
+const GOTHIC_ROSES_BL = [
+    '<svg class="cad-card-art cad-gt-roses-bl" viewBox="0 0 92 60" fill="none" aria-hidden="true">',
+    '<path d="M6 52 Q24 44 50 48 M12 52 Q16 32 10 16" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1" opacity="0.72"/>',
+    '<path d="M12 31 C4 26 3 19 8 14 C13 18 16 25 12 31 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
+    '<path d="M12 30 L8 17" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
+    '<path d="M34 48 C40 41 48 40 54 45 C48 50 40 51 34 48 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
+    '<path d="M36 47 L51 45" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
+    '<path d="M5 42 C1 39 1 35 6 33 C9 36 9 40 5 42 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.85"/>',
+    '<g transform="translate(23, 37)">',
+    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1"/>',
+    '<path d="M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.35" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z" fill="var(--cad-surface2)" fill-opacity="0.28" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.25" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z" fill="var(--cad-surface2)" fill-opacity="0.3" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linecap="round"/>',
+    '</g>',
+    '<g transform="translate(45, 46) scale(0.68)">',
+    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.15"/>',
+    '<path d="M-8 -2 C-8 -8 -1 -10 4 -6 M3 -7 C8 -6 10 0 6 4 M6 3 C4 9 -3 10 -7 5" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
+    '<path d="M-2 1 C-3 -2 0 -4 2.5 -2 C4 0 2.5 3 0 2.5" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
+    '</g>',
+    '<path d="M60 47 L61.5 50 L64.5 51.5 L61.5 53 L60 56 L58.5 53 L55.5 51.5 L58.5 50 Z" fill="var(--cad-gt-silver-hi, currentColor)" opacity="0.8"/>',
+    '</svg>',
+].join('');
+
+const GOTHIC_ROSES_BR = [
+    '<svg class="cad-card-art cad-gt-roses-br" viewBox="0 0 80 56" fill="none" aria-hidden="true">',
+    '<path d="M72 48 Q56 40 34 46 M66 49 Q62 30 69 16" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1" opacity="0.72"/>',
+    '<path d="M62 32 C66 25 72 22 76 26 C72 31 66 34 62 32 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
+    '<path d="M63 31 L73 26" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
+    '<path d="M44 45 C39 39 32 39 27 44 C33 48 39 48 44 45 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
+    '<path d="M42 45 L30 44" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
+    '<g transform="translate(55, 39) scale(0.92)">',
+    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.05"/>',
+    '<path d="M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.22" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z" fill="var(--cad-surface2)" fill-opacity="0.2" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linecap="round"/>',
+    '</g>',
+    '<path d="M12 46 C15 41 21 41 23 44 C20 48 15 49 12 46 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7"/>',
+    '</svg>',
+].join('');
+
+const GOTHIC_ROSE_VIBE = [
+    '<svg class="cad-card-art cad-gt-roses-br" viewBox="0 0 60 48" fill="none" aria-hidden="true">',
+    '<path d="M54 42 Q40 36 22 40" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.95" opacity="0.68"/>',
+    '<path d="M36 39 C31 34 25 34 21 38 C26 42 31 42 36 39 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.85"/>',
+    '<g transform="translate(42, 32) scale(0.82)">',
+    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.05"/>',
+    '<path d="M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.22" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z" fill="var(--cad-surface2)" fill-opacity="0.2" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
+    '<path d="M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linecap="round"/>',
+    '</g>',
+    '</svg>',
 ].join('');
 
 // Sheet footer artwork rendered softly behind .cad-hud-meta
@@ -521,23 +564,33 @@ export function getHudHeaderDividerHtml(themeId) {
 
 /**
  * Returns card-specific illustrated SVG art (pointer-events: none, edge-safe)
- * for `oriental` and `romcom` module cards (`''` for other themes).
+ * for `oriental`, `romcom`, and `gothic` module cards (`''` for `clean` / `fantasy`).
  */
 export function getHudCardArtHtml(themeId, moduleId = 'scene') {
     const theme = sanitizeHudTheme(themeId);
     if (theme === 'oriental') {
         if (moduleId === 'scene') return ORIENTAL_PLUM_BRANCH + ORIENTAL_PAGODA_WATERMARK;
-        return ORIENTAL_CLOUD_TR + ORIENTAL_MIST_BR;
+        return ORIENTAL_CLOUD_TR;
     }
     if (theme === 'romcom') {
-        const mascot = moduleId === 'scene'
-            ? ROMCOM_SLEEPING_CAT
-            : moduleId === 'vibe'
-                ? ROMCOM_PEEKING_BUNNY
-                : ROMCOM_HAPPY_CHICK;
-        return ROMCOM_RIBBON_BOW + mascot;
+        if (moduleId === 'scene') return ROMCOM_SLEEPING_CAT;
+        if (moduleId === 'vibe') return ROMCOM_PEEKING_BUNNY;
+        return ROMCOM_SHIMA_ENAGA;
+    }
+    if (theme === 'gothic') {
+        if (moduleId === 'scene') return GOTHIC_ROSARY + GOTHIC_WINDOW + GOTHIC_ROSES_BL + GOTHIC_ROSES_BR;
+        if (moduleId === 'vibe') return GOTHIC_ROSE_VIBE;
+        return GOTHIC_ROSARY_SOFT;
     }
     return '';
+}
+
+/**
+ * Returns a subtle diamond title divider rule for `gothic` cards (`''` for other themes).
+ */
+export function getHudTitleRuleHtml(themeId) {
+    if (sanitizeHudTheme(themeId) !== 'gothic') return '';
+    return '<div class="cad-gt-title-rule" aria-hidden="true"><svg viewBox="0 0 180 8" width="180" height="8" fill="none" preserveAspectRatio="xMidYMid meet"><path d="M4 4 H78 M102 4 H176" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9" opacity="0.65"/><path d="M90 1 L94 4 L90 7 L86 4 Z" fill="var(--cad-gt-wine, currentColor)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.8"/></svg></div>';
 }
 
 /**
