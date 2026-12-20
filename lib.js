@@ -49,7 +49,7 @@ import {
     HUD_THEMES,
 } from './hud-themes.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 export const INHERIT = 'inherit';
 
 /**
@@ -1517,4 +1517,16 @@ export function importConfigBundle(raw) {
         throw new Error('ไม่พบข้อมูลการตั้งค่าของ Cadence ในไฟล์นี้');
     }
     return sanitizeSettings(candidate);
+}
+
+/**
+ * Pure Full Standby Mode check:
+ * Returns false when Cadence is disabled OR when the active preset is known and not a Cadence preset.
+ * Returns true while presetStatus is still unknown (cold boot before ST exposes chatCompletionSettings)
+ * or when a Cadence preset is active.
+ */
+export function shouldCadenceBeActive({ enabled = true, presetStatus = null } = {}) {
+    if (!enabled) return false;
+    if (presetStatus?.known && !presetStatus?.hasCadencePreset) return false;
+    return true;
 }
