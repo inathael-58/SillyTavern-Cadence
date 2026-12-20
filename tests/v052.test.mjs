@@ -33,21 +33,26 @@ test('v0.5.2 hud-themes.js exports illustrated card/footer SVG art for oriental 
 
     // Romcom crown must include the 5 peeking kawaii animals
     const rcCrown = getHudSheetCrownHtml('romcom');
-    for (const cls of ['cad-rc-shiba', 'cad-rc-white-cat', 'cad-rc-bunny', 'cad-rc-chick', 'cad-rc-calico']) {
-        assert.ok(rcCrown.includes(cls), `romcom crown must include ${cls}`);
+    for (const marker of ['1. Shiba Puppy', '2. White Kitty', '3. Bunny', '4. Little Chick', '5. Calico Kitty']) {
+        assert.ok(rcCrown.includes(marker), `romcom crown must include ${marker}`);
     }
     assert.ok(!/https?:\/\/|url\(/i.test(rcCrown), 'romcom crown must have zero external URLs');
 
     // Romcom cards include kawaii mascot
     assert.ok(getHudCardArtHtml('romcom', 'scene').includes('cad-rc-mascot'));
 
-    // All 4 craft themes retain currentColor + all 4 corner classes
+    // All 4 craft themes retain currentColor + aria-hidden + verbatim corner classes
     for (const id of HUD_THEME_IDS.filter(x => x !== 'clean')) {
         const orn = getHudThemeOrnamentHtml(id);
         assert.ok(orn.includes('currentColor'), `${id} ornament must include currentColor`);
         assert.ok(orn.includes('aria-hidden="true"'), `${id} ornament must include aria-hidden="true"`);
-        for (const corner of ['cad-orn-tl', 'cad-orn-tr', 'cad-orn-bl', 'cad-orn-br']) {
-            assert.ok(orn.includes(corner), `${id} ornament must include ${corner}`);
+        if (id === 'romcom') {
+            assert.ok(orn.includes('cad-rc-paw'), 'romcom ornament must include cad-rc-paw');
+        } else {
+            const cls = id === 'fantasy' ? 'cad-fn-corner' : id === 'oriental' ? 'cad-or-corner' : 'cad-gt-corner';
+            for (const corner of [`${cls} tl`, `${cls} tr`, `${cls} bl`, `${cls} br`]) {
+                assert.ok(orn.includes(corner), `${id} ornament must include ${corner}`);
+            }
         }
     }
 });

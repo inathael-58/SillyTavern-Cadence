@@ -1,8 +1,8 @@
 /**
  * Cadence — Crafted HUD themes (pure module: zero DOM, zero SillyTavern imports).
  * Defines the 5 HUD visual themes, sanitizers, header emblems, sheet crowns,
- * header dividers, 4-corner inline SVG craft ornaments, card illustrations,
- * and sheet footers (100% offline, self-contained SVG paths, currentColor + CSS pigment vars).
+ * header dividers, corner inline SVG craft ornaments, card illustrations,
+ * and sheet footers (100% offline, self-contained verbatim Studio SVGs).
  */
 
 export const DEFAULT_HUD_THEME = 'clean';
@@ -21,15 +21,15 @@ export const HUD_THEMES = Object.freeze([
         label: 'ตำราแฟนตาซี',
         tagline: 'พาร์ชเมนต์ กรอบทองเหลืองคู่ และหลอดอัญมณี',
         icon: 'fa-book-open',
-        emblemClass: 'cad-emblem-medallion',
+        emblemClass: 'cad-emblem-medallion cad-fn-emblem',
         sealText: '',
     }),
     Object.freeze({
         id: 'oriental',
         label: 'หมึกและชาด',
-        tagline: 'กระดาษสา ลายประแจจีน ดอกเหมย และตราประทับสีชาด',
+        tagline: 'กระดาษสา โคมแดง ดอกเหมย และตราประทับสีชาด',
         icon: 'fa-scroll',
-        emblemClass: 'cad-emblem-seal',
+        emblemClass: 'cad-emblem-seal cad-or-seal',
         sealText: '記',
     }),
     Object.freeze({
@@ -37,7 +37,7 @@ export const HUD_THEMES = Object.freeze([
         label: 'สมุดรอมคอม',
         tagline: 'สมุดจุดพาสเทล แก๊งสัตว์น้อย เทปวาชิ และนกอ้วนหิมะ',
         icon: 'fa-heart',
-        emblemClass: 'cad-emblem-sticker',
+        emblemClass: 'cad-emblem-sticker cad-rc-emblem',
         sealText: '',
     }),
     Object.freeze({
@@ -45,7 +45,7 @@ export const HUD_THEMES = Object.freeze([
         label: 'คฤหาสน์กอทิก',
         tagline: 'ซุ้มวิหาร กรอบเงินประดับทับทิม กุหลาบกำมะหยี่ และตราครั่ง',
         icon: 'fa-feather-pointed',
-        emblemClass: 'cad-emblem-wax',
+        emblemClass: 'cad-emblem-wax cad-gt-emblem',
         sealText: '',
     }),
 ]);
@@ -71,467 +71,104 @@ export function getHudTheme(id) {
 }
 
 function cornerSpan(posClass, viewBoxSize, renderSize, svgInner) {
-    return `<span class="cad-orn ${posClass}" aria-hidden="true"><svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" width="${renderSize}" height="${renderSize}" fill="none">${svgInner}</svg></span>`;
+    return `<span class="cad-orn ${posClass}" aria-hidden="true"><svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" width="${renderSize}" height="${renderSize}" fill="none" preserveAspectRatio="xMidYMid meet">${svgInner}</svg></span>`;
 }
 
-// Explicit 6-unit Chinese fretwork band helper (self-contained paths, no shared IDs)
-const ORIENTAL_FRET_PATHS = [8, 32, 56, 80, 104, 128]
-    .map(x => `<path d="M${x} 12 H${x + 16} V26 H${x + 6} V18 H${x + 11} V22 H${x + 9} M${x + 16} 26 H${x + 24} V12" stroke="var(--cad-or-red, currentColor)" stroke-width="1.45" stroke-linecap="square"/>`)
-    .join('');
+function fourCorners(svgTl, baseClass) {
+    return ['tl', 'tr', 'bl', 'br']
+        .map(pos => svgTl.replace(`${baseClass} tl`, `${baseClass} ${pos}`))
+        .join('');
+}
 
-// Exact verified corner paths (mirrored via CSS for tr / bl / br)
-const ORIENTAL_CORNER_SVG =
-    '<path d="M2 24 V13 H12 V2 H2 V10 H9 V5 H5 V7" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>'
-    + '<path d="M6 24 V17 H15 V11 H24 M15 2 H24 M15 2 V11" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>';
+// ─── Exact Verbatim Studio SVGs (no shared SVG defs/use, zero altered paths/viewBox) ───
 
-const GOTHIC_CORNER_SVG =
-    '<path d="M4 27 V9 C4 6 6 4 9 4 H27" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
-    + '<path d="M8 21 V11.5 C8 9.5 9.5 8 11.5 8 H21" stroke="currentColor" stroke-width="1" opacity="0.75"/>'
-    + '<path d="M1 1 L5.5 3.5 L8.5 8.5 L3.5 5.5 Z" fill="var(--cad-gt-wine)" stroke="currentColor" stroke-width="0.9"/>'
-    + '<path d="M13 4 C15 1.5 18 1.5 19.5 4 M4 13 C1.5 15 1.5 18 4 19.5" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>';
+const ORIENTAL_CROWN_SVG = "<svg viewBox=\"0 0 360 36\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Center Hanging Bar & 5 Lanterns --><path d=\"M138 11 H222\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.2\" stroke-linecap=\"round\"></path><!-- Center Hero Lantern (cx=180) --><rect x=\"175\" y=\"9.5\" width=\"10\" height=\"2.2\" rx=\"0.8\" fill=\"var(--cad-or-red)\"></rect><rect x=\"173.5\" y=\"11.5\" width=\"13\" height=\"14.5\" rx=\"2.4\" fill=\"var(--cad-or-red)\"></rect><path d=\"M176.8 12.2 V25.3 M180 12.2 V25.3 M183.2 12.2 V25.3\" stroke=\"var(--cad-surface)\" stroke-width=\"0.9\"></path><rect x=\"175.5\" y=\"25.8\" width=\"9\" height=\"1.8\" rx=\"0.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M175 28 V30.8 M177.5 28 V32.4 M180 28 V34.2 M182.5 28 V32.4 M185 28 V30.8\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.95\" stroke-linecap=\"round\"></path><!-- Inner Left Small Lantern (cx=160) --><path d=\"M160 11 V14\" stroke=\"var(--cad-or-red)\" stroke-width=\"1\"></path><rect x=\"157.5\" y=\"13.5\" width=\"5\" height=\"1.4\" rx=\"0.5\" fill=\"var(--cad-or-red)\"></rect><rect x=\"156.5\" y=\"14.8\" width=\"7\" height=\"9\" rx=\"1.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M158.8 15.4 V23.2 M161.2 15.4 V23.2\" stroke=\"var(--cad-surface)\" stroke-width=\"0.75\"></path><path d=\"M158 24.4 V27.4 M160 24.4 V29 M162 24.4 V27.4\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\"></path><!-- Outer Left Small Lantern (cx=146) --><path d=\"M146 11 V14\" stroke=\"var(--cad-or-red)\" stroke-width=\"1\"></path><rect x=\"143.5\" y=\"13.5\" width=\"5\" height=\"1.4\" rx=\"0.5\" fill=\"var(--cad-or-red)\"></rect><rect x=\"142.5\" y=\"14.8\" width=\"7\" height=\"9\" rx=\"1.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M144.8 15.4 V23.2 M147.2 15.4 V23.2\" stroke=\"var(--cad-surface)\" stroke-width=\"0.75\"></path><path d=\"M144 24.4 V27.4 M146 24.4 V29 M148 24.4 V27.4\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\"></path><!-- Inner Right Small Lantern (cx=200) --><path d=\"M200 11 V14\" stroke=\"var(--cad-or-red)\" stroke-width=\"1\"></path><rect x=\"197.5\" y=\"13.5\" width=\"5\" height=\"1.4\" rx=\"0.5\" fill=\"var(--cad-or-red)\"></rect><rect x=\"196.5\" y=\"14.8\" width=\"7\" height=\"9\" rx=\"1.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M198.8 15.4 V23.2 M201.2 15.4 V23.2\" stroke=\"var(--cad-surface)\" stroke-width=\"0.75\"></path><path d=\"M198 24.4 V27.4 M200 24.4 V29 M202 24.4 V27.4\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\"></path><!-- Outer Right Small Lantern (cx=214) --><path d=\"M214 11 V14\" stroke=\"var(--cad-or-red)\" stroke-width=\"1\"></path><rect x=\"211.5\" y=\"13.5\" width=\"5\" height=\"1.4\" rx=\"0.5\" fill=\"var(--cad-or-red)\"></rect><rect x=\"210.5\" y=\"14.8\" width=\"7\" height=\"9\" rx=\"1.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M212.8 15.4 V23.2 M215.2 15.4 V23.2\" stroke=\"var(--cad-surface)\" stroke-width=\"0.75\"></path><path d=\"M212 24.4 V27.4 M214 24.4 V29 M216 24.4 V27.4\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\"></path><!-- Left Cloud-Ribbon Wing & Far-Left Hanging Lantern --><g><path d=\"M138 7.5 H121 C117.5 7.5 117.5 11.2 121 11.2 H130 C133 11.2 133 14.4 129.5 14.4 H93 C89.5 14.4 89.5 17.6 93 17.6 H102 C105.2 17.6 105.2 20.8 101.5 20.8 H74 C70.5 20.8 70.5 17.6 74 17.6 H82 C85.5 17.6 85.5 14.4 82 14.4 H41 C37.5 14.4 37.5 11.2 41 11.2 H48.5 C51.5 11.2 51.5 8.4 48 8.4 H16 V13.5\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><path d=\"M75 23.2 H99 M43 16.8 H69\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\" opacity=\"0.8\"></path><!-- Far-Left Small Lantern (cx=16) --><rect x=\"13.5\" y=\"13\" width=\"5\" height=\"1.4\" rx=\"0.5\" fill=\"var(--cad-or-red)\"></rect><rect x=\"12.5\" y=\"14.2\" width=\"7\" height=\"9\" rx=\"1.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M14.8 14.8 V22.6 M17.2 14.8 V22.6\" stroke=\"var(--cad-surface)\" stroke-width=\"0.75\"></path><path d=\"M14 23.8 V26.8 M16 23.8 V28.4 M18 23.8 V26.8\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\"></path><!-- Sparkle Accents --><path d=\"M62 7.5 L63.1 10 L65.5 11 L63.1 12 L62 14.5 L60.9 12 L58.5 11 L60.9 10 Z\" fill=\"var(--cad-or-red)\"></path><path d=\"M111 19 L112 21.2 L114.2 22.2 L112 23.2 L111 25.4 L110 23.2 L107.8 22.2 L110 21.2 Z\" fill=\"var(--cad-or-red)\"></path><path d=\"M84 5.2 L85.1 7.6 L87.5 8.6 L85.1 9.6 L84 12 L82.9 9.6 L80.5 8.6 L82.9 7.6 Z\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" fill=\"none\"></path></g><!-- Right Mirrored Cloud-Ribbon Wing & Far-Right Hanging Lantern --><g transform=\"translate(360, 0) scale(-1, 1)\"><path d=\"M138 7.5 H121 C117.5 7.5 117.5 11.2 121 11.2 H130 C133 11.2 133 14.4 129.5 14.4 H93 C89.5 14.4 89.5 17.6 93 17.6 H102 C105.2 17.6 105.2 20.8 101.5 20.8 H74 C70.5 20.8 70.5 17.6 74 17.6 H82 C85.5 17.6 85.5 14.4 82 14.4 H41 C37.5 14.4 37.5 11.2 41 11.2 H48.5 C51.5 11.2 51.5 8.4 48 8.4 H16 V13.5\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><path d=\"M75 23.2 H99 M43 16.8 H69\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\" opacity=\"0.8\"></path><!-- Far-Right Small Lantern (mirrored cx=16 -> 344) --><rect x=\"13.5\" y=\"13\" width=\"5\" height=\"1.4\" rx=\"0.5\" fill=\"var(--cad-or-red)\"></rect><rect x=\"12.5\" y=\"14.2\" width=\"7\" height=\"9\" rx=\"1.6\" fill=\"var(--cad-or-red)\"></rect><path d=\"M14.8 14.8 V22.6 M17.2 14.8 V22.6\" stroke=\"var(--cad-surface)\" stroke-width=\"0.75\"></path><path d=\"M14 23.8 V26.8 M16 23.8 V28.4 M18 23.8 V26.8\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" stroke-linecap=\"round\"></path><!-- Sparkle Accents --><path d=\"M62 7.5 L63.1 10 L65.5 11 L63.1 12 L62 14.5 L60.9 12 L58.5 11 L60.9 10 Z\" fill=\"var(--cad-or-red)\"></path><path d=\"M111 19 L112 21.2 L114.2 22.2 L112 23.2 L111 25.4 L110 23.2 L107.8 22.2 L110 21.2 Z\" fill=\"var(--cad-or-red)\"></path><path d=\"M84 5.2 L85.1 7.6 L87.5 8.6 L85.1 9.6 L84 12 L82.9 9.6 L80.5 8.6 L82.9 7.6 Z\" stroke=\"var(--cad-or-red)\" stroke-width=\"0.85\" fill=\"none\"></path></g></svg>";
+const ORIENTAL_DIVIDER_SVG = "<svg viewBox=\"0 0 330 12\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M6 8 V4 H14 M324 8 V4 H316 M14 6 H148 M182 6 H316\" stroke=\"var(--cad-or-ink)\" stroke-width=\"1.15\" stroke-linecap=\"square\"></path><path d=\"M156 6 C159 2.5 164 2.5 165 6 C166 9.5 171 9.5 174 6\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.4\" stroke-linecap=\"round\"></path><circle cx=\"165\" cy=\"6\" r=\"1.8\" fill=\"var(--cad-or-red)\"></circle></svg>";
+const ORIENTAL_CORNER_TL_SVG = "<svg class=\"cad-or-corner tl\" viewBox=\"0 0 28 28\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2 12.2 V2 H12.2 V15.6 H2 V25.8\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"square\" stroke-linejoin=\"miter\"></path><path d=\"M2 12.2 H15.6 V2 H25.8\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"square\" stroke-linejoin=\"miter\"></path><path d=\"M5.4 8.8 V5.4 H8.8 V19 H5.4 V25.8\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"square\" stroke-linejoin=\"miter\"></path><path d=\"M5.4 8.8 H19 V5.4 H25.8\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"square\" stroke-linejoin=\"miter\"></path></svg>";
+const ORIENTAL_ART_SCENE_SVG = "<svg class=\"cad-or-plum\" viewBox=\"0 0 156 96\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Main gnarled elbowed trunk (thick horizontal root -> bent knot -> gentle S-curve to slender tip) --><path d=\"M153 10 C145 9 138 10 133 14 C128 19 125 26 118 29 C110 32 103 31 94 36 C85 41 80 48 70 52 C60 56 54 62 43 68 C31 74 20 77 6 79 C19 79 32 76 45 71 C56 66 63 60 73 56 C83 51 89 45 98 40 C106 36 113 36 122 33 C129 30 132 23 137 18 C141 15 147 15 153 16 Z\" fill=\"var(--cad-or-ink)\"></path><!-- Upper-left forked twig (kinked upward) --><path d=\"M98 35 C90 29 82 28 74 22 C66 16 58 14 48 6 C57 15 64 19 72 25 C80 30 87 32 94 38 Z\" fill=\"var(--cad-or-ink)\"></path><!-- Lower-right drooping forked twig --><path d=\"M119 31 C114 37 111 42 106 49 C101 56 98 63 92 71 C99 64 103 58 109 50 C114 43 118 38 123 32 Z\" fill=\"var(--cad-or-ink)\"></path><!-- Lower-left small forked twig --><path d=\"M56 64 C52 70 49 76 45 86 C51 77 54 71 59 65 Z\" fill=\"var(--cad-or-ink)\"></path><!-- Bark texture dots & tiny twig nodes --><g fill=\"var(--cad-or-ink)\"><ellipse cx=\"129\" cy=\"24\" rx=\"2.4\" ry=\"1.2\" transform=\"rotate(-35 129 24)\"></ellipse><ellipse cx=\"109\" cy=\"34\" rx=\"2\" ry=\"1\" transform=\"rotate(-15 109 34)\"></ellipse><ellipse cx=\"83\" cy=\"46\" rx=\"2\" ry=\"1\" transform=\"rotate(-25 83 46)\"></ellipse><circle cx=\"139\" cy=\"13\" r=\"1.2\"></circle><circle cx=\"144\" cy=\"12\" r=\"1\"></circle></g><!-- Hero Open 5-Petal Blossom #1 (upper right) --><g transform=\"translate(103, 31)\"><ellipse cx=\"0\" cy=\"-7\" rx=\"4.6\" ry=\"5.6\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"6.5\" cy=\"-2\" rx=\"4.6\" ry=\"5.4\" transform=\"rotate(72 6.5 -2)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"4\" cy=\"5.8\" rx=\"4.4\" ry=\"5.4\" transform=\"rotate(144 4 5.8)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"-4.2\" cy=\"5.6\" rx=\"4.4\" ry=\"5.4\" transform=\"rotate(-144 -4.2 5.6)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"-6.5\" cy=\"-2\" rx=\"4.6\" ry=\"5.4\" transform=\"rotate(-72 -6.5 -2)\" fill=\"var(--cad-or-red)\"></ellipse><!-- Delicate stamens --><path d=\"M0 0 L-3 -5 M0 0 L1 -6 M0 0 L4.5 -3.5 M0 0 L4 3.5 M0 0 L-3.5 4 M0 0 L-5 -1\" stroke=\"var(--cad-or-ink)\" stroke-width=\"0.7\" stroke-linecap=\"round\"></path><circle cx=\"-3\" cy=\"-5\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle><circle cx=\"1\" cy=\"-6\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle><circle cx=\"4.5\" cy=\"-3.5\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle><circle cx=\"4\" cy=\"3.5\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle><circle cx=\"-3.5\" cy=\"4\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle></g><!-- Open Blossom #2 (mid-left) --><g transform=\"translate(69, 41) scale(0.84)\"><ellipse cx=\"0\" cy=\"-6.5\" rx=\"4.4\" ry=\"5.4\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"6\" cy=\"-1.5\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(72 6 -1.5)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"3.8\" cy=\"5.5\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(144 3.8 5.5)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"-4\" cy=\"5.2\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(-144 -4 5.2)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"-6\" cy=\"-1.5\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(-72 -6 -1.5)\" fill=\"var(--cad-or-red)\"></ellipse><path d=\"M0 0 L-2.5 -4.5 M0 0 L2 -5 M0 0 L4 -1 M0 0 L-3 3.5\" stroke=\"var(--cad-or-ink)\" stroke-width=\"0.75\" stroke-linecap=\"round\"></path><circle cx=\"-2.5\" cy=\"-4.5\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle><circle cx=\"2\" cy=\"-5\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle><circle cx=\"4\" cy=\"-1\" r=\"0.8\" fill=\"var(--cad-or-ink)\"></circle></g><!-- Open Blossom #3 (lower left) --><g transform=\"translate(38, 61) scale(0.82)\"><ellipse cx=\"0\" cy=\"-6.5\" rx=\"4.4\" ry=\"5.4\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"6\" cy=\"-1.5\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(72 6 -1.5)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"3.8\" cy=\"5.5\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(144 3.8 5.5)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"-4\" cy=\"5.2\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(-144 -4 5.2)\" fill=\"var(--cad-or-red)\"></ellipse><ellipse cx=\"-6\" cy=\"-1.5\" rx=\"4.2\" ry=\"5.2\" transform=\"rotate(-72 -6 -1.5)\" fill=\"var(--cad-or-red)\"></ellipse><path d=\"M0 0 L-2.5 -4.5 M0 0 L2.5 -4.5 M0 0 L4 1 M0 0 L-3.5 2.5\" stroke=\"var(--cad-or-ink)\" stroke-width=\"0.75\" stroke-linecap=\"round\"></path></g><!-- Side-cupped Blossom (upper twig) --><g transform=\"translate(88, 17)\"><path d=\"M-7 -2 C-6 5 6 5 7 -2 C4 -7 -4 -7 -7 -2 Z\" fill=\"var(--cad-or-red)\"></path><path d=\"M-4 3 Q0 6 4 3\" stroke=\"var(--cad-or-ink)\" stroke-width=\"2\" stroke-linecap=\"round\"></path><path d=\"M0 1 L-3 -5 M0 1 L0 -6 M0 1 L3 -5\" stroke=\"var(--cad-or-ink)\" stroke-width=\"0.65\"></path></g><!-- Drooping Blossom (lower-right twig) --><g transform=\"translate(118, 44)\"><path d=\"M-7 2 C-5 -4 5 -4 7 2 C5 6 -5 6 -7 2 Z\" fill=\"var(--cad-or-red)\"></path><path d=\"M-3 -3 Q0 -5 3 -3\" stroke=\"var(--cad-or-ink)\" stroke-width=\"2\" stroke-linecap=\"round\"></path><path d=\"M0 0 L-2.5 5 M0 0 L1 5.5 M0 0 L3.5 4.5\" stroke=\"var(--cad-or-ink)\" stroke-width=\"0.65\"></path></g><!-- Closed Plum Buds with Dark Ink Calyxes --><g><circle cx=\"67\" cy=\"14\" r=\"3.4\" fill=\"var(--cad-or-red)\"></circle><path d=\"M64 16 Q67 19 70 16\" stroke=\"var(--cad-or-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\"></path><circle cx=\"77\" cy=\"24\" r=\"3.8\" fill=\"var(--cad-or-red)\"></circle><path d=\"M75 27 Q79 28 81 24\" stroke=\"var(--cad-or-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\"></path><circle cx=\"103\" cy=\"60\" r=\"3.2\" fill=\"var(--cad-or-red)\"></circle><path d=\"M100 58 Q103 55 106 58\" stroke=\"var(--cad-or-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\"></path><circle cx=\"18\" cy=\"73\" r=\"3.6\" fill=\"var(--cad-or-red)\"></circle><path d=\"M16 76 Q20 77 22 73\" stroke=\"var(--cad-or-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\"></path><circle cx=\"48\" cy=\"79\" r=\"3\" fill=\"var(--cad-or-red)\"></circle><path d=\"M46 77 Q49 75 51 78\" stroke=\"var(--cad-or-ink)\" stroke-width=\"1.7\" stroke-linecap=\"round\"></path></g></svg>\n<svg class=\"cad-or-pagoda\" viewBox=\"0 0 140 64\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M0 64 Q36 38 78 52 T140 44 V64 Z\" fill=\"var(--cad-or-mist)\"></path><path d=\"M96 48 H124 L119 42 H101 Z M99 40 H121 L117 35 H103 Z M102 33 H118 L114 28 H106 Z M109 22 L111 28 H109 Z\" fill=\"var(--cad-or-jade)\"></path><rect x=\"103\" y=\"48\" width=\"14\" height=\"10\" fill=\"var(--cad-or-ink)\" fill-opacity=\"0.7\"></rect></svg>";
+const ORIENTAL_ART_VIBE_SVG = "<svg class=\"cad-or-hang-tr\" viewBox=\"0 0 120 82\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Left Hanging Chinese Knot (cx=22) --><path d=\"M22 0 V13 M22 20.5 V24.5 M22 44.5 V50\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.35\" stroke-linecap=\"round\"></path><circle cx=\"22\" cy=\"17\" r=\"3.6\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.4\"></circle><circle cx=\"22\" cy=\"17\" r=\"1.4\" fill=\"var(--cad-or-red)\"></circle><g transform=\"translate(22, 34.5) rotate(45)\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M-4.5 -4.5 H4.5 M-4.5 0 H4.5 M-4.5 4.5 H4.5 M-4.5 -4.5 V4.5 M0 -4.5 V4.5 M4.5 -4.5 V4.5\"></path><path d=\"M-4.5 -4.5 C-4.5 -9.2 0 -9.2 0 -4.5 M-4.5 -4.5 C-9.2 -4.5 -9.2 0 -4.5 0 M0 -4.5 C4.8 -9.8 9.8 -4.8 4.5 0 M-4.5 0 C-9.8 4.8 -4.8 9.8 0 4.5 M4.5 0 C9.2 0 9.2 4.5 4.5 4.5 M0 4.5 C0 9.2 4.5 9.2 4.5 4.5\"></path></g><path d=\"M20.4 50 H23.6 L25.6 59.5 L23.4 58.6 L22 60.2 L20.6 58.6 L18.4 59.5 Z\" fill=\"var(--cad-or-red)\"></path><!-- Center Hanging Circular Lattice Medallion (cx=60) --><path d=\"M60 0 V17.5 M60 28.5 V34 M60 66 V71\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.45\" stroke-linecap=\"round\"></path><circle cx=\"60\" cy=\"23\" r=\"5.2\" fill=\"var(--cad-or-red)\"></circle><circle cx=\"60\" cy=\"23\" r=\"3.4\" stroke=\"var(--cad-surface2)\" stroke-width=\"0.9\"></circle><path d=\"M60 19.6 V26.4 M56.6 23 H63.4\" stroke=\"var(--cad-surface2)\" stroke-width=\"0.85\"></path><circle cx=\"60\" cy=\"50\" r=\"16\" fill=\"var(--cad-or-red)\"></circle><path d=\"M60 33.5 V66.5 M43.5 50 H76.5\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.6\"></path><path d=\"M47 47.2 A13.5 13.5 0 0 1 57.2 37 V47.2 Z M51 44.5 A9.5 9.5 0 0 1 54.5 41 V44.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M73 47.2 A13.5 13.5 0 0 0 62.8 37 V47.2 Z M69 44.5 A9.5 9.5 0 0 0 65.5 41 V44.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M47 52.8 A13.5 13.5 0 0 0 57.2 63 V52.8 Z M51 55.5 A9.5 9.5 0 0 0 54.5 59 V55.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M73 52.8 A13.5 13.5 0 0 1 62.8 63 V52.8 Z M69 55.5 A9.5 9.5 0 0 1 65.5 59 V55.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M58.2 71 H61.8 L64.2 81 L61.6 79.8 L60 81.6 L58.4 79.8 L55.8 81 Z\" fill=\"var(--cad-or-red)\"></path><!-- Right Hanging Chinese Knot (cx=98) --><path d=\"M98 0 V13 M98 20.5 V24.5 M98 44.5 V50\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.35\" stroke-linecap=\"round\"></path><circle cx=\"98\" cy=\"17\" r=\"3.6\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.4\"></circle><circle cx=\"98\" cy=\"17\" r=\"1.4\" fill=\"var(--cad-or-red)\"></circle><g transform=\"translate(98, 34.5) rotate(45)\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M-4.5 -4.5 H4.5 M-4.5 0 H4.5 M-4.5 4.5 H4.5 M-4.5 -4.5 V4.5 M0 -4.5 V4.5 M4.5 -4.5 V4.5\"></path><path d=\"M-4.5 -4.5 C-4.5 -9.2 0 -9.2 0 -4.5 M-4.5 -4.5 C-9.2 -4.5 -9.2 0 -4.5 0 M0 -4.5 C4.8 -9.8 9.8 -4.8 4.5 0 M-4.5 0 C-9.8 4.8 -4.8 9.8 0 4.5 M4.5 0 C9.2 0 9.2 4.5 4.5 4.5 M0 4.5 C0 9.2 4.5 9.2 4.5 4.5\"></path></g><path d=\"M96.4 50 H99.6 L101.6 59.5 L99.4 58.6 L98 60.2 L96.6 58.6 L94.4 59.5 Z\" fill=\"var(--cad-or-red)\"></path></svg>";
+const ORIENTAL_ART_RPG_SVG = "<svg class=\"cad-or-hang-tr\" viewBox=\"0 0 120 82\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Left Hanging Chinese Knot (cx=22) --><path d=\"M22 0 V13 M22 20.5 V24.5 M22 44.5 V50\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.35\" stroke-linecap=\"round\"></path><circle cx=\"22\" cy=\"17\" r=\"3.6\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.4\"></circle><circle cx=\"22\" cy=\"17\" r=\"1.4\" fill=\"var(--cad-or-red)\"></circle><g transform=\"translate(22, 34.5) rotate(45)\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M-4.5 -4.5 H4.5 M-4.5 0 H4.5 M-4.5 4.5 H4.5 M-4.5 -4.5 V4.5 M0 -4.5 V4.5 M4.5 -4.5 V4.5\"></path><path d=\"M-4.5 -4.5 C-4.5 -9.2 0 -9.2 0 -4.5 M-4.5 -4.5 C-9.2 -4.5 -9.2 0 -4.5 0 M0 -4.5 C4.8 -9.8 9.8 -4.8 4.5 0 M-4.5 0 C-9.8 4.8 -4.8 9.8 0 4.5 M4.5 0 C9.2 0 9.2 4.5 4.5 4.5 M0 4.5 C0 9.2 4.5 9.2 4.5 4.5\"></path></g><path d=\"M20.4 50 H23.6 L25.6 59.5 L23.4 58.6 L22 60.2 L20.6 58.6 L18.4 59.5 Z\" fill=\"var(--cad-or-red)\"></path><!-- Center Hanging Circular Lattice Medallion (cx=60) --><path d=\"M60 0 V17.5 M60 28.5 V34 M60 66 V71\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.45\" stroke-linecap=\"round\"></path><circle cx=\"60\" cy=\"23\" r=\"5.2\" fill=\"var(--cad-or-red)\"></circle><circle cx=\"60\" cy=\"23\" r=\"3.4\" stroke=\"var(--cad-surface2)\" stroke-width=\"0.9\"></circle><path d=\"M60 19.6 V26.4 M56.6 23 H63.4\" stroke=\"var(--cad-surface2)\" stroke-width=\"0.85\"></path><circle cx=\"60\" cy=\"50\" r=\"16\" fill=\"var(--cad-or-red)\"></circle><path d=\"M60 33.5 V66.5 M43.5 50 H76.5\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.6\"></path><path d=\"M47 47.2 A13.5 13.5 0 0 1 57.2 37 V47.2 Z M51 44.5 A9.5 9.5 0 0 1 54.5 41 V44.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M73 47.2 A13.5 13.5 0 0 0 62.8 37 V47.2 Z M69 44.5 A9.5 9.5 0 0 0 65.5 41 V44.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M47 52.8 A13.5 13.5 0 0 0 57.2 63 V52.8 Z M51 55.5 A9.5 9.5 0 0 0 54.5 59 V55.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M73 52.8 A13.5 13.5 0 0 1 62.8 63 V52.8 Z M69 55.5 A9.5 9.5 0 0 1 65.5 59 V55.5 Z\" stroke=\"var(--cad-surface2)\" stroke-width=\"1.15\" stroke-linejoin=\"miter\"></path><path d=\"M58.2 71 H61.8 L64.2 81 L61.6 79.8 L60 81.6 L58.4 79.8 L55.8 81 Z\" fill=\"var(--cad-or-red)\"></path><!-- Right Hanging Chinese Knot (cx=98) --><path d=\"M98 0 V13 M98 20.5 V24.5 M98 44.5 V50\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.35\" stroke-linecap=\"round\"></path><circle cx=\"98\" cy=\"17\" r=\"3.6\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.4\"></circle><circle cx=\"98\" cy=\"17\" r=\"1.4\" fill=\"var(--cad-or-red)\"></circle><g transform=\"translate(98, 34.5) rotate(45)\" stroke=\"var(--cad-or-red)\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M-4.5 -4.5 H4.5 M-4.5 0 H4.5 M-4.5 4.5 H4.5 M-4.5 -4.5 V4.5 M0 -4.5 V4.5 M4.5 -4.5 V4.5\"></path><path d=\"M-4.5 -4.5 C-4.5 -9.2 0 -9.2 0 -4.5 M-4.5 -4.5 C-9.2 -4.5 -9.2 0 -4.5 0 M0 -4.5 C4.8 -9.8 9.8 -4.8 4.5 0 M-4.5 0 C-9.8 4.8 -4.8 9.8 0 4.5 M4.5 0 C9.2 0 9.2 4.5 4.5 4.5 M0 4.5 C0 9.2 4.5 9.2 4.5 4.5\"></path></g><path d=\"M96.4 50 H99.6 L101.6 59.5 L99.4 58.6 L98 60.2 L96.6 58.6 L94.4 59.5 Z\" fill=\"var(--cad-or-red)\"></path></svg>";
+const ORIENTAL_FOOTER_SVG = "<svg viewBox=\"0 0 360 32\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M0 32 V20 Q48 8 102 19 T220 17 T360 12 V32 Z\" fill=\"var(--cad-or-mist)\" fill-opacity=\"0.45\"></path><path d=\"M0 32 V25 Q70 15 150 24 T360 20 V32 Z\" fill=\"var(--cad-or-jade)\" fill-opacity=\"0.22\"></path></svg>";
 
-const GOTHIC_CREST_TOP =
-    '<svg class="cad-gt-crest-top" viewBox="0 0 48 22" fill="none" aria-hidden="true">'
-    + '<path d="M24 2 C26.5 6 27 10 24 14 C21 10 21.5 6 24 2 Z" fill="var(--cad-gt-silver-hi, currentColor)" stroke="var(--cad-gt-wine)" stroke-width="0.9"/>'
-    + '<path d="M24 13 C19 10 14 10 12 14 C15 15 18 14 21 16 M24 13 C29 10 34 10 36 14 C33 15 30 14 27 16" fill="var(--cad-gt-wine)" fill-opacity="0.75" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1" stroke-linecap="round"/>'
-    + '<path d="M24 14 L26 18 L24 21 L22 18 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.9"/>'
-    + '<path d="M6 12 H15 M33 12 H42" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.1"/>'
-    + '</svg>';
+const ROMCOM_CROWN_SVG = "<svg viewBox=\"0 0 360 46\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><line x1=\"16\" y1=\"39\" x2=\"344\" y2=\"39\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.3\" stroke-linecap=\"round\" opacity=\"0.5\"></line><!-- 1. Shiba Puppy --><g transform=\"translate(38, 6)\"><path d=\"M6 20.5 C3.2 13.5 3.8 6.2 7.6 6.2 C11.4 6.2 14.2 9.2 16.2 12 Z M34 20.5 C36.8 13.5 36.2 6.2 32.4 6.2 C28.6 6.2 25.8 9.2 23.8 12 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"></path><path d=\"M4 32 C4 16 11 10 20 10 C29 10 36 16 36 32 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></path><path d=\"M8 32 C8 23 13 20 20 20 C27 20 32 23 32 32 Z\" fill=\"var(--cad-rc-cream)\"></path><circle cx=\"14\" cy=\"21\" r=\"1.6\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"26\" cy=\"21\" r=\"1.6\" fill=\"var(--cad-rc-ink)\"></circle><ellipse cx=\"10.5\" cy=\"24.5\" rx=\"2.4\" ry=\"1.4\" fill=\"var(--cad-rc-pink)\"></ellipse><ellipse cx=\"29.5\" cy=\"24.5\" rx=\"2.4\" ry=\"1.4\" fill=\"var(--cad-rc-pink)\"></ellipse><path d=\"M18.5 24 H21.5 L20 26 Z\" fill=\"var(--cad-rc-ink)\"></path><ellipse cx=\"8\" cy=\"33\" rx=\"4.2\" ry=\"3\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse><ellipse cx=\"32\" cy=\"33\" rx=\"4.2\" ry=\"3\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse></g><!-- 2. White Kitty --><g transform=\"translate(102, 8)\"><path d=\"M6.2 20.2 C3.8 13 4.4 5.2 8.2 5.2 C12 5.2 14.6 8.6 16.2 12.4 Z M31.8 20.2 C34.2 13 33.6 5.2 29.8 5.2 C26 5.2 23.4 8.6 21.8 12.4 Z\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"></path><path d=\"M7.8 16.6 C6.9 12 7.3 8.2 9 8.2 C10.7 8.2 12.2 10.2 13.2 13 Z M30.2 16.6 C31.1 12 30.7 8.2 29 8.2 C27.3 8.2 25.8 10.2 24.8 13 Z\" fill=\"var(--cad-rc-pink)\"></path><path d=\"M5 30 C5 15 11 10 19 10 C27 10 33 15 33 30 Z\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></path><circle cx=\"13.5\" cy=\"20\" r=\"1.6\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"24.5\" cy=\"20\" r=\"1.6\" fill=\"var(--cad-rc-ink)\"></circle><path d=\"M16.5 23 Q19 25 21.5 23\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.3\" stroke-linecap=\"round\"></path><ellipse cx=\"7.5\" cy=\"31\" rx=\"4\" ry=\"2.8\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse><ellipse cx=\"30.5\" cy=\"31\" rx=\"4\" ry=\"2.8\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse></g><!-- 3. Bunny --><g transform=\"translate(162, 2)\"><ellipse cx=\"12\" cy=\"11\" rx=\"4.2\" ry=\"9.5\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></ellipse><ellipse cx=\"12\" cy=\"11.5\" rx=\"2\" ry=\"5.8\" fill=\"var(--cad-rc-pink)\"></ellipse><ellipse cx=\"24\" cy=\"11\" rx=\"4.2\" ry=\"9.5\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></ellipse><ellipse cx=\"24\" cy=\"11.5\" rx=\"2\" ry=\"5.8\" fill=\"var(--cad-rc-pink)\"></ellipse><path d=\"M4 36 C4 22 10 17 18 17 C26 17 32 22 32 36 Z\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></path><circle cx=\"12.5\" cy=\"26.5\" r=\"1.6\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"23.5\" cy=\"26.5\" r=\"1.6\" fill=\"var(--cad-rc-ink)\"></circle><ellipse cx=\"9\" cy=\"29.5\" rx=\"2.3\" ry=\"1.4\" fill=\"var(--cad-rc-pink)\"></ellipse><ellipse cx=\"27\" cy=\"29.5\" rx=\"2.3\" ry=\"1.4\" fill=\"var(--cad-rc-pink)\"></ellipse><path d=\"M16.5 28.5 Q18 30.5 19.5 28.5\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.3\" stroke-linecap=\"round\"></path><ellipse cx=\"7\" cy=\"37\" rx=\"4\" ry=\"2.8\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse><ellipse cx=\"29\" cy=\"37\" rx=\"4\" ry=\"2.8\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse></g><!-- 4. Little Chick --><g transform=\"translate(224, 11)\"><path d=\"M16 5 C15 1 19 1 18 5 C20 2 22 4 19 6\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\" stroke-linecap=\"round\"></path><path d=\"M5 27 C5 14 10 7 18 7 C26 7 31 14 31 27 Z\" fill=\"var(--cad-rc-butter)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></path><circle cx=\"12.5\" cy=\"17.5\" r=\"1.5\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"23.5\" cy=\"17.5\" r=\"1.5\" fill=\"var(--cad-rc-ink)\"></circle><path d=\"M16 19.5 L18 22 L20 19.5 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.1\" stroke-linejoin=\"round\"></path><ellipse cx=\"7\" cy=\"27.5\" rx=\"3.8\" ry=\"2.5\" fill=\"var(--cad-rc-butter)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse><ellipse cx=\"29\" cy=\"27.5\" rx=\"3.8\" ry=\"2.5\" fill=\"var(--cad-rc-butter)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse></g><!-- 5. Calico Kitty --><g transform=\"translate(284, 8)\"><path d=\"M6.2 20.2 C3.8 13 4.4 5.2 8.2 5.2 C12 5.2 14.6 8.6 16.2 12.4 Z\" fill=\"var(--cad-rc-caramel)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"></path><path d=\"M31.8 20.2 C34.2 13 33.6 5.2 29.8 5.2 C26 5.2 23.4 8.6 21.8 12.4 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"></path><path d=\"M5 30 C5 15 11 10 19 10 C27 10 33 15 33 30 Z\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></path><path d=\"M7 17 C11 12 16 12 18 16\" fill=\"var(--cad-rc-caramel)\"></path><path d=\"M11 21 Q13.5 18.5 16 21 M22 21 Q24.5 18.5 27 21\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\" stroke-linecap=\"round\"></path><path d=\"M17 24 Q19 26 21 24\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.3\" stroke-linecap=\"round\"></path><ellipse cx=\"7.5\" cy=\"31\" rx=\"4\" ry=\"2.8\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse><ellipse cx=\"30.5\" cy=\"31\" rx=\"4\" ry=\"2.8\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.4\"></ellipse></g></svg>";
+const ROMCOM_DIVIDER_SVG = "<svg viewBox=\"0 0 330 12\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M10 6 H148 M182 6 H320\" stroke=\"var(--cad-rc-pink)\" stroke-width=\"1.4\" stroke-dasharray=\"4 5\" stroke-linecap=\"round\"></path><path d=\"M165 10 C165 10 160.5 7.2 160.5 4.8 C160.5 3.5 161.6 2.5 162.8 2.5 C163.8 2.5 164.5 3 165 3.7 C165.5 3 166.2 2.5 167.2 2.5 C168.4 2.5 169.5 3.5 169.5 4.8 C169.5 7.2 165 10 165 10 Z\" fill=\"var(--cad-accent)\"></path></svg>";
+const ROMCOM_CORNER_SVG = "<svg class=\"cad-rc-paw\" viewBox=\"0 0 20 20\" preserveAspectRatio=\"xMidYMid meet\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"5.5\" cy=\"7.5\" r=\"1.9\"></circle><circle cx=\"10\" cy=\"5.5\" r=\"2\"></circle><circle cx=\"14.5\" cy=\"7.5\" r=\"1.9\"></circle><path d=\"M6 13.2 C6 10.6 8 9.2 10 9.2 C12 9.2 14 10.6 14 13.2 C14 14.8 12.4 15.8 10 15.3 C7.6 15.8 6 14.8 6 13.2 Z\"></path></svg>";
+const ROMCOM_ART_SCENE_SVG = "<svg class=\"cad-rc-mascot\" width=\"54\" height=\"44\" viewBox=\"0 0 68 56\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Curled Tail (far left) --><path d=\"M18 39 C12 37 7.5 34 5.5 30 C4 27.2 7.5 25 10.2 27.5 C12.8 30 15.8 33 20.5 35 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><path d=\"M9.5 32.5 L12.2 29.8 M13.8 35.5 L16.2 32.8\" stroke=\"var(--cad-rc-caramel)\" stroke-width=\"1.6\" stroke-linecap=\"round\"></path><!-- Upper Stretching Front Paw --><path d=\"M35 21 C30.5 16 25 14 23 16.5 C21.5 18.5 24 21.2 28.2 22.8 C31 23.8 33 24.8 35 26 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><!-- Curved Plump Body --><path d=\"M48 26.5 C51.5 35.5 45.5 47.5 33.5 51 C21.5 54 11.5 46.5 13.5 37.5 C14.8 32 19.5 32 23.5 33.5 C27.5 31 32 26 35.5 22 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><!-- Tabby Stripes Along Back Curve --><path d=\"M46.5 35 L41 33.8 M43.5 41.8 L38.5 39.2 M37.5 47.2 L34 43.5 M29.5 50 L27.8 45.8 M22 48.8 L22.2 44.8\" stroke=\"var(--cad-rc-caramel)\" stroke-width=\"1.7\" stroke-linecap=\"round\"></path><!-- Back-Left Hind Paw --><path d=\"M18.5 36.5 C15 32.5 12.5 29.5 15 27.8 C17.5 26 20.8 29.2 23 33.5\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><!-- Front-Most Hind Paw (tucked on belly) --><path d=\"M23.5 40.5 C20.5 35.8 21 31.2 24 30.8 C27 30.4 29 34 30 37.5\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><!-- Lower Curled Front Paw (resting on belly) --><path d=\"M38.5 31.5 C34 28.2 29 28.8 28.5 31.8 C28 34.8 32.5 36.2 37.5 36.8\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><!-- Tilted Head with Soft Rounded Ears & Tabby Markings --><g transform=\"translate(46, 20) rotate(22)\"><path d=\"M-11.5 -2 C-12.5 -8.5 -11.2 -14.8 -7.8 -14.8 C-4.8 -14.8 -2.8 -11.4 -1.4 -9.4 C-0.4 -9.6 0.4 -9.6 1.4 -9.4 C2.8 -11.4 4.8 -14.8 7.8 -14.8 C11.2 -14.8 12.5 -8.5 11.5 -2 C13 4.5 8 10 0 10 C-8 10 -13 4.5 -11.5 -2 Z\" fill=\"var(--cad-rc-peach)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path><path d=\"M-2.2 -9 V-5.6 M2.2 -9 V-5.6\" stroke=\"var(--cad-rc-caramel)\" stroke-width=\"1.5\" stroke-linecap=\"round\"></path><circle cx=\"-5.2\" cy=\"-0.6\" r=\"1.5\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"5.2\" cy=\"-0.6\" r=\"1.5\" fill=\"var(--cad-rc-ink)\"></circle><path d=\"M-3 2.2 Q-1.5 4.2 0 2.4 Q1.5 4.2 3 2.2\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.45\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></g></svg>";
+const ROMCOM_ART_VIBE_SVG = "<svg class=\"cad-rc-mascot\" width=\"42\" height=\"36\" viewBox=\"0 0 46 40\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><ellipse cx=\"16\" cy=\"11\" rx=\"4\" ry=\"9\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></ellipse><ellipse cx=\"16\" cy=\"11.5\" rx=\"1.8\" ry=\"5.2\" fill=\"var(--cad-rc-pink)\"></ellipse><ellipse cx=\"28\" cy=\"11\" rx=\"4\" ry=\"9\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></ellipse><ellipse cx=\"28\" cy=\"11.5\" rx=\"1.8\" ry=\"5.2\" fill=\"var(--cad-rc-pink)\"></ellipse><path d=\"M7 36 C7 22 13 17 22 17 C31 17 37 22 37 36 Z\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\"></path><circle cx=\"16.5\" cy=\"26\" r=\"1.5\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"27.5\" cy=\"26\" r=\"1.5\" fill=\"var(--cad-rc-ink)\"></circle><ellipse cx=\"13\" cy=\"29\" rx=\"2.4\" ry=\"1.4\" fill=\"var(--cad-rc-pink)\"></ellipse><ellipse cx=\"31\" cy=\"29\" rx=\"2.4\" ry=\"1.4\" fill=\"var(--cad-rc-pink)\"></ellipse></svg>";
+const ROMCOM_ART_RPG_SVG = "<svg class=\"cad-rc-mascot\" width=\"44\" height=\"40\" viewBox=\"0 0 56 50\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M36 37 L49 43 L46 47 L33 41 Z\" fill=\"var(--cad-rc-ink)\"></path><path d=\"M10 21 C5 26 5 33 10 35 C12 31 13 25 12 20 Z\" fill=\"var(--cad-rc-ink)\"></path><path d=\"M44 21 C49 26 49 33 44 35 C42 31 41 25 42 20 Z\" fill=\"var(--cad-rc-ink)\"></path><path d=\"M10 28 C10 12 17 5 27 5 C37 5 44 12 44 28 C44 38 36 42 27 42 C18 42 10 38 10 28 Z\" fill=\"var(--cad-rc-cream)\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"2\"></path><circle cx=\"20.5\" cy=\"20\" r=\"2\" fill=\"var(--cad-rc-ink)\"></circle><circle cx=\"33.5\" cy=\"20\" r=\"2\" fill=\"var(--cad-rc-ink)\"></circle><path d=\"M24.5 21.5 L27 18.5 L29.5 21.5 Z\" fill=\"var(--cad-rc-ink)\"></path><circle cx=\"15.5\" cy=\"24\" r=\"3.2\" fill=\"var(--cad-rc-pink)\" opacity=\"0.85\"></circle><circle cx=\"38.5\" cy=\"24\" r=\"3.2\" fill=\"var(--cad-rc-pink)\" opacity=\"0.85\"></circle><path d=\"M23 28 V30 M27 28.5 V30.8 M31 28 V30\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.3\" stroke-linecap=\"round\"></path><path d=\"M22 42 V46 M22 45 L19 47 M22 45 L25 47 M32 42 V46 M32 45 L29 47 M32 45 L35 47\" stroke=\"var(--cad-rc-ink)\" stroke-width=\"1.5\" stroke-linecap=\"round\"></path></svg>";
+const ROMCOM_FOOTER_SVG = "<svg viewBox=\"0 0 360 28\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M0 28 V16 Q22 6 45 16 T90 16 T135 16 T180 16 T225 16 T270 16 T315 16 T360 16 V28 Z\" fill=\"var(--cad-rc-blush)\"></path></svg>";
 
-const GOTHIC_CREST_BOT =
-    '<svg class="cad-gt-crest-bot" viewBox="0 0 46 18" fill="none" aria-hidden="true">'
-    + '<path d="M23 1 L27 9 L23 17 L19 9 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1"/>'
-    + '<path d="M23 5 L25 9 L23 13 L21 9 Z" fill="var(--cad-gt-silver-hi, currentColor)" fill-opacity="0.35"/>'
-    + '<path d="M6 9 L14 7.5 L12 9 L14 10.5 Z M40 9 L32 7.5 L34 9 L32 10.5 Z" fill="var(--cad-gt-silver-hi, currentColor)"/>'
-    + '</svg>';
+const FANTASY_CROWN_SVG = "<svg viewBox=\"0 0 360 36\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M16 19 H142 M218 19 H344\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.35\"></path><path d=\"M40 23 H148 M212 23 H320\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"0.9\" opacity=\"0.78\"></path><path d=\"M142 19 C150 19 152 10 160 10 C165 10 167 14 162 16 C158 17.5 155 14.5 158 12.5\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.3\" stroke-linecap=\"round\"></path><path d=\"M218 19 C210 19 208 10 200 10 C195 10 193 14 198 16 C202 17.5 205 14.5 202 12.5\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.3\" stroke-linecap=\"round\"></path><circle cx=\"180\" cy=\"18\" r=\"11\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.25\" fill=\"var(--cad-fn-gold)\" fill-opacity=\"0.16\"></circle><path d=\"M180 4 L183.4 14.6 L194 18 L183.4 21.4 L180 32 L176.6 21.4 L166 18 L176.6 14.6 Z\" fill=\"var(--cad-fn-gold)\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.15\" stroke-linejoin=\"round\"></path><circle cx=\"180\" cy=\"18\" r=\"2.2\" fill=\"var(--cad-surface2)\"></circle><path d=\"M16 16 L19 19 L16 22 L13 19 Z M344 16 L347 19 L344 22 L341 19 Z\" fill=\"var(--cad-fn-brass)\"></path></svg>";
+const FANTASY_DIVIDER_SVG = "<svg viewBox=\"0 0 330 12\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M4 5 H146 M184 5 H326\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.2\"></path><path d=\"M24 8 H150 M180 8 H306\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"0.75\" opacity=\"0.75\"></path><path d=\"M165 1 L171 6 L165 11 L159 6 Z\" stroke=\"var(--cad-fn-brass)\" stroke-width=\"1.2\" fill=\"var(--cad-fn-gold)\" fill-opacity=\"0.35\"></path><path d=\"M152 6 L155 4 L158 6 L155 8 Z M172 6 L175 4 L178 6 L175 8 Z\" fill=\"var(--cad-fn-brass)\"></path></svg>";
+const FANTASY_CORNER_TL_SVG = "<svg class=\"cad-fn-corner tl\" viewBox=\"0 0 24 24\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2 22V6C2 3.8 3.8 2 6 2H22\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\"></path><path d=\"M5.5 17.5C5.5 11.2 11.2 5.5 17.5 5.5\" stroke=\"currentColor\" stroke-width=\"1.05\" stroke-linecap=\"round\"></path><path d=\"M6.5 6.5L10 4.8L8.4 8.4L4.8 10Z\" fill=\"currentColor\"></path><circle cx=\"19.5\" cy=\"2\" r=\"1.2\" fill=\"currentColor\"></circle><circle cx=\"2\" cy=\"19.5\" r=\"1.2\" fill=\"currentColor\"></circle></svg>";
 
-// 4-corner high-craft ornaments for .cad-hud-card (strictly outer-frame anchored)
+const GOTHIC_CROWN_SVG = "<svg viewBox=\"0 0 360 44\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Far-left & far-right dot-tick terminals --><circle cx=\"14\" cy=\"37\" r=\"1.2\" fill=\"var(--cad-gt-silver-hi)\"></circle><path d=\"M18.5 34.5 V39.5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.25\" stroke-linecap=\"round\"></path><circle cx=\"23\" cy=\"37\" r=\"1\" fill=\"var(--cad-gt-silver)\"></circle><circle cx=\"346\" cy=\"37\" r=\"1.2\" fill=\"var(--cad-gt-silver-hi)\"></circle><path d=\"M341.5 34.5 V39.5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.25\" stroke-linecap=\"round\"></path><circle cx=\"337\" cy=\"37\" r=\"1\" fill=\"var(--cad-gt-silver)\"></circle><!-- Outer sweeping arch + center finial bud --><path d=\"M52 38 Q116 11 180 11 Q244 11 308 38\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.45\" stroke-linecap=\"round\"></path><path d=\"M64 38 Q122 15 180 15 Q238 15 296 38\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.05\"></path><path d=\"M84 38 Q132 21 180 21 Q228 21 276 38\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.15\"></path><!-- Apex trefoil finial & symmetric tiny curls --><path d=\"M180 3.5 C182.2 6.5 182.2 9.5 180 11.2 C177.8 9.5 177.8 6.5 180 3.5 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\"></path><path d=\"M174 11.2 C171.5 8 167 8.5 167 11.2 C167 12.6 168.6 13.2 169.8 12.2\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1\" stroke-linecap=\"round\"></path><path d=\"M186 11.2 C188.5 8 193 8.5 193 11.2 C193 12.6 191.4 13.2 190.2 12.2\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1\" stroke-linecap=\"round\"></path><!-- Left outer scrollwork & volutes --><path d=\"M26 37 H55 C64 37 70 32 76 28\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.15\" stroke-linecap=\"round\"></path><path d=\"M35 37 C36 30 43 26 48 29 C51 31 49.5 34.5 46.5 34 C44.5 33.5 44.5 31.5 46 31\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.1\" stroke-linecap=\"round\"></path><path d=\"M51 32 C55 24 64 21 69 24.5 C71.5 26.2 70 29 67.5 28.5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.05\" stroke-linecap=\"round\"></path><path d=\"M84 22 C88 16 95 15 99 18\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\" stroke-linecap=\"round\"></path><circle cx=\"77\" cy=\"22.5\" r=\"1.1\" fill=\"var(--cad-gt-silver-hi)\"></circle><!-- Right outer scrollwork & volutes (mirrored) --><path d=\"M334 37 H305 C296 37 290 32 284 28\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.15\" stroke-linecap=\"round\"></path><path d=\"M325 37 C324 30 317 26 312 29 C309 31 310.5 34.5 313.5 34 C315.5 33.5 315.5 31.5 314 31\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.1\" stroke-linecap=\"round\"></path><path d=\"M309 32 C305 24 296 21 291 24.5 C288.5 26.2 290 29 292.5 28.5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.05\" stroke-linecap=\"round\"></path><path d=\"M276 22 C272 16 265 15 261 18\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\" stroke-linecap=\"round\"></path><circle cx=\"283\" cy=\"22.5\" r=\"1.1\" fill=\"var(--cad-gt-silver-hi)\"></circle><!-- Delicate fluted vertical ribs inside the curved arch band --><g stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\" opacity=\"0.82\"><!-- Left wing ribs --><path d=\"M76 37 V33.5 M82 37 V31 M88 36 V29 M94 34.5 V26.8 M100 33 V25 M106 31.5 V23.4 M112 30.2 V22 M118 29 V20.6 M124 27.8 V19.5 M130 26.8 V18.5 M136 25.8 V17.6 M142 25 V16.9 M148 24.2 V16.2 M154 23.6 V15.8 M160 23 V15.4 M166 22.5 V15.2 M172 22.2 V15\"></path><!-- Right wing ribs --><path d=\"M284 37 V33.5 M278 37 V31 M272 36 V29 M266 34.5 V26.8 M260 33 V25 M254 31.5 V23.4 M248 30.2 V22 M242 29 V20.6 M236 27.8 V19.5 M230 26.8 V18.5 M224 25.8 V17.6 M218 25 V16.9 M212 24.2 V16.2 M206 23.6 V15.8 M200 23 V15.4 M194 22.5 V15.2 M188 22.2 V15\"></path></g><!-- Lower arched inner dark-wine scalloped filigree crest --><path d=\"M126 38 C134 31 146 27 158 27 C165 27 171 24 180 21.5 C189 24 195 27 202 27 C214 27 226 31 234 38 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.1\" stroke-linejoin=\"round\"></path><!-- Inner symmetric acanthus scroll highlights --><path d=\"M180 25 L183 30.5 L180 35.5 L177 30.5 Z\" fill=\"var(--cad-gt-silver-hi)\"></path><path d=\"M174 33 C169 29 162 29.5 159 34 C163 34.5 167 34 170 36 M186 33 C191 29 198 29.5 201 34 C197 34.5 193 34 190 36\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.05\" stroke-linecap=\"round\"></path><path d=\"M153 35.5 C148 32 141 33 137 36.5 M207 35.5 C212 32 219 33 223 36.5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linecap=\"round\"></path><circle cx=\"151\" cy=\"31.5\" r=\"1\" fill=\"var(--cad-gt-silver-hi)\"></circle><circle cx=\"209\" cy=\"31.5\" r=\"1\" fill=\"var(--cad-gt-silver-hi)\"></circle><!-- Fine base rule under the arch --><path d=\"M62 38 H298\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\" opacity=\"0.65\"></path></svg>";
+const GOTHIC_DIVIDER_SVG = "<svg viewBox=\"0 0 330 14\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M12 7 H148 M182 7 H318\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.15\"></path><path d=\"M165 1 L168 5.5 L172 7 L168 8.5 L165 13 L162 8.5 L158 7 L162 5.5 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1\"></path><path d=\"M153 7 L155.5 5 L158 7 L155.5 9 Z M172 7 L174.5 5 L177 7 L174.5 9 Z\" fill=\"var(--cad-gt-silver-hi)\"></path><path d=\"M12 4 L13.5 6.2 L16 7 L13.5 7.8 L12 10 L10.5 7.8 L8 7 L10.5 6.2 Z M318 4 L319.5 6.2 L322 7 L319.5 7.8 L318 10 L316.5 7.8 L314 7 L316.5 6.2 Z\" fill=\"var(--cad-gt-silver-hi)\"></path></svg>";
+const GOTHIC_CORNER_TL_SVG = "<svg class=\"cad-gt-corner tl\" viewBox=\"0 0 30 30\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M4 27 V9 C4 6 6 4 9 4 H27\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"></path><path d=\"M8 21 V11.5 C8 9.5 9.5 8 11.5 8 H21\" stroke=\"currentColor\" stroke-width=\"1\" opacity=\"0.75\"></path><path d=\"M1 1 L5.5 3.5 L8.5 8.5 L3.5 5.5 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"currentColor\" stroke-width=\"0.9\"></path><path d=\"M13 4 C15 1.5 18 1.5 19.5 4 M4 13 C1.5 15 1.5 18 4 19.5\" stroke=\"currentColor\" stroke-width=\"1.15\" stroke-linecap=\"round\"></path></svg>";
+const GOTHIC_CREST_TOP_SVG = "<svg class=\"cad-gt-crest-top\" viewBox=\"0 0 48 22\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M24 2 C26.5 6 27 10 24 14 C21 10 21.5 6 24 2 Z\" fill=\"var(--cad-gt-silver-hi)\" stroke=\"var(--cad-gt-wine)\" stroke-width=\"0.9\"></path><path d=\"M24 13 C19 10 14 10 12 14 C15 15 18 14 21 16 M24 13 C29 10 34 10 36 14 C33 15 30 14 27 16\" fill=\"var(--cad-gt-wine)\" fill-opacity=\"0.75\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1\" stroke-linecap=\"round\"></path><path d=\"M24 14 L26 18 L24 21 L22 18 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.9\"></path><path d=\"M6 12 H15 M33 12 H42\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.1\"></path></svg>";
+const GOTHIC_CREST_BOT_SVG = "<svg class=\"cad-gt-crest-bot\" viewBox=\"0 0 46 18\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M23 1 L27 9 L23 17 L19 9 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.1\"></path><path d=\"M23 5 L25 9 L23 13 L21 9 Z\" fill=\"var(--cad-gt-silver-hi)\" fill-opacity=\"0.35\"></path><path d=\"M6 9 L14 7.5 L12 9 L14 10.5 Z M40 9 L32 7.5 L34 9 L32 10.5 Z\" fill=\"var(--cad-gt-silver-hi)\"></path></svg>";
+const GOTHIC_ART_SCENE_SVG = "<svg class=\"cad-gt-rosary\" viewBox=\"0 0 60 66\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M4 2 Q22 24 44 10\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.1\" stroke-dasharray=\"1.8 2.2\" stroke-linecap=\"round\"></path><path d=\"M28 15 V38\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.1\" stroke-dasharray=\"1.6 2\"></path><path d=\"M28 38 V55 M23 43 H33\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.45\" stroke-linecap=\"round\"></path><circle cx=\"28\" cy=\"43\" r=\"1.4\" fill=\"var(--cad-gt-wine)\"></circle><path d=\"M12 24 L13.8 28.2 L18 30 L13.8 31.8 L12 36 L10.2 31.8 L6 30 L10.2 28.2 Z\" fill=\"var(--cad-gt-silver)\" opacity=\"0.55\"></path></svg>\n<svg class=\"cad-gt-window\" viewBox=\"0 0 100 160\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M10 158 V70 C10 34 32 14 50 4 C68 14 90 34 90 70 V158\" stroke=\"currentColor\" stroke-width=\"2.2\"></path><path d=\"M18 158 V72 C18 42 36 24 50 14 C64 24 82 42 82 72 V158\" stroke=\"currentColor\" stroke-width=\"1.3\"></path><circle cx=\"50\" cy=\"54\" r=\"18\" stroke=\"currentColor\" stroke-width=\"1.5\"></circle><circle cx=\"50\" cy=\"54\" r=\"7\" stroke=\"currentColor\" stroke-width=\"1.2\"></circle><path d=\"M50 36 V72 M32 54 H68 M37 41 L63 67 M63 41 L37 67\" stroke=\"currentColor\" stroke-width=\"1.1\"></path><path d=\"M36 158 V84 C36 74 44 68 50 64 C56 68 64 74 64 84 V158 M50 74 V158\" stroke=\"currentColor\" stroke-width=\"1.4\"></path></svg>\n<svg class=\"cad-gt-roses-bl\" viewBox=\"0 0 92 60\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Delicate thorny stems & pointed rose leaves --><path d=\"M6 52 Q24 44 50 48 M12 52 Q16 32 10 16\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\" opacity=\"0.72\"></path><path d=\"M12 31 C4 26 3 19 8 14 C13 18 16 25 12 31 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\"></path><path d=\"M12 30 L8 17\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.7\" opacity=\"0.65\"></path><path d=\"M34 48 C40 41 48 40 54 45 C48 50 40 51 34 48 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\"></path><path d=\"M36 47 L51 45\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.7\" opacity=\"0.65\"></path><path d=\"M5 42 C1 39 1 35 6 33 C9 36 9 40 5 42 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.85\"></path><!-- Main Dark Velvet Rose (outer scalloped petals + mid petals + curled bud) --><g transform=\"translate(23, 37)\"><!-- Outer 5 cupped petals --><path d=\"M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\"></path><!-- Mid overlapping petals --><path d=\"M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.35\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.28\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.25\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.3\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><!-- Tight inner bud --><path d=\"M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linecap=\"round\"></path></g><!-- Secondary Smaller Rose --><g transform=\"translate(45, 46) scale(0.68)\"><path d=\"M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.15\"></path><path d=\"M-8 -2 C-8 -8 -1 -10 4 -6 M3 -7 C8 -6 10 0 6 4 M6 3 C4 9 -3 10 -7 5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.1\" stroke-linecap=\"round\"></path><path d=\"M-2 1 C-3 -2 0 -4 2.5 -2 C4 0 2.5 3 0 2.5\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.1\" stroke-linecap=\"round\"></path></g><!-- Tiny sparkle --><path d=\"M60 47 L61.5 50 L64.5 51.5 L61.5 53 L60 56 L58.5 53 L55.5 51.5 L58.5 50 Z\" fill=\"var(--cad-gt-silver-hi)\" opacity=\"0.8\"></path></svg>\n<svg class=\"cad-gt-roses-br\" viewBox=\"0 0 80 56\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><!-- Stems & pointed rose leaves --><path d=\"M72 48 Q56 40 34 46 M66 49 Q62 30 69 16\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\" opacity=\"0.72\"></path><path d=\"M62 32 C66 25 72 22 76 26 C72 31 66 34 62 32 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\"></path><path d=\"M63 31 L73 26\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.7\" opacity=\"0.65\"></path><path d=\"M44 45 C39 39 32 39 27 44 C33 48 39 48 44 45 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\"></path><path d=\"M42 45 L30 44\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.7\" opacity=\"0.65\"></path><!-- Main Crimson Rose (layered scalloped petals) --><g transform=\"translate(55, 39) scale(0.92)\"><path d=\"M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.05\"></path><path d=\"M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.22\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.18\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.18\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.2\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linecap=\"round\"></path></g><!-- Fallen crimson petal --><path d=\"M12 46 C15 41 21 41 23 44 C20 48 15 49 12 46 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.7\"></path></svg>";
+const GOTHIC_ART_VIBE_SVG = "<svg class=\"cad-gt-roses-br\" viewBox=\"0 0 80 56\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M72 48 Q56 40 34 46 M66 49 Q62 30 69 16\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1\" opacity=\"0.72\"></path><path d=\"M62 32 C66 25 72 22 76 26 C72 31 66 34 62 32 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\"></path><path d=\"M44 45 C39 39 32 39 27 44 C33 48 39 48 44 45 Z\" fill=\"var(--cad-gt-rose-dark)\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"0.9\"></path><g transform=\"translate(55, 39) scale(0.84)\"><path d=\"M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z\" fill=\"var(--cad-gt-wine)\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.05\"></path><path d=\"M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.22\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.18\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.18\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z\" fill=\"var(--cad-surface2)\" fill-opacity=\"0.2\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linejoin=\"round\"></path><path d=\"M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"0.95\" stroke-linecap=\"round\"></path></g></svg>";
+const GOTHIC_ART_RPG_SVG = "<svg class=\"cad-gt-rosary\" style=\"opacity:0.72;\" viewBox=\"0 0 60 66\" preserveAspectRatio=\"xMidYMid meet\" fill=\"none\" aria-hidden=\"true\"><path d=\"M4 2 Q22 24 44 10\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.1\" stroke-dasharray=\"1.8 2.2\" stroke-linecap=\"round\"></path><path d=\"M28 15 V38\" stroke=\"var(--cad-gt-silver)\" stroke-width=\"1.1\" stroke-dasharray=\"1.6 2\"></path><path d=\"M28 38 V55 M23 43 H33\" stroke=\"var(--cad-gt-silver-hi)\" stroke-width=\"1.45\" stroke-linecap=\"round\"></path><circle cx=\"28\" cy=\"43\" r=\"1.4\" fill=\"var(--cad-gt-wine)\"></circle></svg>";
+
+// Card corner ornaments & crests
 const ORNAMENTS = Object.freeze({
     clean: '',
-    fantasy: [
-        // Ornate curved brass filigree corner brackets (24x24)
-        cornerSpan('cad-orn-tl', 24, 24,
-            '<path d="M2 22V6C2 3.8 3.8 2 6 2H22" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
-            + '<path d="M5.5 17.5C5.5 11.2 11.2 5.5 17.5 5.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
-            + '<path d="M6.5 6.5L9.5 4.8L8.2 8.2L4.8 9.5Z" fill="currentColor"/>'
-            + '<circle cx="19.5" cy="2" r="1.1" fill="currentColor"/><circle cx="2" cy="19.5" r="1.1" fill="currentColor"/>'),
-        cornerSpan('cad-orn-tr', 24, 24,
-            '<path d="M22 22V6C22 3.8 20.2 2 18 2H2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
-            + '<path d="M18.5 17.5C18.5 11.2 12.8 5.5 6.5 5.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
-            + '<path d="M17.5 6.5L14.5 4.8L15.8 8.2L19.2 9.5Z" fill="currentColor"/>'
-            + '<circle cx="4.5" cy="2" r="1.1" fill="currentColor"/><circle cx="22" cy="19.5" r="1.1" fill="currentColor"/>'),
-        cornerSpan('cad-orn-bl', 24, 24,
-            '<path d="M2 2V18C2 20.2 3.8 22 6 22H22" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
-            + '<path d="M5.5 6.5C5.5 12.8 11.2 18.5 17.5 18.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
-            + '<path d="M6.5 17.5L9.5 19.2L8.2 15.8L4.8 14.5Z" fill="currentColor"/>'
-            + '<circle cx="19.5" cy="22" r="1.1" fill="currentColor"/><circle cx="2" cy="4.5" r="1.1" fill="currentColor"/>'),
-        cornerSpan('cad-orn-br', 24, 24,
-            '<path d="M22 2V18C22 20.2 20.2 22 18 22H2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>'
-            + '<path d="M18.5 6.5C18.5 12.8 12.8 18.5 6.5 18.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
-            + '<path d="M17.5 17.5L14.5 19.2L15.8 15.8L19.2 14.5Z" fill="currentColor"/>'
-            + '<circle cx="4.5" cy="22" r="1.1" fill="currentColor"/><circle cx="22" cy="4.5" r="1.1" fill="currentColor"/>'),
-    ].join(''),
-    oriental: [
-        // Exact ref interlocking corner lattice (26x26 viewBox, 24x24px, mirrored via CSS for tr/bl/br)
-        cornerSpan('cad-orn-tl', 26, 24, ORIENTAL_CORNER_SVG),
-        cornerSpan('cad-orn-tr', 26, 24, ORIENTAL_CORNER_SVG),
-        cornerSpan('cad-orn-bl', 26, 24, ORIENTAL_CORNER_SVG),
-        cornerSpan('cad-orn-br', 26, 24, ORIENTAL_CORNER_SVG),
-    ].join(''),
-    romcom: [
-        // Kawaii sparkles + tiny paw print (肉球) outer corner accents (16x16)
-        cornerSpan('cad-orn-tl', 16, 16,
-            '<path d="M7.5 2.5L8.6 6L12 7L8.6 8L7.5 11.5L6.4 8L3 7L6.4 6Z" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>'
-            + '<circle cx="12.5" cy="3.5" r="1.1" fill="var(--cad-rc-peach, currentColor)"/>'),
-        cornerSpan('cad-orn-tr', 16, 16,
-            '<ellipse cx="8" cy="10.2" rx="3.1" ry="2.4" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.85"/>'
-            + '<circle cx="4.5" cy="6.8" r="1.25" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'
-            + '<circle cx="7" cy="5.2" r="1.25" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'
-            + '<circle cx="9.8" cy="5.4" r="1.25" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'
-            + '<circle cx="11.9" cy="7.2" r="1.15" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.8"/>'),
-        cornerSpan('cad-orn-bl', 16, 16,
-            '<path d="M8 12.2C8 12.2 4 9.5 4 6.6C4 5.3 5 4.3 6.2 4.3C7 4.3 7.6 4.8 8 5.4C8.4 4.8 9 4.3 9.8 4.3C11 4.3 12 5.3 12 6.6C12 9.5 8 12.2 8 12.2Z" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>'),
-        cornerSpan('cad-orn-br', 16, 16,
-            '<path d="M8.5 3.5L9.5 6.5L12.5 7.5L9.5 8.5L8.5 11.5L7.5 8.5L4.5 7.5L7.5 6.5Z" fill="var(--cad-rc-peach, currentColor)" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/>'
-            + '<circle cx="3.8" cy="12" r="1" fill="currentColor"/>'),
-    ].join(''),
-    gothic: [
-        // 4-corner filigree brackets with crimson gems (30x30 viewBox, mirrored via CSS) + top Fleur-de-lis & bottom Crimson Clasp
-        cornerSpan('cad-orn-tl', 30, 26, GOTHIC_CORNER_SVG),
-        cornerSpan('cad-orn-tr', 30, 26, GOTHIC_CORNER_SVG),
-        cornerSpan('cad-orn-bl', 30, 26, GOTHIC_CORNER_SVG),
-        cornerSpan('cad-orn-br', 30, 26, GOTHIC_CORNER_SVG),
-        GOTHIC_CREST_TOP,
-        GOTHIC_CREST_BOT,
-    ].join(''),
+    fantasy: fourCorners(FANTASY_CORNER_TL_SVG, 'cad-fn-corner'),
+    oriental: fourCorners(ORIENTAL_CORNER_TL_SVG, 'cad-or-corner'),
+    romcom: ROMCOM_CORNER_SVG,
+    gothic: fourCorners(GOTHIC_CORNER_TL_SVG, 'cad-gt-corner') + GOTHIC_CREST_TOP_SVG + GOTHIC_CREST_BOT_SVG,
 });
 
 // Lightweight 2-corner ornaments for compact Tab 3 .cad-theme-mini swatches
 const MINI_ORNAMENTS = Object.freeze({
     clean: '',
     fantasy: [
-        cornerSpan('cad-orn-tl', 14, 14, '<path d="M1.5 12.5V4C1.5 2.6 2.6 1.5 4 1.5H12.5" stroke="currentColor" stroke-width="1.2"/><circle cx="4.5" cy="4.5" r="1.2" fill="currentColor"/>'),
-        cornerSpan('cad-orn-tr', 14, 14, '<path d="M12.5 12.5V4C12.5 2.6 11.4 1.5 10 1.5H1.5" stroke="currentColor" stroke-width="1.2"/><circle cx="9.5" cy="4.5" r="1.2" fill="currentColor"/>'),
+        cornerSpan('cad-orn-tl', 24, 14, '<path d="M2 22V6C2 3.8 3.8 2 6 2H22" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M5.5 17.5C5.5 11.2 11.2 5.5 17.5 5.5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/><path d="M6.5 6.5L10 4.8L8.4 8.4L4.8 10Z" fill="currentColor"/>'),
+        cornerSpan('cad-orn-tr', 24, 14, '<path d="M22 22V6C22 3.8 20.2 2 18 2H2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M18.5 17.5C18.5 11.2 12.8 5.5 6.5 5.5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/><path d="M17.5 6.5L14 4.8L15.6 8.4L19.2 10Z" fill="currentColor"/>'),
     ].join(''),
     oriental: [
-        cornerSpan('cad-orn-tl', 26, 14, ORIENTAL_CORNER_SVG),
-        cornerSpan('cad-orn-tr', 26, 14, ORIENTAL_CORNER_SVG),
+        cornerSpan('cad-orn-tl', 28, 14, '<path d="M2 12.2 V2 H12.2 V15.6 H2 V25.8" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"/><path d="M2 12.2 H15.6 V2 H25.8" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"/>'),
+        cornerSpan('cad-orn-tr', 28, 14, '<path d="M2 12.2 V2 H12.2 V15.6 H2 V25.8" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"/><path d="M2 12.2 H15.6 V2 H25.8" stroke="currentColor" stroke-width="1.85" stroke-linecap="square" stroke-linejoin="miter"/>'),
     ].join(''),
     romcom: [
-        cornerSpan('cad-orn-tr', 14, 14,
-            '<ellipse cx="7" cy="9" rx="2.6" ry="2" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.85"/>'
-            + '<circle cx="4.2" cy="6" r="1" fill="var(--cad-rc-pink, currentColor)"/>'
-            + '<circle cx="6.2" cy="4.8" r="1" fill="var(--cad-rc-pink, currentColor)"/>'
-            + '<circle cx="8.5" cy="5" r="1" fill="var(--cad-rc-pink, currentColor)"/>'
-            + '<circle cx="10.2" cy="6.4" r="0.95" fill="var(--cad-rc-pink, currentColor)"/>'),
+        cornerSpan('cad-orn-tr', 20, 14, '<circle cx="5.5" cy="7.5" r="1.9" fill="currentColor"/><circle cx="10" cy="5.5" r="2" fill="currentColor"/><circle cx="14.5" cy="7.5" r="1.9" fill="currentColor"/><path d="M6 13.2 C6 10.6 8 9.2 10 9.2 C12 9.2 14 10.6 14 13.2 C14 14.8 12.4 15.8 10 15.3 C7.6 15.8 6 14.8 6 13.2 Z" fill="currentColor"/>'),
     ].join(''),
     gothic: [
-        cornerSpan('cad-orn-tl', 30, 15, GOTHIC_CORNER_SVG),
-        cornerSpan('cad-orn-tr', 30, 15, GOTHIC_CORNER_SVG),
+        cornerSpan('cad-orn-tl', 30, 15, '<path d="M4 27 V9 C4 6 6 4 9 4 H27" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M1 1 L5.5 3.5 L8.5 8.5 L3.5 5.5 Z" fill="var(--cad-gt-wine)" stroke="currentColor" stroke-width="0.9"/>'),
+        cornerSpan('cad-orn-tr', 30, 15, '<path d="M4 27 V9 C4 6 6 4 9 4 H27" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M1 1 L5.5 3.5 L8.5 8.5 L3.5 5.5 Z" fill="var(--cad-gt-wine)" stroke="currentColor" stroke-width="0.9"/>'),
     ].join(''),
 });
 
 // Top sheet crown ornaments rendered above .cad-hud-header (drag-to-dismiss target)
 const SHEET_CROWNS = Object.freeze({
     clean: '',
-    fantasy: [
-        '<div class="cad-hud-crown cad-hud-crown-fantasy" aria-hidden="true">',
-        '<svg viewBox="0 0 280 22" width="280" height="22" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M12 13H112M168 13H268" stroke="currentColor" stroke-width="1.2"/>',
-        '<path d="M36 16H118M162 16H244" stroke="currentColor" stroke-width="0.85" opacity="0.7"/>',
-        '<path d="M112 13C118 13 120 6 126 6C130 6 132 10 128 11" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>',
-        '<path d="M168 13C162 13 160 6 154 6C150 6 148 10 152 11" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>',
-        '<path d="M140 2L144 9L151 11L144 13L140 20L136 13L129 11L136 9Z" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity="0.16"/>',
-        '<circle cx="140" cy="11" r="2" fill="currentColor"/>',
-        '<circle cx="12" cy="13" r="1.5" fill="currentColor"/><circle cx="268" cy="13" r="1.5" fill="currentColor"/>',
-        '</svg></div>',
-    ].join(''),
-    oriental: [
-        // Continuous Vermilion Fretwork Band + Centered Circular Medallion (self-contained paths)
-        '<div class="cad-hud-crown cad-hud-crown-oriental" aria-hidden="true">',
-        '<svg viewBox="0 0 360 38" width="360" height="38" fill="none" preserveAspectRatio="xMidYMid meet">',
-        `<g transform="translate(0, 2)">${ORIENTAL_FRET_PATHS}</g>`,
-        `<g transform="translate(360, 2) scale(-1, 1)">${ORIENTAL_FRET_PATHS}</g>`,
-        '<g transform="translate(180, 19)">',
-        '<circle cx="0" cy="0" r="16" stroke="var(--cad-or-red, currentColor)" stroke-width="1.8" fill="var(--cad-surface2)"/>',
-        '<circle cx="0" cy="0" r="12" stroke="var(--cad-or-red, currentColor)" stroke-width="1.2"/>',
-        '<path d="M-2.2 -15 V-5.5 M2.2 -15 V-5.5 M-2.2 5.5 V15 M2.2 5.5 V15 M-15 -2.2 H-5.5 M-15 2.2 H-5.5 M5.5 -2.2 H15 M5.5 2.2 H15" stroke="var(--cad-or-red, currentColor)" stroke-width="1.5"/>',
-        '<path d="M-9 -6 H-5 V-9 M9 -6 H5 V-9 M-9 6 H-5 V9 M9 6 H5 V9" stroke="var(--cad-or-red, currentColor)" stroke-width="1.35"/>',
-        '<circle cx="0" cy="0" r="4.8" fill="var(--cad-or-red, currentColor)"/>',
-        '</g>',
-        '</svg></div>',
-    ].join(''),
-    romcom: [
-        // 5 Japanese-kawaii peeking animals (Shiba, White Kitty, Bunny, Little Chick, Calico Kitty) with paws resting on the top rim
-        '<div class="cad-hud-crown cad-hud-crown-romcom" aria-hidden="true">',
-        '<svg viewBox="0 0 360 44" width="360" height="44" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M12 36H348" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.3" stroke-linecap="round" opacity="0.55"/>',
-        '<path d="M22 14L23.2 17L26.2 18.2L23.2 19.4L22 22.4L20.8 19.4L17.8 18.2L20.8 17Z" fill="var(--cad-rc-pink, currentColor)"/>',
-        '<path d="M338 13L339.1 16L342 17.1L339.1 18.2L338 21.2L336.9 18.2L334 17.1L336.9 16Z" fill="var(--cad-rc-pink, currentColor)"/>',
-        '<circle cx="144" cy="11" r="1.5" fill="var(--cad-rc-pink, currentColor)"/><circle cx="216" cy="11" r="1.5" fill="var(--cad-rc-pink, currentColor)"/>',
-        // 1. Shiba puppy (left, x=56)
-        '<g class="cad-rc-animal cad-rc-shiba">',
-        '<path d="M38 24L42 12L51 19Z" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M74 24L70 12L61 19Z" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M39 36C39 23 46 17 56 17C66 17 73 23 73 36Z" fill="var(--cad-rc-peach, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M43 36C44 29 49 27 56 27C63 27 68 29 69 36Z" fill="var(--cad-rc-cream, #fffdf9)"/>',
-        '<circle cx="50" cy="26" r="1.5" fill="var(--cad-rc-ink, currentColor)"/><circle cx="62" cy="26" r="1.5" fill="var(--cad-rc-ink, currentColor)"/>',
-        '<ellipse cx="46" cy="29.5" rx="2.4" ry="1.3" fill="var(--cad-rc-pink, currentColor)" opacity="0.7"/>',
-        '<ellipse cx="66" cy="29.5" rx="2.4" ry="1.3" fill="var(--cad-rc-pink, currentColor)" opacity="0.7"/>',
-        '<ellipse cx="56" cy="29.2" rx="1.7" ry="1.2" fill="var(--cad-rc-ink, currentColor)"/>',
-        '<path d="M54 31.2Q56 32.8 58 31.2" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.05" stroke-linecap="round"/>',
-        '<ellipse cx="44" cy="36" rx="4.2" ry="2.8" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '<ellipse cx="68" cy="36" rx="4.2" ry="2.8" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '</g>',
-        // 2. White kitty (x=116)
-        '<g class="cad-rc-animal cad-rc-white-cat">',
-        '<path d="M100 24L103 12L112 19Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M132 24L129 12L120 19Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M103 21L104.8 15L109.5 19Z" fill="var(--cad-rc-pink, currentColor)"/>',
-        '<path d="M129 21L127.2 15L122.5 19Z" fill="var(--cad-rc-pink, currentColor)"/>',
-        '<path d="M100 36C100 24 107 18 116 18C125 18 132 24 132 36Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<circle cx="110.5" cy="27" r="1.45" fill="var(--cad-rc-ink, currentColor)"/><circle cx="121.5" cy="27" r="1.45" fill="var(--cad-rc-ink, currentColor)"/>',
-        '<path d="M113.5 29.8Q114.8 31.3 116 29.8Q117.2 31.3 118.5 29.8" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.05" stroke-linecap="round"/>',
-        '<path d="M97 28H102M97 30.5H102M130 28H135M130 30.5H135" stroke="var(--cad-rc-ink, currentColor)" stroke-width="0.9" stroke-linecap="round"/>',
-        '<ellipse cx="105" cy="36" rx="4" ry="2.7" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '<ellipse cx="127" cy="36" rx="4" ry="2.7" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '</g>',
-        // 3. Bunny (center, x=180)
-        '<g class="cad-rc-animal cad-rc-bunny">',
-        '<ellipse cx="172.5" cy="11.5" rx="4.2" ry="9.5" transform="rotate(-7 172.5 11.5)" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25"/>',
-        '<ellipse cx="187.5" cy="11.5" rx="4.2" ry="9.5" transform="rotate(7 187.5 11.5)" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25"/>',
-        '<ellipse cx="172.8" cy="12" rx="2" ry="5.8" transform="rotate(-7 172.8 12)" fill="var(--cad-rc-pink, currentColor)"/>',
-        '<ellipse cx="187.2" cy="12" rx="2" ry="5.8" transform="rotate(7 187.2 12)" fill="var(--cad-rc-pink, currentColor)"/>',
-        '<path d="M163 36C163 23.5 170 18 180 18C190 18 197 23.5 197 36Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<circle cx="174" cy="27" r="1.5" fill="var(--cad-rc-ink, currentColor)"/><circle cx="186" cy="27" r="1.5" fill="var(--cad-rc-ink, currentColor)"/>',
-        '<ellipse cx="169.5" cy="30" rx="2.5" ry="1.4" fill="var(--cad-rc-pink, currentColor)" opacity="0.8"/>',
-        '<ellipse cx="190.5" cy="30" rx="2.5" ry="1.4" fill="var(--cad-rc-pink, currentColor)" opacity="0.8"/>',
-        '<path d="M178.5 29.2L180 30.4L181.5 29.2" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/>',
-        '<ellipse cx="168.5" cy="36" rx="4.2" ry="2.8" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '<ellipse cx="191.5" cy="36" rx="4.2" ry="2.8" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '</g>',
-        // 4. Little chick (x=244, uses --cad-rc-butter for Day/Night harmony)
-        '<g class="cad-rc-animal cad-rc-chick">',
-        '<path d="M242 18C241 14 244 13 244 17C245.5 14 248 15 246 18" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M230 36C230 24.5 236 18.5 244 18.5C252 18.5 258 24.5 258 36Z" fill="var(--cad-rc-butter, var(--cad-rc-peach, currentColor))" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25"/>',
-        '<circle cx="239" cy="27" r="1.45" fill="var(--cad-rc-ink, currentColor)"/><circle cx="249" cy="27" r="1.45" fill="var(--cad-rc-ink, currentColor)"/>',
-        '<path d="M242 29.5L244 31.8L246 29.5Z" fill="var(--cad-rc-caramel, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="0.9" stroke-linejoin="round"/>',
-        '<ellipse cx="233" cy="35.5" rx="3.8" ry="2.5" fill="var(--cad-rc-butter, var(--cad-rc-peach, currentColor))" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '<ellipse cx="255" cy="35.5" rx="3.8" ry="2.5" fill="var(--cad-rc-butter, var(--cad-rc-peach, currentColor))" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '</g>',
-        // 5. Calico kitty (right, x=304)
-        '<g class="cad-rc-animal cad-rc-calico">',
-        '<path d="M288 24L291 12L300 19Z" fill="var(--cad-rc-caramel, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M320 24L317 12L308 19Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25" stroke-linejoin="round"/>',
-        '<path d="M288 36C288 24 295 18 304 18C313 18 320 24 320 36Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.25"/>',
-        '<path d="M289 27C291 21 296 18.5 301 18.5C300 23 296 27 289 27Z" fill="var(--cad-rc-caramel, currentColor)" opacity="0.85"/>',
-        '<path d="M297 27Q299 25 301 27M307 27Q309 25 311 27" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-        '<path d="M301.5 30Q302.8 31.3 304 30Q305.2 31.3 306.5 30" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.05" stroke-linecap="round"/>',
-        '<path d="M285 28.5H290M285 31H290M318 28.5H323M318 31H323" stroke="var(--cad-rc-ink, currentColor)" stroke-width="0.9" stroke-linecap="round"/>',
-        '<ellipse cx="293" cy="36" rx="4" ry="2.7" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '<ellipse cx="315" cy="36" rx="4" ry="2.7" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2"/>',
-        '</g>',
-        '</svg></div>',
-    ].join(''),
-    gothic: [
-        // Crossed Spear-Arch + Crimson Faceted Diamond Star (viewBox="0 0 360 40")
-        '<div class="cad-hud-crown cad-hud-crown-gothic" aria-hidden="true">',
-        '<svg viewBox="0 0 360 40" width="360" height="40" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M12 24 H136 L160 12 L180 3 L200 12 L224 24 H348" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.35"/>',
-        '<path d="M142 24 L180 6 L218 24" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" opacity="0.8"/>',
-        '<path d="M150 9 L167 19 M210 9 L193 19" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.15" stroke-linecap="round"/>',
-        '<path d="M180 4 L183.5 15 L195 19 L183.5 23 L180 36 L176.5 23 L165 19 L176.5 15 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.15" stroke-linejoin="round"/>',
-        '<path d="M180 11 L182 17 L188 19 L182 21 L180 27 L178 21 L172 19 L178 17 Z" fill="var(--cad-gt-silver-hi, currentColor)" fill-opacity="0.32"/>',
-        '<path d="M22 19 L23.8 22.8 L27.5 24 L23.8 25.2 L22 29 L20.2 25.2 L16.5 24 L20.2 22.8 Z M338 19 L339.8 22.8 L343.5 24 L339.8 25.2 L338 29 L336.2 25.2 L332.5 24 L336.2 22.8 Z" fill="var(--cad-gt-silver-hi, currentColor)"/>',
-        '</svg></div>',
-    ].join(''),
+    fantasy: `<div class="cad-hud-crown cad-hud-crown-fantasy" aria-hidden="true">${FANTASY_CROWN_SVG}</div>`,
+    oriental: `<div class="cad-hud-crown cad-hud-crown-oriental" aria-hidden="true">${ORIENTAL_CROWN_SVG}</div>`,
+    romcom: `<div class="cad-hud-crown cad-hud-crown-romcom" aria-hidden="true">${ROMCOM_CROWN_SVG}</div>`,
+    gothic: `<div class="cad-hud-crown cad-hud-crown-gothic" aria-hidden="true">${GOTHIC_CROWN_SVG}</div>`,
 });
 
 // Wide full-bleed header divider rules between header and Beat Bar
 const HEADER_DIVIDERS = Object.freeze({
     clean: '',
-    fantasy: [
-        '<div class="cad-hud-divider" aria-hidden="true">',
-        '<svg viewBox="0 0 260 12" width="260" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M2 5H112M148 5H258" stroke="currentColor" stroke-width="1.15"/>',
-        '<path d="M26 8H116M144 8H234" stroke="currentColor" stroke-width="0.75" opacity="0.65"/>',
-        '<path d="M130 1L136 6L130 11L124 6Z" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity="0.18"/>',
-        '<path d="M118 6L121 4L124 6L121 8Z M136 6L139 4L142 6L139 8Z" fill="currentColor"/>',
-        '</svg></div>',
-    ].join(''),
-    oriental: [
-        '<div class="cad-hud-divider" aria-hidden="true">',
-        '<svg viewBox="0 0 330 12" width="330" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M6 8 V4 H14 M324 8 V4 H316 M14 6 H148 M182 6 H316" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.15" stroke-linecap="square"/>',
-        '<path d="M156 6 C159 2.5 164 2.5 165 6 C166 9.5 171 9.5 174 6" stroke="var(--cad-or-red, currentColor)" stroke-width="1.4" stroke-linecap="round"/>',
-        '<circle cx="165" cy="6" r="1.8" fill="var(--cad-or-red, currentColor)"/>',
-        '</svg></div>',
-    ].join(''),
-    romcom: [
-        '<div class="cad-hud-divider" aria-hidden="true">',
-        '<svg viewBox="0 0 260 12" width="260" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M6 6H114M146 6H254" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 4" stroke-linecap="round"/>',
-        '<path d="M130 9.6C130 9.6 126.2 7.2 126.2 5C126.2 3.9 127.1 3 128.2 3C129 3 129.6 3.4 130 4C130.4 3.4 131 3 131.8 3C132.9 3 133.8 3.9 133.8 5C133.8 7.2 130 9.6 130 9.6Z" fill="var(--cad-rc-pink, currentColor)" stroke="currentColor" stroke-width="0.7"/>',
-        '<circle cx="119" cy="6" r="1.2" fill="var(--cad-rc-peach, currentColor)"/><circle cx="141" cy="6" r="1.2" fill="var(--cad-rc-peach, currentColor)"/>',
-        '</svg></div>',
-    ].join(''),
-    gothic: [
-        '<div class="cad-hud-divider" aria-hidden="true">',
-        '<svg viewBox="0 0 260 12" width="260" height="12" fill="none" preserveAspectRatio="xMidYMid meet">',
-        '<path d="M4 6H112M148 6H256" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.15"/>',
-        '<path d="M4 6L12 3.5L10 6L12 8.5Z M256 6L248 3.5L250 6L248 8.5Z" fill="var(--cad-gt-silver-hi, currentColor)"/>',
-        '<path d="M130 1V11M122 6H138M126 3L134 9M134 3L126 9" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1"/>',
-        '<circle cx="130" cy="6" r="2.2" stroke="var(--cad-gt-wine, currentColor)" stroke-width="1.1" fill="var(--cad-gt-wine, currentColor)" fill-opacity="0.35"/>',
-        '</svg></div>',
-    ].join(''),
+    fantasy: `<div class="cad-hud-divider" aria-hidden="true">${FANTASY_DIVIDER_SVG}</div>`,
+    oriental: `<div class="cad-hud-divider" aria-hidden="true">${ORIENTAL_DIVIDER_SVG}</div>`,
+    romcom: `<div class="cad-hud-divider" aria-hidden="true">${ROMCOM_DIVIDER_SVG}</div>`,
+    gothic: `<div class="cad-hud-divider" aria-hidden="true">${GOTHIC_DIVIDER_SVG}</div>`,
 });
-
-// ─── Exact Verified Oriental Card Illustrations ───
-const ORIENTAL_PLUM_BRANCH = [
-    '<svg class="cad-card-art cad-or-plum" viewBox="0 0 120 70" fill="none" aria-hidden="true">',
-    '<path d="M118 8 C102 10 94 22 76 30 C58 38 36 48 10 58 C28 53 54 44 74 36 C92 28 104 16 118 14 Z" fill="var(--cad-or-ink, currentColor)"/>',
-    '<path d="M78 28 C66 20 52 14 34 8 C50 16 62 22 72 30 Z" fill="var(--cad-or-ink, currentColor)"/>',
-    '<g fill="var(--cad-or-red, currentColor)">',
-    '<circle cx="80" cy="24" r="4.2"/><circle cx="85" cy="28" r="4"/><circle cx="77" cy="31" r="4"/><circle cx="73" cy="26" r="3.8"/><circle cx="79" cy="20" r="3.6"/>',
-    '<circle cx="50" cy="38" r="3.6"/><circle cx="54" cy="42" r="3.4"/><circle cx="47" cy="43" r="3.4"/><circle cx="45" cy="39" r="3.2"/>',
-    '<circle cx="56" cy="16" r="3.4"/><circle cx="60" cy="19" r="3.2"/><circle cx="53" cy="20" r="3.2"/>',
-    '<circle cx="30" cy="50" r="3"/><circle cx="96" cy="20" r="2.6"/>',
-    '</g>',
-    '<g fill="var(--cad-surface2)">',
-    '<circle cx="79" cy="26" r="1.4"/><circle cx="50" cy="40" r="1.2"/><circle cx="56" cy="18" r="1.1"/>',
-    '</g>',
-    '</svg>',
-].join('');
-
-const ORIENTAL_PAGODA_WATERMARK = [
-    '<svg class="cad-card-art cad-or-pagoda" viewBox="0 0 140 64" fill="none" aria-hidden="true">',
-    '<path d="M0 64 Q36 38 78 52 T140 44 V64 Z" fill="var(--cad-or-mist, currentColor)"/>',
-    '<path d="M96 48 H124 L119 42 H101 Z M99 40 H121 L117 35 H103 Z M102 33 H118 L114 28 H106 Z M109 22 L111 28 H109 Z" fill="var(--cad-or-jade, currentColor)"/>',
-    '<rect x="103" y="48" width="14" height="10" fill="var(--cad-or-ink, currentColor)" fill-opacity="0.7"/>',
-    '</svg>',
-].join('');
-
-const ORIENTAL_CLOUD_TR = [
-    '<svg class="cad-card-art cad-or-cloud-tr" viewBox="0 0 96 34" fill="none" aria-hidden="true">',
-    '<path d="M6 25 C22 25 30 14 44 14 C50 14 54 18 50 22 C47 24 42 22 44 19 C45 17 48 18 47 20 M44 14 C48 6 60 4 68 9 C74 6 84 9 86 17 C91 19 90 27 82 28 C74 29 66 24 58 26 C42 30 22 30 6 25 Z" fill="var(--cad-or-ink, currentColor)" fill-opacity="0.22" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.35" stroke-linecap="round"/>',
-    '<path d="M72 19 C76 16 81 18 80 22 C79 25 75 24 76 21" stroke="var(--cad-or-ink, currentColor)" stroke-width="1.25" stroke-linecap="round"/>',
-    '</svg>',
-].join('');
-
-// ─── Exact Verified Romcom Mascots (Washi Tape handled via CSS ::before) ───
-const ROMCOM_SLEEPING_CAT = [
-    '<span class="cad-card-art cad-rc-mascot" aria-hidden="true">',
-    '<svg viewBox="0 0 52 34" width="52" height="34" fill="none">',
-    '<path d="M38 9C38 9 35 7 35 5.2C35 4.2 35.8 3.5 36.7 3.5C37.3 3.5 37.8 3.9 38 4.4C38.2 3.9 38.7 3.5 39.3 3.5C40.2 3.5 41 4.2 41 5.2C41 7 38 9 38 9Z" fill="var(--cad-rc-pink, currentColor)"/>',
-    '<ellipse cx="26" cy="24" rx="17" ry="8.5" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
-    '<path d="M20 16.5C25 15 32 16 36 19.5C32 21.5 24 21 20 16.5Z" fill="var(--cad-rc-caramel, currentColor)" opacity="0.8"/>',
-    '<path d="M14 20L15.5 13.5L20 17.5Z" fill="var(--cad-rc-caramel, currentColor)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.1" stroke-linejoin="round"/>',
-    '<path d="M24 18.5L25.5 13L29 17.5Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.1" stroke-linejoin="round"/>',
-    '<path d="M16 23.5Q18 25 20 23.5M23 23.5Q25 25 27 23.5" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
-    '<path d="M41 26C45 25 47 22 45 19" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.2" stroke-linecap="round"/>',
-    '</svg></span>',
-].join('');
-
-const ROMCOM_PEEKING_BUNNY = [
-    '<span class="cad-card-art cad-rc-mascot" aria-hidden="true">',
-    '<svg viewBox="0 0 48 38" width="48" height="38" fill="none">',
-    '<ellipse cx="18" cy="11" rx="3.6" ry="8.2" transform="rotate(-10 18 11)" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
-    '<ellipse cx="30" cy="11" rx="3.6" ry="8.2" transform="rotate(10 30 11)" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
-    '<ellipse cx="18.3" cy="11.5" rx="1.7" ry="4.8" transform="rotate(-10 18.3 11.5)" fill="var(--cad-rc-pink, currentColor)"/>',
-    '<ellipse cx="29.7" cy="11.5" rx="1.7" ry="4.8" transform="rotate(10 29.7 11.5)" fill="var(--cad-rc-pink, currentColor)"/>',
-    '<path d="M10 35C10 23 16 17.5 24 17.5C32 17.5 38 23 38 35Z" fill="var(--cad-rc-cream, #fffdf9)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.15"/>',
-    '<circle cx="19" cy="26" r="1.35" fill="var(--cad-rc-ink, currentColor)"/><circle cx="29" cy="26" r="1.35" fill="var(--cad-rc-ink, currentColor)"/>',
-    '<ellipse cx="15.5" cy="29" rx="2.2" ry="1.2" fill="var(--cad-rc-pink, currentColor)" opacity="0.75"/>',
-    '<ellipse cx="32.5" cy="29" rx="2.2" ry="1.2" fill="var(--cad-rc-pink, currentColor)" opacity="0.75"/>',
-    '<circle cx="34.5" cy="16.5" r="2.2" fill="var(--cad-rc-pink, currentColor)"/><circle cx="37.5" cy="18.5" r="2" fill="var(--cad-rc-pink, currentColor)"/><circle cx="33.5" cy="19.5" r="2" fill="var(--cad-rc-pink, currentColor)"/>',
-    '<circle cx="35" cy="18.2" r="1" fill="var(--cad-rc-peach, currentColor)"/>',
-    '</svg></span>',
-].join('');
-
-// Exact Shima Enaga Snow Bird (นกอ้วนหิมะ) for rpg & custom cards
-const ROMCOM_SHIMA_ENAGA = [
-    '<svg class="cad-card-art cad-rc-mascot cad-rc-shima-enaga" width="44" height="40" viewBox="0 0 56 50" fill="none" aria-hidden="true">',
-    '<path d="M36 37 L49 43 L46 47 L33 41 Z" fill="var(--cad-rc-ink, currentColor)"/>',
-    '<path d="M10 21 C5 26 5 33 10 35 C12 31 13 25 12 20 Z" fill="var(--cad-rc-ink, currentColor)"/>',
-    '<path d="M44 21 C49 26 49 33 44 35 C42 31 41 25 42 20 Z" fill="var(--cad-rc-ink, currentColor)"/>',
-    '<path d="M10 28 C10 12 17 5 27 5 C37 5 44 12 44 28 C44 38 36 42 27 42 C18 42 10 38 10 28 Z" fill="var(--cad-rc-cream)" stroke="var(--cad-rc-ink, currentColor)" stroke-width="2"/>',
-    '<circle cx="20.5" cy="20" r="2" fill="var(--cad-rc-ink, currentColor)"/><circle cx="33.5" cy="20" r="2" fill="var(--cad-rc-ink, currentColor)"/>',
-    '<path d="M24.5 21.5 L27 18.5 L29.5 21.5 Z" fill="var(--cad-rc-ink, currentColor)"/>',
-    '<circle cx="15.5" cy="24" r="3.2" fill="var(--cad-rc-pink)" opacity="0.85"/><circle cx="38.5" cy="24" r="3.2" fill="var(--cad-rc-pink)" opacity="0.85"/>',
-    '<path d="M23 28 V30 M27 28.5 V30.8 M31 28 V30" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.3" stroke-linecap="round"/>',
-    '<path d="M22 42 V46 M22 45 L19 47 M22 45 L25 47 M32 42 V46 M32 45 L29 47 M32 45 L35 47" stroke="var(--cad-rc-ink, currentColor)" stroke-width="1.5" stroke-linecap="round"/>',
-    '</svg>',
-].join('');
-
-// ─── Exact Verified Gothic Cathedral & Layered Botanical Rose SVGs ───
-const GOTHIC_ROSARY = [
-    '<svg class="cad-card-art cad-gt-rosary" viewBox="0 0 60 66" fill="none" aria-hidden="true">',
-    '<path d="M4 2 Q22 24 44 10" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.1" stroke-dasharray="1.8 2.2" stroke-linecap="round"/>',
-    '<path d="M28 15 V38" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.1" stroke-dasharray="1.6 2"/>',
-    '<path d="M28 38 V55 M23 43 H33" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.45" stroke-linecap="round"/>',
-    '<circle cx="28" cy="43" r="1.4" fill="var(--cad-gt-wine)"/>',
-    '<path d="M12 24 L13.8 28.2 L18 30 L13.8 31.8 L12 36 L10.2 31.8 L6 30 L10.2 28.2 Z" fill="var(--cad-gt-silver, currentColor)" opacity="0.55"/>',
-    '</svg>',
-].join('');
-
-const GOTHIC_ROSARY_SOFT = GOTHIC_ROSARY.replace('cad-gt-rosary"', 'cad-gt-rosary cad-gt-rosary-soft"');
-
-const GOTHIC_WINDOW = [
-    '<svg class="cad-card-art cad-gt-window" viewBox="0 0 100 160" fill="none" aria-hidden="true">',
-    '<path d="M10 158 V70 C10 34 32 14 50 4 C68 14 90 34 90 70 V158" stroke="currentColor" stroke-width="2.2"/>',
-    '<path d="M18 158 V72 C18 42 36 24 50 14 C64 24 82 42 82 72 V158" stroke="currentColor" stroke-width="1.3"/>',
-    '<circle cx="50" cy="54" r="18" stroke="currentColor" stroke-width="1.5"/>',
-    '<circle cx="50" cy="54" r="7" stroke="currentColor" stroke-width="1.2"/>',
-    '<path d="M50 36 V72 M32 54 H68 M37 41 L63 67 M63 41 L37 67" stroke="currentColor" stroke-width="1.1"/>',
-    '<path d="M36 158 V84 C36 74 44 68 50 64 C56 68 64 74 64 84 V158 M50 74 V158" stroke="currentColor" stroke-width="1.4"/>',
-    '</svg>',
-].join('');
-
-const GOTHIC_ROSES_BL = [
-    '<svg class="cad-card-art cad-gt-roses-bl" viewBox="0 0 92 60" fill="none" aria-hidden="true">',
-    '<path d="M6 52 Q24 44 50 48 M12 52 Q16 32 10 16" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1" opacity="0.72"/>',
-    '<path d="M12 31 C4 26 3 19 8 14 C13 18 16 25 12 31 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
-    '<path d="M12 30 L8 17" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
-    '<path d="M34 48 C40 41 48 40 54 45 C48 50 40 51 34 48 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
-    '<path d="M36 47 L51 45" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
-    '<path d="M5 42 C1 39 1 35 6 33 C9 36 9 40 5 42 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.85"/>',
-    '<g transform="translate(23, 37)">',
-    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1"/>',
-    '<path d="M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.35" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z" fill="var(--cad-surface2)" fill-opacity="0.28" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.25" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z" fill="var(--cad-surface2)" fill-opacity="0.3" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linecap="round"/>',
-    '</g>',
-    '<g transform="translate(45, 46) scale(0.68)">',
-    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1.15"/>',
-    '<path d="M-8 -2 C-8 -8 -1 -10 4 -6 M3 -7 C8 -6 10 0 6 4 M6 3 C4 9 -3 10 -7 5" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
-    '<path d="M-2 1 C-3 -2 0 -4 2.5 -2 C4 0 2.5 3 0 2.5" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.1" stroke-linecap="round"/>',
-    '</g>',
-    '<path d="M60 47 L61.5 50 L64.5 51.5 L61.5 53 L60 56 L58.5 53 L55.5 51.5 L58.5 50 Z" fill="var(--cad-gt-silver-hi, currentColor)" opacity="0.8"/>',
-    '</svg>',
-].join('');
-
-const GOTHIC_ROSES_BR = [
-    '<svg class="cad-card-art cad-gt-roses-br" viewBox="0 0 80 56" fill="none" aria-hidden="true">',
-    '<path d="M72 48 Q56 40 34 46 M66 49 Q62 30 69 16" stroke="var(--cad-gt-silver, currentColor)" stroke-width="1" opacity="0.72"/>',
-    '<path d="M62 32 C66 25 72 22 76 26 C72 31 66 34 62 32 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
-    '<path d="M63 31 L73 26" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
-    '<path d="M44 45 C39 39 32 39 27 44 C33 48 39 48 44 45 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.9"/>',
-    '<path d="M42 45 L30 44" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7" opacity="0.65"/>',
-    '<g transform="translate(55, 39) scale(0.92)">',
-    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.05"/>',
-    '<path d="M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.22" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z" fill="var(--cad-surface2)" fill-opacity="0.2" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linecap="round"/>',
-    '</g>',
-    '<path d="M12 46 C15 41 21 41 23 44 C20 48 15 49 12 46 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.7"/>',
-    '</svg>',
-].join('');
-
-const GOTHIC_ROSE_VIBE = [
-    '<svg class="cad-card-art cad-gt-roses-br" viewBox="0 0 60 48" fill="none" aria-hidden="true">',
-    '<path d="M54 42 Q40 36 22 40" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.95" opacity="0.68"/>',
-    '<path d="M36 39 C31 34 25 34 21 38 C26 42 31 42 36 39 Z" fill="var(--cad-gt-rose-dark)" stroke="var(--cad-gt-silver, currentColor)" stroke-width="0.85"/>',
-    '<g transform="translate(42, 32) scale(0.82)">',
-    '<path d="M-2 -11 C-9 -13 -14 -7 -11 -1 C-14 4 -10 11 -3 10 C1 14 9 12 10 5 C15 2 14 -6 8 -9 C6 -14 1 -14 -2 -11 Z" fill="var(--cad-gt-wine)" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="1.05"/>',
-    '<path d="M-9 -2 C-9 -8 -2 -11 3 -7 C-1 -6 -4 -3 -5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.22" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M2 -8 C8 -8 11 -2 8 3 C7 -1 4 -4 0 -4 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M8 2 C8 8 2 11 -4 8 C0 7 4 5 5 1 Z" fill="var(--cad-surface2)" fill-opacity="0.18" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M-5 8 C-10 6 -11 0 -7 -4 C-7 1 -5 4 -1 5 Z" fill="var(--cad-surface2)" fill-opacity="0.2" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linejoin="round"/>',
-    '<path d="M-3 1 C-4 -3 0 -5 3 -3 C5 -1 4 3 0 3.5 C-2.5 3.5 -3 1 -1 -0.5 C0.5 -1.5 2 -0.5 1 1" stroke="var(--cad-gt-silver-hi, currentColor)" stroke-width="0.95" stroke-linecap="round"/>',
-    '</g>',
-    '</svg>',
-].join('');
 
 // Sheet footer artwork rendered softly behind .cad-hud-meta
 const SHEET_FOOTERS = Object.freeze({
     clean: '',
     fantasy: '',
-    oriental: [
-        '<div class="cad-hud-footer-art cad-hud-footer-oriental" aria-hidden="true">',
-        '<svg viewBox="0 0 360 32" width="360" height="32" fill="none" preserveAspectRatio="none">',
-        '<path d="M0 32V20C32 10 66 14 102 22C142 12 184 8 230 18C268 10 314 12 360 20V32H0Z" fill="var(--cad-or-mist, currentColor)" fill-opacity="0.34"/>',
-        '<path d="M0 32V24C48 16 94 20 144 26C198 18 256 16 312 24L360 21V32H0Z" fill="var(--cad-or-jade, currentColor)" fill-opacity="0.18"/>',
-        '<path d="M36 22C56 18 76 19 98 22M248 20C272 16 298 17 326 21" stroke="var(--cad-or-ink, currentColor)" stroke-width="0.9" stroke-linecap="round" opacity="0.45"/>',
-        '</svg></div>',
-    ].join(''),
-    romcom: [
-        '<div class="cad-hud-footer-art cad-hud-footer-romcom" aria-hidden="true">',
-        '<svg viewBox="0 0 360 26" width="360" height="26" fill="none" preserveAspectRatio="none">',
-        '<path d="M0 26V14Q22.5 6 45 14T90 14T135 14T180 14T225 14T270 14T315 14T360 14V26H0Z" fill="var(--cad-rc-pink, currentColor)" fill-opacity="0.24"/>',
-        '<circle cx="46" cy="18" r="1.5" fill="var(--cad-rc-pink, currentColor)" opacity="0.7"/>',
-        '<circle cx="180" cy="17" r="1.8" fill="var(--cad-rc-peach, currentColor)" opacity="0.8"/>',
-        '<circle cx="314" cy="18" r="1.5" fill="var(--cad-rc-pink, currentColor)" opacity="0.7"/>',
-        '</svg></div>',
-    ].join(''),
+    oriental: `<div class="cad-hud-footer-art cad-hud-footer-oriental" aria-hidden="true">${ORIENTAL_FOOTER_SVG}</div>`,
+    romcom: `<div class="cad-hud-footer-art cad-hud-footer-romcom" aria-hidden="true">${ROMCOM_FOOTER_SVG}</div>`,
     gothic: '',
 });
 
 /**
- * Returns 4-corner inline SVG ornament markup (currentColor, aria-hidden)
+ * Returns inline SVG corner ornament markup (currentColor, aria-hidden)
  * for each crafted HUD theme card, or empty string for `clean`.
  */
 export function getHudThemeOrnamentHtml(themeId) {
@@ -569,18 +206,19 @@ export function getHudHeaderDividerHtml(themeId) {
 export function getHudCardArtHtml(themeId, moduleId = 'scene') {
     const theme = sanitizeHudTheme(themeId);
     if (theme === 'oriental') {
-        if (moduleId === 'scene') return ORIENTAL_PLUM_BRANCH + ORIENTAL_PAGODA_WATERMARK;
-        return ORIENTAL_CLOUD_TR;
+        if (moduleId === 'scene') return ORIENTAL_ART_SCENE_SVG;
+        if (moduleId === 'vibe') return ORIENTAL_ART_VIBE_SVG;
+        return ORIENTAL_ART_RPG_SVG;
     }
     if (theme === 'romcom') {
-        if (moduleId === 'scene') return ROMCOM_SLEEPING_CAT;
-        if (moduleId === 'vibe') return ROMCOM_PEEKING_BUNNY;
-        return ROMCOM_SHIMA_ENAGA;
+        if (moduleId === 'scene') return ROMCOM_ART_SCENE_SVG;
+        if (moduleId === 'vibe') return ROMCOM_ART_VIBE_SVG;
+        return ROMCOM_ART_RPG_SVG;
     }
     if (theme === 'gothic') {
-        if (moduleId === 'scene') return GOTHIC_ROSARY + GOTHIC_WINDOW + GOTHIC_ROSES_BL + GOTHIC_ROSES_BR;
-        if (moduleId === 'vibe') return GOTHIC_ROSE_VIBE;
-        return GOTHIC_ROSARY_SOFT;
+        if (moduleId === 'scene') return GOTHIC_ART_SCENE_SVG;
+        if (moduleId === 'vibe') return GOTHIC_ART_VIBE_SVG;
+        return GOTHIC_ART_RPG_SVG;
     }
     return '';
 }
@@ -608,6 +246,9 @@ export function getHudHeaderEmblemHtml(themeId) {
     const def = getHudTheme(sanitizeHudTheme(themeId));
     if (def.id === 'oriental' && def.sealText) {
         return `<span class="cad-hud-emblem ${def.emblemClass}" aria-hidden="true"><span class="cad-hud-seal">${def.sealText}</span></span>`;
+    }
+    if (def.id === 'gothic') {
+        return `<span class="cad-hud-emblem ${def.emblemClass}" aria-hidden="true"><span class="cad-gt-emblem-core"><i class="fa-solid ${def.icon}"></i></span></span>`;
     }
     if (def.emblemClass) {
         return `<span class="cad-hud-emblem ${def.emblemClass}" aria-hidden="true"><i class="fa-solid ${def.icon}"></i></span>`;

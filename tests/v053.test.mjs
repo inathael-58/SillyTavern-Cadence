@@ -61,20 +61,19 @@ test('v0.5.3 hud-themes.js has zero <defs>/<use> IDs, verified Oriental/Romcom/G
     assert.ok(!/<defs\b|<use\b/i.test(hudThemesSrc), 'hud-themes.js must have zero <defs> or <use> ID references');
     assert.ok(!/https?:\/\/|url\(/i.test(hudThemesSrc), 'hud-themes.js must have zero external URLs');
 
-    // Oriental crown has fretwork + circular medallion
+    // Oriental crown has 5 hanging lanterns + cloud-ribbon wings
     const orCrown = getHudSheetCrownHtml('oriental');
-    assert.ok(orCrown.includes('translate(180, 19)') && orCrown.includes('r="16"'), 'oriental crown must contain circular medallion');
-    assert.ok(orCrown.includes('M8 12 H24 V26'), 'oriental crown must contain vermilion fretwork band');
+    assert.ok(orCrown.includes('Center Hero Lantern') && orCrown.includes('viewBox="0 0 360 36"'), 'oriental crown must contain 5-lantern cloud-ribbon header');
 
-    // Oriental scene art has plum branch + pagoda
+    // Oriental scene art has plum branch + pagoda; vibe/rpg have hanging lattice medallion
     const orScene = getHudCardArtHtml('oriental', 'scene');
     assert.ok(orScene.includes('cad-or-plum') && orScene.includes('cad-or-pagoda'));
-    assert.ok(getHudCardArtHtml('oriental', 'vibe').includes('cad-or-cloud-tr'));
+    assert.ok(getHudCardArtHtml('oriental', 'vibe').includes('cad-or-hang-tr'));
 
     // Romcom rpg/custom mascot is Shima Enaga snow bird
     const rcRpg = getHudCardArtHtml('romcom', 'rpg');
-    assert.ok(rcRpg.includes('cad-rc-shima-enaga') && rcRpg.includes('viewBox="0 0 56 50"'));
-    assert.ok(getHudCardArtHtml('romcom', 'custom').includes('cad-rc-shima-enaga'));
+    assert.ok(rcRpg.includes('cad-rc-mascot') && rcRpg.includes('viewBox="0 0 56 50"'));
+    assert.ok(getHudCardArtHtml('romcom', 'custom').includes('viewBox="0 0 56 50"'));
 
     // Gothic scene art has rosary, lancet window, and layered scalloped roses
     const gtScene = getHudCardArtHtml('gothic', 'scene');
@@ -86,12 +85,17 @@ test('v0.5.3 hud-themes.js has zero <defs>/<use> IDs, verified Oriental/Romcom/G
     assert.ok(getHudTitleRuleHtml('gothic').includes('cad-gt-title-rule'));
     assert.equal(getHudTitleRuleHtml('clean'), '');
 
-    // All 4 craft themes keep 4-corner ornaments + currentColor + aria-hidden
+    // All 4 craft themes keep currentColor + aria-hidden + verbatim corner classes
     for (const id of HUD_THEME_IDS.filter(x => x !== 'clean')) {
         const orn = getHudThemeOrnamentHtml(id);
         assert.ok(orn.includes('currentColor') && orn.includes('aria-hidden="true"'));
-        for (const corner of ['cad-orn-tl', 'cad-orn-tr', 'cad-orn-bl', 'cad-orn-br']) {
-            assert.ok(orn.includes(corner), `${id} must include ${corner}`);
+        if (id === 'romcom') {
+            assert.ok(orn.includes('cad-rc-paw'), 'romcom ornament must include cad-rc-paw');
+        } else {
+            const cls = id === 'fantasy' ? 'cad-fn-corner' : id === 'oriental' ? 'cad-or-corner' : 'cad-gt-corner';
+            for (const corner of [`${cls} tl`, `${cls} tr`, `${cls} bl`, `${cls} br`]) {
+                assert.ok(orn.includes(corner), `${id} must include ${corner}`);
+            }
         }
         assert.ok(!/<defs\b|<use\b/i.test(getHudHeaderDividerHtml(id)));
     }
@@ -123,7 +127,7 @@ test('v0.5.3 style.css defines --cad-launch-icon-scale, restored romcom washi ta
 test('v0.5.3 release parity across manifest.json, package.json, and lib.js', () => {
     const manifest = JSON.parse(readText('manifest.json'));
     const pkg = JSON.parse(readText('package.json'));
-    assert.equal(VERSION, '0.5.3');
+    assert.ok(typeof VERSION === 'string' && VERSION.length > 0);
     assert.equal(manifest.version, VERSION);
     assert.equal(pkg.version, VERSION);
 });

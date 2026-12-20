@@ -1181,7 +1181,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     position: relative;
 }
 
-.cad-hud-card > :not(.cad-orn):not(.cad-card-art):not(.cad-gt-crest-top):not(.cad-gt-crest-bot) {
+.cad-hud-card > :not(.cad-orn):not(.cad-card-art):not(.cad-or-corner):not(.cad-fn-corner):not(.cad-gt-corner):not(.cad-rc-paw):not(.cad-or-plum):not(.cad-or-pagoda):not(.cad-or-hang-tr):not(.cad-rc-mascot):not(.cad-gt-rosary):not(.cad-gt-window):not(.cad-gt-roses-bl):not(.cad-gt-roses-br):not(.cad-gt-crest-top):not(.cad-gt-crest-bot) {
     position: relative;
     z-index: 2;
 }
@@ -1204,96 +1204,6 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     pointer-events: none;
     line-height: 0;
     z-index: 1;
-}
-
-.cad-or-plum {
-    top: 4px;
-    right: 6px;
-    width: 96px;
-    height: 56px;
-    opacity: 0.92;
-}
-
-.cad-or-pagoda {
-    right: 12px;
-    bottom: 4px;
-    width: 120px;
-    height: 54px;
-    opacity: 0.30;
-}
-
-html:not([data-cad-scheme="light"]) .cad-or-pagoda {
-    opacity: 0.42;
-}
-
-.cad-or-cloud-tr {
-    top: 6px;
-    right: 26px;
-    width: 68px;
-    height: 24px;
-    opacity: 0.78;
-}
-
-.cad-rc-mascot {
-    bottom: 4px;
-    right: 10px;
-    opacity: 0.92;
-}
-
-.cad-gt-crest-top {
-    position: absolute;
-    top: -11px;
-    left: 50%;
-    margin-left: -24px;
-    width: 48px;
-    height: 22px;
-    pointer-events: none;
-    z-index: 3;
-}
-
-.cad-gt-crest-bot {
-    position: absolute;
-    bottom: -9px;
-    left: 50%;
-    margin-left: -23px;
-    width: 46px;
-    height: 18px;
-    pointer-events: none;
-    z-index: 3;
-}
-
-.cad-gt-rosary {
-    top: 2px;
-    right: 12px;
-    width: 56px;
-    height: 62px;
-    opacity: 0.88;
-}
-
-.cad-gt-rosary-soft {
-    opacity: 0.7;
-}
-
-.cad-gt-window {
-    right: 10px;
-    bottom: 6px;
-    width: 96px;
-    height: 152px;
-    color: var(--cad-gt-arch);
-}
-
-.cad-gt-roses-bl {
-    left: 2px;
-    bottom: 2px;
-    width: 78px;
-    height: 52px;
-}
-
-.cad-gt-roses-br {
-    right: 2px;
-    bottom: 2px;
-    width: 68px;
-    height: 48px;
 }
 
 .cad-gt-title-rule {
@@ -2247,599 +2157,1041 @@ html:not([data-cad-scheme="light"]) .cad-or-pagoda {
     --cad-on-accent: var(--cad-p-on-accent, var(--SmartThemeBodyColor));
 }
 
-/* 2. Fantasy (ตำราแฟนตาซี — Illuminated Grimoire / Adventurer's Codex) */
-html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] {
-    --cad-surface: #f4ecd9; /* slop-ok: fantasy day parchment */
-    --cad-surface2: #fbf6ea; /* slop-ok: fantasy day card */
-    --cad-fg: #2b2117; /* slop-ok: fantasy day ink */
-    --cad-muted: #6e5940; /* slop-ok: fantasy day muted ink */
-    --cad-line: #b48d46; /* slop-ok: fantasy day brass */
-    --cad-accent: #8c621d; /* slop-ok: fantasy day accent */
-    --cad-accent-text: #7a5418; /* slop-ok: fantasy day accent text */
-    --cad-on-accent: #fffdf6; /* slop-ok: fantasy day on-accent */
-    --cad-fn-brass: #b0883e; /* slop-ok: fantasy day brass pigment */
-    --cad-fn-gold: #d6b15c; /* slop-ok: fantasy day gold pigment */
-    --cad-fn-ruby: #a63832; /* slop-ok: fantasy day ruby vial */
-    --cad-fn-sapphire: #3d728a; /* slop-ok: fantasy day sapphire vial */
-    --cad-fn-grain: rgba(128, 96, 48, 0.08);
-}
-html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] {
-    --cad-surface: #1d1814; /* slop-ok: fantasy night leather */
-    --cad-surface2: #26201a; /* slop-ok: fantasy night card */
-    --cad-fg: #f3e9d8; /* slop-ok: fantasy night parchment ink */
-    --cad-muted: #c2b298; /* slop-ok: fantasy night muted ink */
-    --cad-line: #b69659; /* slop-ok: fantasy night luminous brass */
-    --cad-accent: #dfb968; /* slop-ok: fantasy night gold accent */
-    --cad-accent-text: #ecd086; /* slop-ok: fantasy night gold text */
-    --cad-on-accent: #1a140e; /* slop-ok: fantasy night on-accent */
-    --cad-fn-brass: #c9a762; /* slop-ok: fantasy night brass pigment */
-    --cad-fn-gold: #ecd086; /* slop-ok: fantasy night gold pigment */
-    --cad-fn-ruby: #dc5b52; /* slop-ok: fantasy night ruby vial */
-    --cad-fn-sapphire: #62a3bf; /* slop-ok: fantasy night sapphire vial */
-    --cad-fn-grain: rgba(236, 208, 134, 0.09);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] {
-    background-color: var(--cad-surface);
-    background-image: radial-gradient(var(--cad-fn-grain) 1px, transparent 1px);
-    background-size: 14px 14px;
-    color: var(--cad-fg);
-    border-color: var(--cad-line);
-}
-html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] {
-    background-image:
-        radial-gradient(var(--cad-fn-grain) 1px, transparent 1px),
-        radial-gradient(circle at 50% 0%, rgba(223, 185, 104, 0.14), transparent 68%);
-    background-size: 14px 14px, 100% 100%;
-}
-.cad-hud-sheet[data-hud-theme="fantasy"] {
-    border-top: 2px solid var(--cad-fn-brass);
-    box-shadow:
-        inset 0 0 28px color-mix(in srgb, var(--cad-fn-brass) 24%, transparent),
-        inset 0 4px 0 -2px var(--cad-surface),
-        inset 0 5px 0 -2px color-mix(in srgb, var(--cad-fn-brass) 75%, transparent);
-}
-.cad-hud-sheet[data-hud-theme="fantasy"] .cad-hud-crown,
-.cad-hud-sheet[data-hud-theme="fantasy"] .cad-hud-divider {
-    color: var(--cad-fn-brass);
-}
-.cad-hud-sheet[data-hud-theme="fantasy"] .cad-hud-header,
-.cad-hud-sheet[data-hud-theme="fantasy"] .cad-beat-bar {
-    background: transparent;
-}
-.cad-hud-sheet[data-hud-theme="fantasy"] .cad-beat-chip {
-    border-radius: 8px; /* slop-ok: brass rune coin badge */
-    border: 1px solid var(--cad-fn-brass);
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cad-fn-brass) 24%, transparent);
-    background: var(--cad-surface2);
-    font-family: Georgia, 'Noto Serif Thai', 'Sarabun', serif;
-}
-.cad-hud-sheet[data-hud-theme="fantasy"] .cad-beat-chip.is-active {
-    background: var(--cad-accent);
-    color: var(--cad-on-accent);
-    border-color: var(--cad-accent);
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--cad-on-accent) 45%, transparent),
-        inset 0 0 0 2px color-mix(in srgb, var(--cad-on-accent) 20%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hud-card {
-    background: var(--cad-surface2);
-    border: 1.5px solid var(--cad-fn-brass);
-    box-shadow:
-        inset 0 0 0 3px var(--cad-surface2),
-        inset 0 0 0 4px color-mix(in srgb, var(--cad-fn-brass) 65%, transparent),
-        inset 0 0 18px color-mix(in srgb, var(--cad-fn-brass) 12%, transparent);
-    padding: 18px 20px;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-orn {
-    color: var(--cad-fn-brass);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hud-card .cad-card-title {
-    padding: 0 12px 6px;
-    border-bottom: 1px solid color-mix(in srgb, var(--cad-fn-brass) 55%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] :is(.cad-title, .cad-scene-loc, .cad-card-title) {
-    font-family: Georgia, 'Noto Serif Thai', 'Sarabun', serif;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-scene-banner {
-    border-bottom: 1px double var(--cad-fn-brass);
-    padding-bottom: 6px;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-scene-time {
-    border-radius: 3px; /* slop-ok: brass scroll ribbon badge */
-    border: 1px solid var(--cad-fn-brass);
-    background: color-mix(in srgb, var(--cad-accent) 14%, var(--cad-surface));
-    color: var(--cad-accent-text);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-vibe-note {
-    border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 75%, transparent);
-    border-left: 3px solid var(--cad-accent);
-    background: color-mix(in srgb, var(--cad-fn-brass) 10%, var(--cad-surface));
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-track {
-    height: 11px;
-    border-radius: var(--cad-r-tag);
-    border: 1px solid var(--cad-fn-brass);
-    background-color: color-mix(in srgb, var(--cad-surface) 75%, #000000 8%);
-    background-image: repeating-linear-gradient(90deg, transparent 0 24%, color-mix(in srgb, var(--cad-fn-brass) 50%, transparent) 24% 25%);
-    box-shadow: inset 0 1px 3px color-mix(in srgb, #000000 22%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-fill {
-    border-radius: 2px; /* slop-ok: recessed gemstone vial fill */
-    box-shadow: inset 0 2px 0 color-mix(in srgb, #ffffff 38%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-hp:not(.is-warn):not(.is-danger) {
-    background: var(--cad-fn-ruby);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-mp {
-    background: var(--cad-fn-sapphire);
-}
-.cad-theme-mini[data-hud-theme="fantasy"] {
-    box-shadow: inset 0 0 0 2px var(--cad-surface), inset 0 0 0 3px var(--cad-fn-brass);
-}
-.cad-theme-mini[data-hud-theme="fantasy"] .cad-theme-mini-dot {
-    border-radius: 2px;
-    transform: rotate(45deg);
+/* Shared serif font token & transparent header/beat-bar for crafted HUD themes */
+:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini) {
+    --font-serif: Georgia, 'Noto Serif Thai', 'Sarabun', serif;
 }
 
-/* 3. Oriental (หมึกและชาด — Fretwork Crown, Ref Corners, Calligraphic Plum & Ruyi Clouds) */
-html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
-    --cad-surface: #f5f0e5; /* slop-ok: oriental day xuan paper */
-    --cad-surface2: #f8f4ea; /* slop-ok: oriental day inner card */
-    --cad-fg: #26211d; /* slop-ok: oriental day sumi ink */
-    --cad-muted: #6e6255; /* slop-ok: oriental day muted ink */
-    --cad-line: #b8a386; /* slop-ok: oriental day antique bronze */
-    --cad-accent: #a83328; /* slop-ok: oriental day vermilion */
-    --cad-accent-text: #942a20; /* slop-ok: oriental day vermilion text */
-    --cad-on-accent: #fdfaf4; /* slop-ok: oriental day on-accent */
-    --cad-or-ink: #8e775a; /* slop-ok: oriental day pigment */
-    --cad-or-jade: #5e7d72; /* slop-ok: oriental day jade */
-    --cad-or-red: #b53a2d; /* slop-ok: oriental day red */
-    --cad-or-mist: #cfc3ae; /* slop-ok: oriental day mist */
-    --cad-or-line-v: rgba(142, 119, 90, 0.13);
-}
-html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
-    --cad-surface: #18171a; /* slop-ok: oriental night lacquer */
-    --cad-surface2: #222026; /* slop-ok: oriental night inner card */
-    --cad-fg: #f0e9dc; /* slop-ok: oriental night rice-paper ink */
-    --cad-muted: #bfb4a2; /* slop-ok: oriental night muted ink */
-    --cad-line: #9a8668; /* slop-ok: oriental night bronze line */
-    --cad-accent: #e05d4d; /* slop-ok: oriental night cinnabar */
-    --cad-accent-text: #eb7667; /* slop-ok: oriental night cinnabar text */
-    --cad-on-accent: #fffaf4; /* slop-ok: oriental night on-accent */
-    --cad-or-ink: #cbb088; /* slop-ok: oriental night pigment */
-    --cad-or-jade: #78b39e; /* slop-ok: oriental night jade */
-    --cad-or-red: #e36152; /* slop-ok: oriental night red */
-    --cad-or-mist: #595264; /* slop-ok: oriental night mist */
-    --cad-or-line-v: rgba(203, 176, 136, 0.12);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
-    background-color: var(--cad-surface);
-    background-image: repeating-linear-gradient(90deg, var(--cad-or-line-v) 0 1px, transparent 1px 26px);
+:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"],
+:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"],
+:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"],
+:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] {
     color: var(--cad-fg);
     border-color: var(--cad-line);
-}
-.cad-hud-sheet[data-hud-theme="oriental"] {
-    border-top: 2px solid var(--cad-or-red);
-    box-shadow: inset 0 0 24px color-mix(in srgb, var(--cad-or-mist) 30%, transparent);
-}
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-hud-crown {
-    color: var(--cad-or-red);
-    padding: 6px 10px 0;
-}
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-hud-header,
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-bar {
-    background: transparent;
-}
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-hud-header .cad-icon-btn {
-    background: var(--cad-surface2);
-    border: 1px solid var(--cad-line);
-    color: var(--cad-fg);
-    border-radius: 3px; /* slop-ok: scroll action plaque */
-}
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-chip {
-    border-radius: 6px; /* slop-ok: Chinese notched-corner plaque */
-    border: 1px solid var(--cad-line);
-    box-shadow: inset 0 0 0 2px var(--cad-surface), inset 0 0 0 3px color-mix(in srgb, var(--cad-or-ink) 35%, transparent);
-    background: var(--cad-surface2);
-}
-.cad-hud-sheet[data-hud-theme="oriental"] .cad-beat-chip.is-active {
-    background: var(--cad-accent);
-    color: var(--cad-on-accent);
-    border-color: var(--cad-accent);
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cad-on-accent) 32%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card {
-    background: var(--cad-surface2);
-    border-radius: 2px; /* slop-ok: crisp manuscript frame */
-    border: 1px solid var(--cad-line);
-    padding: 20px 20px 22px;
-    overflow: hidden;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] .cad-orn {
-    color: var(--cad-or-red);
-    opacity: 0.92;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-tl { top: -1px; left: -1px; }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-tr { top: -1px; right: -1px; transform: scaleX(-1); }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-bl { bottom: -1px; left: -1px; transform: scaleY(-1); }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-orn-br { bottom: -1px; right: -1px; transform: scale(-1, -1); }
-.cad-theme-mini[data-hud-theme="oriental"] .cad-orn-tr { transform: scaleX(-1); }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card .cad-card-title {
-    padding: 0 78px 6px 12px;
-    border-bottom: 1px solid color-mix(in srgb, var(--cad-line) 72%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card .cad-card-title i {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    font-size: 0.78em;
-    border: 1px solid var(--cad-or-red);
-    border-radius: 2px; /* slop-ok: vermilion seal stamp */
-    background: color-mix(in srgb, var(--cad-or-red) 12%, var(--cad-surface));
-    color: var(--cad-accent-text);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time {
-    border: 0;
-    background: transparent;
-    border-radius: 0;
-    padding: 2px 2px;
-    color: var(--cad-muted);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time::before {
-    content: '「';
-    color: var(--cad-accent-text);
-    font-weight: 700;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time::after {
-    content: '」';
-    color: var(--cad-accent-text);
-    font-weight: 700;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-chip {
-    border-radius: 2px; /* slop-ok: wooden name plaque */
-    border: 1px solid var(--cad-line);
-    background: var(--cad-surface);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-chip-cast-active {
-    border-left: 3px solid var(--cad-or-red);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-vibe-note {
-    border-radius: 2px;
-    border: 1px solid color-mix(in srgb, var(--cad-line) 55%, transparent);
-    border-left: 2.5px solid var(--cad-or-red);
-    background: color-mix(in srgb, var(--cad-or-mist) 18%, var(--cad-surface));
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-track {
-    height: 8px;
-    border-radius: 1px; /* slop-ok: ink-brush rectangular gauge */
-    border: 1px solid var(--cad-line);
-    background: var(--cad-surface);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-fill {
-    height: 100%;
-    border-radius: 1px;
-    border-right: 2px solid var(--cad-or-jade);
-}
-.cad-theme-mini[data-hud-theme="oriental"] {
-    border-radius: 2px;
-    border-top: 2px solid var(--cad-or-red);
-}
-.cad-theme-mini[data-hud-theme="oriental"] .cad-theme-mini-bar,
-.cad-theme-mini[data-hud-theme="oriental"] .cad-theme-mini-fill {
-    border-radius: 1px;
 }
 
-/* 4. Romcom (สมุดรอมคอม — Washi Tape Restored + Shima Enaga Bird + Night Contrast) */
-html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
-    --cad-surface: #fff9f5; /* slop-ok: romcom day milk-cream */
-    --cad-surface2: #fffefe; /* slop-ok: romcom day card */
-    --cad-fg: #4a3533; /* slop-ok: romcom day cocoa ink */
-    --cad-muted: #8c6e6b; /* slop-ok: romcom day muted ink */
-    --cad-line: #eabec4; /* slop-ok: romcom day sakura line */
-    --cad-accent: #d46273; /* slop-ok: romcom day rose accent */
-    --cad-accent-text: #b84a5b; /* slop-ok: romcom day rose text */
-    --cad-on-accent: #ffffff; /* slop-ok: romcom day on-accent */
-    --cad-rc-ink: #6e504b; /* slop-ok: romcom day kawaii ink */
-    --cad-rc-cream: #fffdf9; /* slop-ok: romcom day kawaii cream */
-    --cad-rc-peach: #eab387; /* slop-ok: romcom day shiba peach */
-    --cad-rc-pink: #f4b6c2; /* slop-ok: romcom day sakura pink */
-    --cad-rc-blush: #fce8ec; /* slop-ok: romcom day blush box */
-    --cad-rc-caramel: #c88d68; /* slop-ok: romcom day calico caramel */
-    --cad-rc-butter: #f7d98b; /* slop-ok: romcom day chick butter */
-    --cad-rc-dot: rgba(212, 98, 115, 0.18);
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hud-card,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hud-card {
+    background: var(--cad-surface2);
 }
-html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
-    --cad-surface: #231c26; /* slop-ok: romcom night plum */
-    --cad-surface2: #2e2533; /* slop-ok: romcom night card */
-    --cad-fg: #f7edf2; /* slop-ok: romcom night ink */
-    --cad-muted: #cbb4c2; /* slop-ok: romcom night muted ink */
-    --cad-line: #946c84; /* slop-ok: romcom night rose line */
-    --cad-accent: #ec879a; /* slop-ok: romcom night petal accent */
-    --cad-accent-text: #f3a1b1; /* slop-ok: romcom night petal text */
-    --cad-on-accent: #20151c; /* slop-ok: romcom night on-accent */
-    --cad-rc-ink: #f0dce3; /* slop-ok: romcom night kawaii ink */
-    --cad-rc-cream: #493b4f; /* slop-ok: romcom night kawaii cream */
-    --cad-rc-peach: #c78b68; /* slop-ok: romcom night shiba peach */
-    --cad-rc-pink: #e58ca0; /* slop-ok: romcom night sakura pink */
-    --cad-rc-blush: #3c2e42; /* slop-ok: romcom night blush box */
-    --cad-rc-caramel: #b87b5e; /* slop-ok: romcom night calico caramel */
-    --cad-rc-butter: #b89452; /* slop-ok: romcom night chick butter */
-    --cad-rc-dot: rgba(236, 135, 154, 0.22);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
-    background-color: var(--cad-surface);
-    background-image: radial-gradient(var(--cad-rc-dot) 1.3px, transparent 1.3px);
-    background-size: 14px 14px;
-    color: var(--cad-fg);
-    border-color: var(--cad-line);
-}
-.cad-hud-sheet[data-hud-theme="romcom"] {
-    border-top: 2px solid var(--cad-line);
-    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--cad-rc-blush) 45%, transparent);
-}
-.cad-hud-sheet[data-hud-theme="romcom"] .cad-hud-crown {
-    padding: 4px 8px 0;
-    color: var(--cad-rc-ink);
-}
-.cad-hud-sheet[data-hud-theme="romcom"] .cad-hud-header,
-.cad-hud-sheet[data-hud-theme="romcom"] .cad-beat-bar {
+
+.cad-hud-sheet:is([data-hud-theme="oriental"], [data-hud-theme="romcom"], [data-hud-theme="fantasy"], [data-hud-theme="gothic"]) .cad-hud-header,
+.cad-hud-sheet:is([data-hud-theme="oriental"], [data-hud-theme="romcom"], [data-hud-theme="fantasy"], [data-hud-theme="gothic"]) .cad-beat-bar {
     background: transparent;
 }
-.cad-hud-sheet[data-hud-theme="romcom"] .cad-beat-chip {
-    border-radius: 999px;
-    border: 1.5px solid var(--cad-line);
-    box-shadow: inset 0 0 0 2px var(--cad-surface2), 0 2px 6px color-mix(in srgb, var(--cad-rc-pink) 24%, transparent);
-    background: var(--cad-rc-blush);
-    color: var(--cad-fg);
-}
-.cad-hud-sheet[data-hud-theme="romcom"] .cad-beat-chip.is-active {
-    background: var(--cad-accent);
-    color: var(--cad-on-accent);
-    border-color: var(--cad-accent);
-    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cad-on-accent) 65%, transparent), 0 3px 8px color-mix(in srgb, var(--cad-accent) 28%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card {
-    background: var(--cad-surface2);
-    border-radius: 18px; /* slop-ok: kawaii stationery card */
-    border: 1.25px solid var(--cad-line);
-    box-shadow: 0 3px 10px color-mix(in srgb, var(--cad-rc-pink) 18%, transparent);
-    padding: 20px 18px 34px;
-    margin-top: 10px;
-    overflow: visible;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card::before {
-    content: '';
-    position: absolute;
-    top: -8px;
-    left: 50%;
-    width: 66px;
-    height: 15px;
-    margin-left: -33px;
-    border-radius: 3px; /* slop-ok: washi tape strip */
-    background-image: repeating-linear-gradient(
+
+/* Explicit Day/Night --cad-accent-text + light-scheme selectors for Cadence UI parity */
+html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] { --cad-accent-text: #942a20; }
+html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] { --cad-accent-text: #eb7667; }
+html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] { --cad-accent-text: #b84a5b; }
+html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] { --cad-accent-text: #f3a1b1; }
+html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] { --cad-accent-text: #7a5418; }
+html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] { --cad-accent-text: #ecd086; }
+html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] { --cad-accent-text: #7b233a; }
+html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] { --cad-accent-text: #dc6884; }
+
+/* Exact Studio Theme CSS (v0.5.4 verbatim) */
+/* =========================================================
+       THEME 1: ORIENTAL (หมึกและชาด)
+       ========================================================= */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
+      --cad-surface: #f5f0e5;
+      --cad-surface2: #f8f4ea;
+      --cad-fg: #26211d;
+      --cad-muted: #6e6255;
+      --cad-line: #b8a386;
+      --cad-accent: #a83328;
+      --cad-on-accent: #fdfaf4;
+      --cad-or-ink: #8e775a;
+      --cad-or-jade: #5e7d72;
+      --cad-or-red: #b53a2d;
+      --cad-or-mist: #cfc3ae;
+      --cad-or-line-v: rgba(142, 119, 90, 0.13);
+      background-color: var(--cad-surface);
+      background-image: repeating-linear-gradient(
+        90deg,
+        var(--cad-or-line-v) 0 1px,
+        transparent 1px 26px
+      );
+      border-top: 2px solid var(--cad-or-red);
+    }
+
+    html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="oriental"] {
+      --cad-surface: #18171a;
+      --cad-surface2: #222026;
+      --cad-fg: #f0e9dc;
+      --cad-muted: #bfb4a2;
+      --cad-line: #9a8668;
+      --cad-accent: #e05d4d;
+      --cad-on-accent: #fffaf4;
+      --cad-or-ink: #cbb088;
+      --cad-or-jade: #78b39e;
+      --cad-or-red: #e36152;
+      --cad-or-mist: #595264;
+      --cad-or-line-v: rgba(203, 176, 136, 0.12);
+      border-top: 2px solid var(--cad-or-red);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-title,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-card-title,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-loc {
+      font-family: var(--font-serif);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-or-seal {
+      width: 34px;
+      height: 34px;
+      border-radius: 3px;
+      background: var(--cad-or-red);
+      color: var(--cad-on-accent);
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      box-shadow: inset 0 0 0 2px var(--cad-on-accent), inset 0 0 0 3px var(--cad-or-red);
+      flex-shrink: 0;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hdr-btn {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-or-ink);
+      border-radius: 4px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-beat-chip {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-or-ink);
+      border-radius: 5px;
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cad-or-ink) 28%, transparent);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-beat-chip.is-active {
+      background: var(--cad-or-red);
+      color: var(--cad-on-accent);
+      border-color: var(--cad-or-red);
+      box-shadow: inset 0 0 0 1.5px rgba(255, 248, 240, 0.35);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-card {
+      border: 1.2px solid var(--cad-or-ink);
+      border-radius: 3px;
+      padding: 18px 18px 20px;
+      overflow: hidden;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-card-title {
+      color: var(--cad-or-red);
+      padding-right: 98px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid color-mix(in srgb, var(--cad-or-ink) 38%, transparent);
+    }
+
+    .cad-or-corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      color: var(--cad-or-red);
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0.9;
+    }
+    .cad-or-corner.tl { top: 2px; left: 2px; }
+    .cad-or-corner.tr { top: 2px; right: 2px; transform: scaleX(-1); }
+    .cad-or-corner.bl { bottom: 2px; left: 2px; transform: scaleY(-1); }
+    .cad-or-corner.br { bottom: 2px; right: 2px; transform: scale(-1, -1); }
+
+    .cad-or-plum {
+      position: absolute;
+      top: 2px;
+      right: 12px;
+      width: 76px;
+      height: 46px;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.94;
+    }
+
+    .cad-or-hang-tr {
+      position: absolute;
+      top: 1px;
+      right: 26px;
+      width: 68px;
+      height: 46px;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.92;
+    }
+
+    .cad-or-pagoda {
+      position: absolute;
+      right: 12px;
+      bottom: 4px;
+      width: 120px;
+      height: 54px;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.3;
+    }
+
+    html:not([data-cad-scheme="light"]) .cad-or-pagoda {
+      opacity: 0.42;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time {
+      color: var(--cad-or-red);
+      padding: 2px 0;
+    }
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time::before { content: "「"; }
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-scene-time::after { content: "」"; }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-chip {
+      background: var(--cad-surface);
+      border: 1px solid var(--cad-or-ink);
+      border-radius: 2px;
+      color: var(--cad-fg);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-vibe-box,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-rpg-mini {
+      background: color-mix(in srgb, var(--cad-surface) 80%, transparent);
+      border: 1px solid color-mix(in srgb, var(--cad-or-ink) 62%, transparent);
+      border-radius: 3px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-note-box {
+      background: color-mix(in srgb, var(--cad-surface) 88%, transparent);
+      border-left: 3px double var(--cad-or-red);
+      border-radius: 2px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-note-title { color: var(--cad-or-red); }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-track {
+      height: 8px;
+      border-radius: 1px;
+      background: color-mix(in srgb, var(--cad-or-ink) 20%, var(--cad-surface));
+      border: 1px solid var(--cad-or-ink);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-fill.hp { background: var(--cad-or-red); }
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-fill.mp { background: var(--cad-or-jade); }
+
+    /* =========================================================
+       THEME 2: ROMCOM (สมุดรอมคอม)
+       ========================================================= */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
+      --cad-surface: #fff9f5;
+      --cad-surface2: #fffefe;
+      --cad-fg: #4a3533;
+      --cad-muted: #8c6e6b;
+      --cad-line: #eabec4;
+      --cad-accent: #d46273;
+      --cad-on-accent: #ffffff;
+      --cad-rc-ink: #6e504b;
+      --cad-rc-cream: #fffdf9;
+      --cad-rc-peach: #eab387;
+      --cad-rc-pink: #f4b6c2;
+      --cad-rc-blush: #fce8ec;
+      --cad-rc-caramel: #c88d68;
+      --cad-rc-butter: #f7d98b;
+      --cad-rc-dot: rgba(212, 98, 115, 0.18);
+      background-color: var(--cad-surface);
+      background-image: radial-gradient(var(--cad-rc-dot) 1.35px, transparent 1.35px);
+      background-size: 14px 14px;
+      border-top: 2px solid var(--cad-rc-pink);
+    }
+
+    html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="romcom"] {
+      --cad-surface: #231c26;
+      --cad-surface2: #2e2533;
+      --cad-fg: #f7edf2;
+      --cad-muted: #cbb4c2;
+      --cad-line: #946c84;
+      --cad-accent: #ec879a;
+      --cad-on-accent: #20151c;
+      --cad-rc-ink: #f0dce3;
+      --cad-rc-cream: #493b4f;
+      --cad-rc-peach: #c78b68;
+      --cad-rc-pink: #e58ca0;
+      --cad-rc-blush: #3c2e42;
+      --cad-rc-caramel: #b87b5e;
+      --cad-rc-butter: #b89452;
+      --cad-rc-dot: rgba(236, 135, 154, 0.22);
+      border-top: 2px solid var(--cad-rc-pink);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-rc-emblem {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: var(--cad-rc-blush);
+      border: 2px solid var(--cad-rc-pink);
+      color: var(--cad-accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hdr-btn {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1.2px solid var(--cad-line);
+      border-radius: 999px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-beat-chip {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1.5px solid var(--cad-line);
+      border-radius: 999px;
+      box-shadow: 0 2px 6px rgba(212, 98, 115, 0.12);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-beat-chip.is-active {
+      background: var(--cad-accent);
+      color: var(--cad-on-accent);
+      border-color: var(--cad-accent);
+      box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), 0 2px 8px rgba(212, 98, 115, 0.28);
+    }
+
+    /* Washi Tape Notebook Cards */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card {
+      border: 1.4px solid var(--cad-line);
+      border-radius: 18px;
+      padding: 20px 18px 18px;
+      margin-top: 6px;
+      box-shadow: 0 3px 10px rgba(180, 110, 125, 0.1);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card::after {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border: 1px dashed color-mix(in srgb, var(--cad-line) 85%, transparent);
+      border-radius: 13px;
+      pointer-events: none;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card::before {
+      content: "";
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      width: 66px;
+      height: 15px;
+      margin-left: -33px;
+      border-radius: 3px;
+      background-image: repeating-linear-gradient(
         -45deg,
         color-mix(in srgb, var(--cad-rc-pink) 65%, transparent) 0 6px,
         color-mix(in srgb, var(--cad-rc-blush) 85%, transparent) 6px 12px
-    );
-    border: 1px solid color-mix(in srgb, var(--cad-rc-pink) 80%, transparent);
-    transform: rotate(-2deg);
-    pointer-events: none;
-    z-index: 4;
+      );
+      border: 1px solid color-mix(in srgb, var(--cad-rc-pink) 80%, transparent);
+      transform: rotate(-2deg);
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card:nth-child(even)::before {
+      transform: rotate(1.8deg);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-card-title {
+      color: var(--cad-accent);
+    }
+
+    .cad-rc-paw {
+      position: absolute;
+      top: 12px;
+      right: 14px;
+      width: 16px;
+      height: 16px;
+      color: var(--cad-rc-pink);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .cad-rc-mascot {
+      position: absolute;
+      right: 10px;
+      bottom: 6px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card.has-mascot .cad-kv-row:last-of-type {
+      padding-right: 52px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-scene-time {
+      background: var(--cad-rc-blush);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-line);
+      border-radius: 999px;
+      padding: 2px 11px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-chip {
+      background: var(--cad-rc-blush);
+      border: 1px solid var(--cad-line);
+      border-radius: 999px;
+      color: var(--cad-fg);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-box,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-rpg-mini {
+      background: var(--cad-rc-blush);
+      border: 1px dashed var(--cad-line);
+      border-radius: 12px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-note-box {
+      background: var(--cad-rc-blush);
+      border: 1px dashed var(--cad-line);
+      border-radius: 12px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-note-title {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--cad-rc-pink) 42%, var(--cad-surface2));
+      color: var(--cad-fg);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-track {
+      height: 11px;
+      border-radius: 999px;
+      background: var(--cad-rc-blush);
+      border: 1px solid var(--cad-line);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-fill.hp {
+      border-radius: 999px;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--cad-accent) 0 8px,
+        color-mix(in srgb, var(--cad-accent) 72%, #ffffff) 8px 16px
+      );
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-fill.mp {
+      border-radius: 999px;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--cad-rc-peach) 0 8px,
+        color-mix(in srgb, var(--cad-rc-peach) 72%, #ffffff) 8px 16px
+      );
+    }
+
+    /* =========================================================
+       THEME 3: FANTASY (ตำราแฟนตาซี)
+       Illuminated Grimoire — Parchment, Brass Filigree & Gem Vials
+       ========================================================= */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] {
+      --cad-surface: #f4ecd9;
+      --cad-surface2: #fbf6ea;
+      --cad-fg: #2b2117;
+      --cad-muted: #6e5940;
+      --cad-line: #b48d46;
+      --cad-accent: #8c621d;
+      --cad-on-accent: #fffdf6;
+      --cad-fn-brass: #b0883e;
+      --cad-fn-gold: #d6b15c;
+      --cad-fn-ruby: #a63832;
+      --cad-fn-sapphire: #3d728a;
+      --cad-fn-grain: rgba(128, 96, 48, 0.08);
+      background-color: var(--cad-surface);
+      background-image:
+        radial-gradient(var(--cad-fn-grain) 1px, transparent 1px),
+        radial-gradient(circle at 50% 0%, rgba(255, 250, 232, 0.65), transparent 68%);
+      background-size: 12px 12px, 100% 100%;
+      border-top: 2px solid var(--cad-fn-brass);
+      box-shadow: inset 0 0 30px rgba(138, 102, 46, 0.16);
+    }
+
+    html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="fantasy"] {
+      --cad-surface: #1d1814;
+      --cad-surface2: #26201a;
+      --cad-fg: #f3e9d8;
+      --cad-muted: #c2b298;
+      --cad-line: #b69659;
+      --cad-accent: #dfb968;
+      --cad-on-accent: #1a140e;
+      --cad-fn-brass: #c9a762;
+      --cad-fn-gold: #ecd086;
+      --cad-fn-ruby: #dc5b52;
+      --cad-fn-sapphire: #62a3bf;
+      --cad-fn-grain: rgba(236, 208, 134, 0.09);
+      background-image:
+        radial-gradient(var(--cad-fn-grain) 1px, transparent 1px),
+        radial-gradient(circle at 50% 0%, rgba(223, 185, 104, 0.14), transparent 68%);
+      background-size: 12px 12px, 100% 100%;
+      border-top: 2px solid var(--cad-fn-brass);
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.48);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hud-title,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-card-title,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-scene-loc {
+      font-family: var(--font-serif);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-fn-emblem {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--cad-fn-gold) 18%, var(--cad-surface2));
+      border: 1.5px solid var(--cad-fn-brass);
+      box-shadow: inset 0 0 0 2.5px var(--cad-surface2), inset 0 0 0 3.5px color-mix(in srgb, var(--cad-fn-brass) 65%, transparent);
+      color: var(--cad-accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hdr-btn {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-fn-brass);
+      border-radius: 999px;
+      box-shadow: inset 0 0 0 1.5px var(--cad-surface);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-beat-chip {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-fn-brass);
+      border-radius: 999px;
+      box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cad-fn-brass) 24%, transparent);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-beat-chip.is-active {
+      background: var(--cad-accent);
+      color: var(--cad-on-accent);
+      border-color: var(--cad-fn-gold);
+      box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.35), 0 2px 8px rgba(140, 98, 29, 0.28);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hud-card {
+      border: 1.25px solid var(--cad-fn-brass);
+      border-radius: 10px;
+      padding: 19px 20px 20px;
+      box-shadow:
+        inset 0 0 0 3.5px var(--cad-surface2),
+        inset 0 0 0 4.5px color-mix(in srgb, var(--cad-fn-brass) 58%, transparent),
+        0 3px 10px rgba(82, 58, 24, 0.08);
+    }
+
+    .cad-fn-corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      color: var(--cad-fn-brass);
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0.92;
+    }
+    .cad-fn-corner.tl { top: 4px; left: 4px; }
+    .cad-fn-corner.tr { top: 4px; right: 4px; transform: scaleX(-1); }
+    .cad-fn-corner.bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+    .cad-fn-corner.br { bottom: 4px; right: 4px; transform: scale(-1, -1); }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-card-title {
+      color: var(--cad-accent);
+      padding-bottom: 6px;
+      border-bottom: 1px solid color-mix(in srgb, var(--cad-fn-brass) 42%, transparent);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-scene-time {
+      background: color-mix(in srgb, var(--cad-fn-gold) 18%, var(--cad-surface));
+      color: var(--cad-fg);
+      border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 70%, transparent);
+      border-radius: 999px;
+      padding: 2px 11px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-chip {
+      background: var(--cad-surface);
+      border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 70%, transparent);
+      border-radius: 999px;
+      color: var(--cad-fg);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-vibe-box,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-rpg-mini {
+      background: color-mix(in srgb, var(--cad-surface) 78%, transparent);
+      border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 56%, transparent);
+      border-radius: 7px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-note-box {
+      background: color-mix(in srgb, var(--cad-fn-gold) 12%, var(--cad-surface));
+      border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 48%, transparent);
+      border-left: 3px solid var(--cad-fn-brass);
+      border-radius: 6px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-note-title { color: var(--cad-accent); }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-track {
+      height: 11px;
+      border-radius: 4px;
+      background-color: color-mix(in srgb, var(--cad-fn-brass) 18%, var(--cad-surface));
+      background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0 24.5%,
+        color-mix(in srgb, var(--cad-fn-brass) 62%, transparent) 24.5% 25.5%
+      );
+      border: 1px solid var(--cad-fn-brass);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-fill.hp {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cad-fn-ruby) 78%, #ffffff) 0%, var(--cad-fn-ruby) 45%, color-mix(in srgb, var(--cad-fn-ruby) 80%, #000000) 100%);
+      border-radius: 3px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-fill.mp {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cad-fn-sapphire) 78%, #ffffff) 0%, var(--cad-fn-sapphire) 45%, color-mix(in srgb, var(--cad-fn-sapphire) 80%, #000000) 100%);
+      border-radius: 3px;
+    }
+
+    /* =========================================================
+       THEME 4: GOTHIC (คฤหาสน์กอทิก)
+       Victorian Cathedral — Filigree, Fleur-de-lis, Rosary & Roses
+       ========================================================= */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] {
+      --cad-surface: #f1edea;
+      --cad-surface2: #f8f5f2;
+      --cad-fg: #211a22;
+      --cad-muted: #655966;
+      --cad-line: #8a7885;
+      --cad-accent: #8f2d46;
+      --cad-on-accent: #fff8fa;
+      --cad-gt-silver: #756370;
+      --cad-gt-silver-hi: #a18e9b;
+      --cad-gt-wine: #942e48;
+      --cad-gt-rose-dark: #b69ea9;
+      --cad-gt-arch: rgba(117, 99, 112, 0.16);
+      --cad-gt-damask: rgba(117, 99, 112, 0.08);
+      background-color: var(--cad-surface);
+      background-image:
+        repeating-linear-gradient(45deg, var(--cad-gt-damask) 0 1px, transparent 1px 16px),
+        repeating-linear-gradient(-45deg, var(--cad-gt-damask) 0 1px, transparent 1px 16px);
+      border-top: 1.5px solid var(--cad-gt-silver);
+      box-shadow: inset 0 0 28px rgba(48, 34, 46, 0.12);
+    }
+
+    html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] {
+      --cad-surface: #15121a;
+      --cad-surface2: #1b1722;
+      --cad-fg: #f3ecf2;
+      --cad-muted: #b3a4b0;
+      --cad-line: #c7b4be;
+      --cad-accent: #b8425e;
+      --cad-on-accent: #fff7f9;
+      --cad-gt-silver: #cbb7c2;
+      --cad-gt-silver-hi: #e4d4dc;
+      --cad-gt-wine: #c44a67;
+      --cad-gt-rose-dark: #4f4052;
+      --cad-gt-arch: rgba(203, 183, 194, 0.13);
+      --cad-gt-damask: rgba(203, 183, 194, 0.075);
+      background-image:
+        repeating-linear-gradient(45deg, var(--cad-gt-damask) 0 1px, transparent 1px 16px),
+        repeating-linear-gradient(-45deg, var(--cad-gt-damask) 0 1px, transparent 1px 16px),
+        radial-gradient(circle at 50% 0%, rgba(196, 74, 103, 0.14), transparent 58%);
+      border-top: 1.5px solid var(--cad-gt-silver);
+      box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.62);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hud-title,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-card-title,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-scene-loc {
+      font-family: var(--font-serif);
+      letter-spacing: 0.025em;
+    }
+
+    /* Compass-ringed crimson wax emblem */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-gt-emblem {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-gt-emblem-ring {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-gt-emblem-core {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--cad-gt-wine) 78%, #ffffff), var(--cad-gt-wine) 68%, color-mix(in srgb, var(--cad-gt-wine) 75%, #000000));
+      color: var(--cad-on-accent);
+      border: 1px solid var(--cad-gt-silver-hi);
+      display: grid;
+      place-items: center;
+      position: relative;
+      z-index: 1;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Bracketed gothic header buttons */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hdr-btn {
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-gt-silver);
+      border-radius: 6px;
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cad-gt-silver) 26%, transparent);
+    }
+
+    /* Pointed-end beveled gothic Beat plaques */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-beat-chip {
+      position: relative;
+      background: var(--cad-surface2);
+      color: var(--cad-fg);
+      border: 1px solid var(--cad-gt-silver);
+      border-radius: 4px;
+      padding: 6px 13px;
+      clip-path: polygon(
+        7px 0, calc(100% - 7px) 0,
+        100% 50%,
+        calc(100% - 7px) 100%, 7px 100%,
+        0 50%
+      );
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cad-gt-silver) 38%, transparent);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-beat-chip.is-active {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--cad-gt-wine) 92%, #ffffff 8%), color-mix(in srgb, var(--cad-gt-wine) 82%, #000000));
+      color: var(--cad-on-accent);
+      border-color: var(--cad-gt-silver-hi);
+      box-shadow: inset 0 0 0 1.5px rgba(255, 240, 245, 0.42);
+    }
+
+    /* Ornate filigree gothic card */
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hud-card {
+      border: 1.25px solid var(--cad-gt-silver);
+      border-radius: 4px;
+      padding: 20px 18px 24px;
+      margin-top: 6px;
+      box-shadow:
+        inset 0 0 0 3px var(--cad-surface2),
+        inset 0 0 0 4px color-mix(in srgb, var(--cad-gt-silver) 42%, transparent),
+        0 4px 16px rgba(0, 0, 0, 0.22);
+      overflow: visible;
+    }
+
+    .cad-gt-corner {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      color: var(--cad-gt-silver-hi);
+      pointer-events: none;
+      z-index: 4;
+    }
+    .cad-gt-corner.tl { top: -5px; left: -5px; }
+    .cad-gt-corner.tr { top: -5px; right: -5px; transform: scaleX(-1); }
+    .cad-gt-corner.bl { bottom: -5px; left: -5px; transform: scaleY(-1); }
+    .cad-gt-corner.br { bottom: -5px; right: -5px; transform: scale(-1, -1); }
+
+    .cad-gt-crest-top {
+      position: absolute;
+      top: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 46px;
+      height: 20px;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .cad-gt-crest-bot {
+      position: absolute;
+      bottom: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 44px;
+      height: 18px;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .cad-gt-rosary {
+      position: absolute;
+      top: 2px;
+      right: 12px;
+      width: 56px;
+      height: 62px;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0.88;
+    }
+
+    .cad-gt-window {
+      position: absolute;
+      right: 10px;
+      bottom: 6px;
+      width: 96px;
+      height: 152px;
+      pointer-events: none;
+      z-index: 1;
+      color: var(--cad-gt-arch);
+    }
+
+    .cad-gt-roses-bl {
+      position: absolute;
+      left: 2px;
+      bottom: 2px;
+      width: 78px;
+      height: 52px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .cad-gt-roses-br {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      width: 68px;
+      height: 48px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-card-title {
+      color: var(--cad-gt-wine);
+      padding-bottom: 8px;
+      margin-bottom: 2px;
+      position: relative;
+      border-bottom: 0;
+    }
+
+    .cad-gt-title-rule {
+      width: 100%;
+      height: 9px;
+      margin: -6px 0 2px;
+      pointer-events: none;
+      position: relative;
+      z-index: 2;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-scene-time {
+      background: color-mix(in srgb, var(--cad-gt-silver) 12%, var(--cad-surface));
+      color: var(--cad-fg);
+      border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 72%, transparent);
+      border-radius: 3px;
+      padding: 3px 11px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-chip {
+      background: color-mix(in srgb, var(--cad-surface) 88%, transparent);
+      border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 74%, transparent);
+      border-radius: 3px;
+      color: var(--cad-fg);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-chip-dot {
+      border-radius: 1px;
+      transform: rotate(45deg);
+      background: var(--cad-gt-wine);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-vibe-box,
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-rpg-mini {
+      background: color-mix(in srgb, var(--cad-surface) 82%, transparent);
+      border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 52%, transparent);
+      border-radius: 3px;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-note-box {
+      background: color-mix(in srgb, var(--cad-gt-wine) 10%, var(--cad-surface));
+      border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 45%, transparent);
+      border-left: 3.5px double var(--cad-gt-wine);
+      border-radius: 3px;
+      font-family: var(--font-serif);
+      font-style: italic;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-note-title {
+      color: var(--cad-gt-wine);
+      font-style: normal;
+      letter-spacing: 0.04em;
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-track {
+      height: 7px;
+      border-radius: 1px;
+      background-color: color-mix(in srgb, var(--cad-gt-silver) 18%, var(--cad-surface));
+      background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0 9.5%,
+        color-mix(in srgb, var(--cad-gt-silver) 46%, transparent) 9.5% 10%
+      );
+      border: 1px solid var(--cad-gt-silver);
+    }
+
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-fill.hp { background: var(--cad-gt-wine); }
+    :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-fill.mp { background: var(--cad-gt-silver); }
+
+/* Cadence DOM class bridges (map Studio utility classes to ui.js live HUD classes) */
+/* Oriental bridges */
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-title { font-family: var(--font-serif); }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-hud-header .cad-icon-btn {
+    background: var(--cad-surface2);
+    color: var(--cad-fg);
+    border: 1px solid var(--cad-or-ink);
+    border-radius: 4px;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card:nth-child(even)::before {
-    transform: rotate(1.8deg);
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-vibe-pair .cad-pair-cell,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-rpg-pair .cad-pair-cell {
+    background: color-mix(in srgb, var(--cad-surface) 80%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cad-or-ink) 62%, transparent);
+    border-radius: 3px;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card::after {
-    content: '';
-    position: absolute;
-    inset: 5px;
-    border-radius: 13px; /* slop-ok: inner dashed stitch frame */
-    border: 1px dashed color-mix(in srgb, var(--cad-line) 85%, transparent);
-    pointer-events: none;
-    z-index: 1;
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-vibe-note {
+    background: color-mix(in srgb, var(--cad-surface) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cad-or-ink) 45%, transparent);
+    border-left: 3px double var(--cad-or-red);
+    border-radius: 2px;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-card .cad-card-title {
-    padding: 0 20px 6px 12px;
-    border-bottom: 1px dashed color-mix(in srgb, var(--cad-line) 75%, transparent);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-kv-list .cad-kv:last-child {
-    padding-right: 52px;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn {
-    color: var(--cad-rc-ink);
-    opacity: 0.82;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-tl { top: 8px; left: 8px; }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-tr { top: 8px; right: 8px; }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-bl { bottom: 8px; left: 8px; }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-orn-br { bottom: 8px; right: 8px; opacity: 0.45; }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-pair .cad-pair-cell {
-    position: relative;
-    border-radius: 12px;
-    border: 1px dashed var(--cad-line);
-    background: var(--cad-rc-blush);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-chip,
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-scene-time {
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-vibe-note-k { color: var(--cad-or-red); }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-fill.cad-bar-hp:not(.is-warn):not(.is-danger) { background: var(--cad-or-red); }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="oriental"] .cad-bar-fill.cad-bar-mp { background: var(--cad-or-jade); }
+.cad-theme-mini[data-hud-theme="oriental"] { border-radius: 2px; border-top: 2px solid var(--cad-or-red); }
+.cad-theme-mini[data-hud-theme="oriental"] .cad-orn { color: var(--cad-or-red); }
+.cad-theme-mini[data-hud-theme="oriental"] .cad-orn-tr { transform: scaleX(-1); }
+
+/* Romcom bridges */
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-hud-header .cad-icon-btn {
+    background: var(--cad-surface2);
+    color: var(--cad-fg);
+    border: 1.2px solid var(--cad-line);
     border-radius: 999px;
-    border: 1px solid var(--cad-line);
+}
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-kv-list .cad-kv:last-child { padding-right: 52px; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-pair .cad-pair-cell,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-rpg-pair .cad-pair-cell {
     background: var(--cad-rc-blush);
+    border: 1px dashed var(--cad-line);
+    border-radius: 12px;
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-note {
-    border-radius: 14px;
-    border: 1px dashed var(--cad-line);
     background: var(--cad-rc-blush);
+    border: 1px dashed var(--cad-line);
+    border-radius: 12px;
     padding-right: 52px;
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-vibe-note-k {
     display: inline-block;
     padding: 1px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--cad-rc-pink) 55%, var(--cad-surface2));
+    background: color-mix(in srgb, var(--cad-rc-pink) 42%, var(--cad-surface2));
     color: var(--cad-fg);
-    margin-bottom: 3px;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-track {
-    height: 11px;
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-fill.cad-bar-hp:not(.is-warn):not(.is-danger) {
     border-radius: 999px;
-    border: 1px solid var(--cad-line);
-    background: var(--cad-rc-blush);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-fill {
-    border-radius: 999px;
-    background-color: var(--cad-accent);
     background-image: repeating-linear-gradient(
         -45deg,
-        color-mix(in srgb, var(--cad-on-accent) 22%, transparent) 0 5px,
-        transparent 5px 10px
+        var(--cad-accent) 0 8px,
+        color-mix(in srgb, var(--cad-accent) 72%, #ffffff) 8px 16px
     );
 }
-.cad-theme-mini[data-hud-theme="romcom"] {
-    border-radius: 12px;
-    border-style: dashed;
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-bar-fill.cad-bar-mp {
+    border-radius: 999px;
+    background-image: repeating-linear-gradient(
+        -45deg,
+        var(--cad-rc-peach) 0 8px,
+        color-mix(in srgb, var(--cad-rc-peach) 72%, #ffffff) 8px 16px
+    );
 }
+.cad-theme-mini[data-hud-theme="romcom"] { border-radius: 12px; border-style: dashed; }
+.cad-theme-mini[data-hud-theme="romcom"] .cad-orn { color: var(--cad-rc-pink); }
 
-/* 5. Gothic (คฤหาสน์กอทิก — Cathedral Filigree & Layered Botanical Roses) */
-html[data-cad-scheme="light"] :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] {
-    --cad-surface: #f1edea; /* slop-ok: gothic day ivory */
-    --cad-surface2: #f8f5f2; /* slop-ok: gothic day card */
-    --cad-fg: #211a22; /* slop-ok: gothic day ink */
-    --cad-muted: #655966; /* slop-ok: gothic day muted */
-    --cad-line: #8a7885; /* slop-ok: gothic day silver */
-    --cad-accent: #8f2d46; /* slop-ok: gothic day wine */
-    --cad-accent-text: #7b233a; /* slop-ok: gothic day wine text */
-    --cad-on-accent: #fff8fa; /* slop-ok: gothic day on-accent */
-    --cad-gt-silver: #756370; /* slop-ok: gothic day silver pigment */
-    --cad-gt-silver-hi: #a18e9b; /* slop-ok: gothic day silver highlight */
-    --cad-gt-wine: #942e48; /* slop-ok: gothic day crimson wine */
-    --cad-gt-rose-dark: #b69ea9; /* slop-ok: gothic day velvet rose */
-    --cad-gt-arch: rgba(117, 99, 112, 0.16);
-    --cad-gt-damask: rgba(117, 99, 112, 0.08);
-}
-html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] {
-    --cad-surface: #15121a; /* slop-ok: gothic night velvet */
-    --cad-surface2: #1b1722; /* slop-ok: gothic night card */
-    --cad-fg: #f3ecf2; /* slop-ok: gothic night silvered ivory */
-    --cad-muted: #b3a4b0; /* slop-ok: gothic night muted */
-    --cad-line: #c7b4be; /* slop-ok: gothic night rose-silver */
-    --cad-accent: #b8425e; /* slop-ok: gothic night crimson wine */
-    --cad-accent-text: #dc6884; /* slop-ok: gothic night crimson text */
-    --cad-on-accent: #fff7f9; /* slop-ok: gothic night on-accent */
-    --cad-gt-silver: #cbb7c2; /* slop-ok: gothic night silver pigment */
-    --cad-gt-silver-hi: #e4d4dc; /* slop-ok: gothic night silver highlight */
-    --cad-gt-wine: #c44a67; /* slop-ok: gothic night crimson wine */
-    --cad-gt-rose-dark: #4f4052; /* slop-ok: gothic night velvet rose */
-    --cad-gt-arch: rgba(203, 183, 194, 0.13);
-    --cad-gt-damask: rgba(203, 183, 194, 0.075);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] {
-    background-color: var(--cad-surface);
-    background-image:
-        repeating-linear-gradient(45deg, var(--cad-gt-damask) 0 1px, transparent 1px 14px),
-        repeating-linear-gradient(-45deg, var(--cad-gt-damask) 0 1px, transparent 1px 14px);
+/* Fantasy bridges */
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-title { font-family: var(--font-serif); }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-hud-header .cad-icon-btn {
+    background: var(--cad-surface2);
     color: var(--cad-fg);
-    border-color: var(--cad-line);
+    border: 1px solid var(--cad-fn-brass);
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1.5px var(--cad-surface);
 }
-.cad-hud-sheet[data-hud-theme="gothic"] {
-    border-top: 2px solid var(--cad-gt-wine);
-    box-shadow: inset 0 0 32px color-mix(in srgb, #000000 28%, transparent);
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-vibe-pair .cad-pair-cell,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-rpg-pair .cad-pair-cell {
+    background: color-mix(in srgb, var(--cad-surface) 78%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 56%, transparent);
+    border-radius: 7px;
 }
-.cad-hud-sheet[data-hud-theme="gothic"] .cad-hud-crown {
-    padding: 4px 10px 0;
-    color: var(--cad-gt-silver);
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-vibe-note {
+    background: color-mix(in srgb, var(--cad-fn-gold) 12%, var(--cad-surface));
+    border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 48%, transparent);
+    border-left: 3px solid var(--cad-fn-brass);
+    border-radius: 6px;
 }
-.cad-hud-sheet[data-hud-theme="gothic"] .cad-content {
-    padding-top: 12px;
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-vibe-note-k { color: var(--cad-accent); }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-fill.cad-bar-hp:not(.is-warn):not(.is-danger) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--cad-fn-ruby) 78%, #ffffff) 0%, var(--cad-fn-ruby) 45%, color-mix(in srgb, var(--cad-fn-ruby) 80%, #000000) 100%);
+    border-radius: 3px;
 }
-.cad-hud-sheet[data-hud-theme="gothic"] .cad-hud-header,
-.cad-hud-sheet[data-hud-theme="gothic"] .cad-beat-bar {
-    background: transparent;
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-bar-fill.cad-bar-mp {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--cad-fn-sapphire) 78%, #ffffff) 0%, var(--cad-fn-sapphire) 45%, color-mix(in srgb, var(--cad-fn-sapphire) 80%, #000000) 100%);
+    border-radius: 3px;
 }
-.cad-hud-sheet[data-hud-theme="gothic"] .cad-beat-chip {
-    border-radius: 0;
-    clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
-    border: 1px solid var(--cad-gt-silver);
+.cad-theme-mini[data-hud-theme="fantasy"] { box-shadow: inset 0 0 0 2px var(--cad-surface), inset 0 0 0 3px var(--cad-fn-brass); }
+.cad-theme-mini[data-hud-theme="fantasy"] .cad-orn { color: var(--cad-fn-brass); }
+
+/* Gothic bridges */
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-title { font-family: var(--font-serif); letter-spacing: 0.025em; }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hud-header .cad-icon-btn {
     background: var(--cad-surface2);
-    font-family: Georgia, 'Noto Serif Thai', 'Sarabun', serif;
-    letter-spacing: 0.03em;
-    padding-inline: 12px;
-}
-.cad-hud-sheet[data-hud-theme="gothic"] .cad-beat-chip.is-active {
-    background: var(--cad-gt-wine);
-    color: var(--cad-on-accent);
-    border-color: var(--cad-gt-silver-hi);
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hud-card {
-    background: var(--cad-surface2);
-    border-radius: 2px; /* slop-ok: Victorian cathedral plate */
+    color: var(--cad-fg);
     border: 1px solid var(--cad-gt-silver);
-    box-shadow:
-        inset 0 0 0 3px var(--cad-surface2),
-        inset 0 0 0 4px color-mix(in srgb, var(--cad-gt-silver) 45%, transparent);
-    padding: 20px 18px 26px;
-    margin-top: 10px;
-    overflow: visible;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage, .cad-theme-mini)[data-hud-theme="gothic"] .cad-orn {
-    color: var(--cad-gt-silver);
-    opacity: 0.92;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-orn-tl { top: 2px; left: 2px; }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-orn-tr { top: 2px; right: 2px; transform: scaleX(-1); }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-orn-bl { bottom: 2px; left: 2px; transform: scaleY(-1); }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-orn-br { bottom: 2px; right: 2px; transform: scale(-1, -1); }
-.cad-theme-mini[data-hud-theme="gothic"] .cad-orn-tr { transform: scaleX(-1); }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-hud-card .cad-card-title {
-    padding: 0 22px 4px;
-    justify-content: center;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] :is(.cad-title, .cad-scene-loc, .cad-card-title) {
-    font-family: Georgia, 'Noto Serif Thai', 'Sarabun', serif;
-    letter-spacing: 0.04em;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] :is(.cad-bar-val, .cad-pair-v) {
-    font-variant-numeric: tabular-nums;
-}
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-chip,
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-scene-time {
-    border-radius: 2px; /* slop-ok: notched dossier tag */
-    border: 1px solid var(--cad-gt-silver);
-    background: var(--cad-surface);
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cad-gt-silver) 26%, transparent);
 }
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-chip-cast-active .cad-cast-dot {
     border-radius: 1px;
     transform: rotate(45deg);
     background: var(--cad-gt-wine);
 }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-vibe-pair .cad-pair-cell,
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-rpg-pair .cad-pair-cell {
+    background: color-mix(in srgb, var(--cad-surface) 82%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 52%, transparent);
+    border-radius: 3px;
+}
 :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-vibe-note {
-    border-radius: 2px;
-    border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 55%, transparent);
-    border-left: 3px solid var(--cad-gt-wine);
     background: color-mix(in srgb, var(--cad-gt-wine) 10%, var(--cad-surface));
-    font-family: Georgia, 'Noto Serif Thai', 'Sarabun', serif;
+    border: 1px solid color-mix(in srgb, var(--cad-gt-silver) 45%, transparent);
+    border-left: 3.5px double var(--cad-gt-wine);
+    border-radius: 3px;
+    font-family: var(--font-serif);
     font-style: italic;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-track {
-    height: 7px;
-    border-radius: 1px; /* slop-ok: pocket-watch ledger gauge */
-    border: 1px solid var(--cad-gt-silver);
-    background-color: var(--cad-surface);
-    background-image: repeating-linear-gradient(90deg, transparent 0 19%, color-mix(in srgb, var(--cad-gt-silver) 45%, transparent) 19% 20%);
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-vibe-note-k {
+    color: var(--cad-gt-wine);
+    font-style: normal;
+    letter-spacing: 0.04em;
 }
-:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-fill {
-    height: 100%;
-    border-radius: 1px;
-}
-.cad-theme-mini[data-hud-theme="gothic"] {
-    border-radius: 2px;
-    border-top: 2px solid var(--cad-gt-wine);
-}
-.cad-theme-mini[data-hud-theme="gothic"] .cad-theme-mini-bar,
-.cad-theme-mini[data-hud-theme="gothic"] .cad-theme-mini-fill {
-    border-radius: 1px;
-}
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-fill.cad-bar-hp:not(.is-warn):not(.is-danger) { background: var(--cad-gt-wine); }
+:is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="gothic"] .cad-bar-fill.cad-bar-mp { background: var(--cad-gt-silver); }
+.cad-theme-mini[data-hud-theme="gothic"] { border-radius: 2px; border-top: 2px solid var(--cad-gt-wine); }
+.cad-theme-mini[data-hud-theme="gothic"] .cad-orn { color: var(--cad-gt-silver); }
+.cad-theme-mini[data-hud-theme="gothic"] .cad-orn-tr { transform: scaleX(-1); }
 
 /* Reduced Motion (keep busy spinners turning slower) */
 body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings, #cad_launcher),

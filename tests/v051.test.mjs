@@ -107,11 +107,16 @@ test('v0.5.1 hud-themes.js outputs 4-corner ornaments, sheet crowns, dividers, e
             assert.ok(html.includes('aria-hidden="true"'), `${id} ${label} must be aria-hidden`);
         }
 
-        for (const corner of ['cad-orn-tl', 'cad-orn-tr', 'cad-orn-bl', 'cad-orn-br']) {
-            assert.ok(orn.includes(corner), `${id} ornament must include ${corner}`);
+        if (id === 'romcom') {
+            assert.ok(orn.includes('cad-rc-paw'), 'romcom ornament must include cad-rc-paw');
+        } else {
+            const cls = id === 'fantasy' ? 'cad-fn-corner' : id === 'oriental' ? 'cad-or-corner' : 'cad-gt-corner';
+            for (const corner of [`${cls} tl`, `${cls} tr`, `${cls} bl`, `${cls} br`]) {
+                assert.ok(orn.includes(corner), `${id} ornament must include ${corner}`);
+            }
         }
-        assert.ok(crown.includes('<svg') && crown.includes('currentColor'), `${id} crown must be currentColor inline SVG`);
-        assert.ok(divider.includes('<svg') && divider.includes('currentColor'), `${id} divider must be currentColor inline SVG`);
+        assert.ok(crown.includes('<svg') && crown.includes('preserveAspectRatio="xMidYMid meet"'), `${id} crown must be inline SVG with preserveAspectRatio`);
+        assert.ok(divider.includes('<svg') && divider.includes('preserveAspectRatio="xMidYMid meet"'), `${id} divider must be inline SVG with preserveAspectRatio`);
         assert.ok(mini.includes('<svg') && mini.includes('currentColor'), `${id} mini ornament must be currentColor inline SVG`);
     }
 
