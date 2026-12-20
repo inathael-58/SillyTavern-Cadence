@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.1** · default branch `main` · handoff written 2026-12-20.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.2** · default branch `main` · handoff written 2026-12-20.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.1"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.2"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
 - `prompts.js` — Pure prompt templates, 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
@@ -73,6 +73,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-20 Illustrated Oriental & Kawaii Romcom HUD Craft (`getHudCardArtHtml`, `getHudSheetFooterHtml`, multi-pigment Day/Night palettes, 团寿/祥云/红梅/山水 scroll art, 5 peeking kawaii animals + ribbon bows + mascots) and Crystal-Clear Floating Launcher Studio (sticky preview dock, mock chat backdrop, edge-dock rail, idle-dim test, Auto→Drive auto-switch, descriptive tiles, zero-jump in-place updates) (0.5.2)
 - 2026-12-20 High-Craft HUD Overhaul (4-corner ornaments with safe padding, themed crowns/dividers/emblems, distinct Day/Night sheet/Beat/card/bar craft across 4 themes + upgraded Tab 3 swatches), Full Standby Mode (`shouldCadenceBeActive`, `syncPresetStandby`, launcher auto-hide & OOC/one-shot guards on non-Cadence presets), and Bulletproof `<hud>` Masking (unclosed EOF + pipe lines + typographic normalization + custom element/wrapper skip + multi-pass `scheduleFinalHudMask`) (0.5.1)
 - 2026-12-19 Visual Craft Refresh: customizable floating launcher (6 shapes incl. 0px flush `edge-tab`/`rail`, 4 surfaces, `float-colors.js`, 4s idle dim, Live Preview Stage) + redesigned `#cad_hud` Bottom Sheet (adaptive height, swipe-down dismiss, 5 Day/Night crafted HUD themes with 3-tier cascade & Pre-Flight routing) (0.5.0)
 - 2026-12-19 Tune Claude adapter + Drive/Lust/Adult Handshake against soft-braking and fade-to-black, and overhaul DeepSeek v4 adapter + low base reasoning + sampling (T=1.2, PP=0.1) to prevent green-flag flattening (0.4.10)
