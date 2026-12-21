@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.10** · default branch `main` · handoff written 2026-12-21.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.11** · default branch `main` · handoff written 2026-12-21.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,18 +27,18 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.10"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.11"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
-- `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
+- `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
 - `intimacy-detector.js` — Pure two-tier Thai/English intimacy signal detector (`detectIntimacySignal`, `sanitizeForIntimacyDetection`) over the 2 most recent non-system messages for Auto-mode choreography soft-trigger.
 - `hud.js` — Pure Phase 2 `<hud>` tolerant parser, fold engine, Zone A/C formatters, EOF-safe & raw-guided DOMPurify-safe masks (`extractHudMaskLines`, `normalizeForHudMatch`, `isDomTextPartOfHud`), Cache-Safe API strip, and Auto-Yield detector.
 - `hud-themes.js` — Pure v0.5.0 crafted HUD theme registry (`clean`, `fantasy`, `oriental`, `romcom`, `gothic`), sanitizers, and minimal inline SVG ornaments.
-- `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and Lust pause.
+- `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and selective Lust pause (pauses 5 conversational rules while allowing `uniform_structure`).
 - `pacer.js` — Pure v0.4.0 Standalone Auto-Pacer (0 API call): 3-stage deterministic Auto-Drip Clock, Calm-Streak Heartbeat, Timeline-Exact Rollback, and Auto-Yield to Ouroboros / AYC / Beat Mode.
 - `preflight.js` — Pure Phase 3 HTML/CSS noise stripper, Local Coverage Meter (`core`/`full`/`custom`), Pre-Flight Profiler & Opposition Generator prompt builders, strict JSON parsers + `sanitizeGroundingField()`, Ouroboros timing check.
 - `ai.js` — Connection Manager profile listing/calling (`sendRequest` / `generateRaw`) and linked Lorebook loader (`loadWorldInfo`).
-- `lib.js` — Pure state sanitization, model/variant detection, 3-tier cascade (11 toggles including `rawLanguage`, `adultFrame`, and `hudTheme`, plus `resolveParentScopeValue`), Beat Mode signals, Adaptive Reasoning (`resolveAdaptiveReasoning`), OOC Refusal detector (`detectOocRefusal`), Clean Swipe slicer (`sliceChatForCurrentTurn`), Zone A/C composers (incl. `composeImpersonateZoneC` and `rawLanguage` Zone A/C gates), multi-order live preset inspector (`inspectActivePresetForCadence`), Type A sentinel + fallback + tail handshake injector, and per-model/variant Auto-Sampling with provider-safe `verbosity` guard (`const VERSION` lives here).
+- `lib.js` — Pure state sanitization, model/variant detection, 3-tier cascade (11 toggles including `rawLanguage`, `adultFrame`, and `hudTheme`, plus `resolveParentScopeValue`), Beat Mode signals, Adaptive Reasoning (`resolveAdaptiveReasoning`), OOC Refusal detector (`detectOocRefusal`), Clean Swipe slicer (`sliceChatForCurrentTurn`), Zone A/C composers (incl. `composeImpersonateZoneC`, `buildLustCraftAnchor`, and `rawLanguage` Zone A/C gates), multi-order live preset inspector (`inspectActivePresetForCadence`), Type A sentinel + fallback + tail handshake injector, and per-model/variant Auto-Sampling with provider-safe `verbosity` guard (`const VERSION` lives here).
 - `index.js` — ST runtime hooks (`CHAT_COMPLETION_PROMPT_READY`, `CHAT_COMPLETION_SETTINGS_READY`, `CONNECTION_PROFILE_LOADED`), cache-safe Impersonate turn detection & zero-side-effect guards, Clean Swipe Timeline, DOT-CONTINUE, `dryRun`/`yielded` guards, Adaptive Reasoning, Standalone Auto-Pacer, OOC Refusal Guard (`cleanRetryOocRefusal`), live preset status & event refresh, persistent lightweight `#chat` DOM mask observer + raw-guided DOMPurify-safe masking, Anti-Rut integration, Pre-Flight/Opposition runners, card tag bridge, `data-cad-scheme` Day/Night sync, version check & reload, slash commands, `globalThis.Cadence`.
 - `launcher.js` — Customizable floating Beat Mode launcher (`#cad_launcher`), `visualViewport` px placement, 6 shapes (including 0px flush-docked `edge-tab` and `rail`), 4 surfaces, adaptive `float-colors.js`, 4s idle dim, badge modes, icon lock, edge-snapping drag, long-press `skipClick`.
 - `ui.js` — Settings drawer (`#cad_settings`) with Universal preset export, v0.4.0 feature switches & per-family sampling tuner, full-screen mobile overlay (`#cad_overlay`) with Quick Beat Bar (`Auto`/`Hold`/`Ready`/`Drive`/`Lust`/`Deep`), OOC retry card, Blind Surprise Mode & Adaptive labels, In-Panel Sub-Views (Pre-Flight, Opposition & Launcher Customizer), Visual HUD Theme Swatch Grid, and redesigned Bottom Sheet (`#cad_hud`) with swipe-down dismiss.
@@ -46,7 +46,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/v0510.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/v0510.test.mjs`, `tests/v0511.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -74,6 +74,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-21 Preserve prose diversity & Writing Style fidelity during long `Lust` scenes (Gemini/Helium `intimate: 'low'`, layered strategic Lust `medium` tier, Cross-Turn Lexical Rotation, Zone C `buildLustCraftAnchor()`, and selective `uniform_structure` Anti-Rut in `Lust`) (0.5.11)
 - 2026-12-21 Clarify scope/inherit labels (`ทั่วไป`, `ตามบอท`/`ตามค่าทั่วไป`), fix dropdown parent-value display via `resolveParentScopeValue()`, and align Beat Bar labels (`Hold`, `Deep`) (0.5.10)
 - 2026-12-21 Add lean Anti-Slop prose (`Fresh Sensory Details`) and `Natural NPC Naming` guardrails in `CORE_PROMPT` and `buildOppositionPrompts()` (0.5.9)
 - 2026-12-21 Add 3-tier `rawLanguage` (`ความดิบของภาษา`) 5-level toggle (`card`/`heated`/`intimate`/`raw`/`unfiltered`) with Zone A/C anti-drift gates and Thai `Pronoun & Register Lock` in `THAI_PROSE_GUARD` (0.5.8)

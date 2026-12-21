@@ -71,9 +71,9 @@ test('v0.4.0 Adaptive Reasoning & Strategic Intimacy across models, tags, beats,
         assert.equal(res.effort, 'medium', `${tag} must lift Helium floor to medium`);
     }
 
-    // Pure Lust drops to minimal (Gemini) / low (Claude)
+    // Pure Lust drops to low (Gemini / Claude)
     const pureLustGem = resolveAdaptiveReasoning({ family: 'gemini', beatMode: 'lust' });
-    assert.equal(pureLustGem.effort, 'minimal');
+    assert.equal(pureLustGem.effort, 'low');
     assert.equal(pureLustGem.isStrategicIntimacy, false);
 
     const pureLustClaude = resolveAdaptiveReasoning({ family: 'claude', beatMode: 'lust' });
