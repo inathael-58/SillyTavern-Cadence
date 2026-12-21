@@ -6,7 +6,7 @@ import { VERSION } from '../lib.js';
 test('manifest.json parses and matches VERSION in lib.js', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.5.8');
+    assert.equal(VERSION, '0.5.9');
     assert.equal(manifest.version, VERSION, 'manifest.json version must match lib.js VERSION');
     assert.equal(pkg.version, VERSION, 'package.json version must match lib.js VERSION');
     assert.equal(manifest.js, 'index.js');

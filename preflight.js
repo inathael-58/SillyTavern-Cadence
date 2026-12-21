@@ -374,7 +374,8 @@ Return ONLY one valid JSON object (no prose outside JSON):
 Rules:
 - Kind: "${validKind}" (person = individual rival/antagonist, faction = institution/guild/house, situation = systemic threat/countdown/scarcity).
 ${depthRules}
-- Write "zone_a_text" in concise English (keeping Thai proper nouns in parentheses if present), never use em-dashes (—), and always use {{user}} instead of "ผู้เล่น" or "the player".
+- Write "zone_a_text" in concise English (keeping Thai proper nouns in parentheses if present), never use em-dashes (U+2014), and always use {{user}} instead of "ผู้เล่น" or "the player".
+- When naming a newly invented antagonist, noble house, or faction, avoid overused LLM stock names (e.g., Vance, Thorne, Blackwood, Sterling, Mercer, Elara, Lyra, Kaelen, Silas) and choose plain, tasteful names fitting the setting's culture and era (never rename characters already established in the card or Lorebook).
 - Fit the World Grounding and logic boundaries strictly. Do not break genre or era.
 - Keep any internal reasoning very brief (under 150 words) and output the raw JSON immediately.`;
 
