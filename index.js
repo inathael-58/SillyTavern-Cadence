@@ -353,7 +353,7 @@ function getDeepThinkNext() {
 
 function setDeepThinkNext(val, { silent = false } = {}) {
     if (!hasChat()) {
-        if (!silent) globalThis.toastr?.info('เปิดแชทก่อนจึงจะสลับโหมดคิดลึกได้', 'Cadence', { timeOut: 2200 });
+        if (!silent) globalThis.toastr?.info('เปิดแชทก่อนจึงจะสลับโหมด Deep ได้', 'Cadence', { timeOut: 2200 });
         return false;
     }
     const cm = getChatMeta({ create: true });
@@ -363,7 +363,7 @@ function setDeepThinkNext(val, { silent = false } = {}) {
     saveChatMeta();
     refreshUI();
     if (!silent && prev !== next) {
-        globalThis.toastr?.info(next ? 'คิดลึก: เปิดเฉพาะเทิร์นถัดไป (One-Shot)' : 'คิดลึก: ปิด', 'Cadence', { timeOut: 1800 });
+        globalThis.toastr?.info(next ? 'Deep: คิดลึกเฉพาะเทิร์นถัดไป (One-Shot)' : 'Deep: ปิด', 'Cadence', { timeOut: 1800 });
     }
     return true;
 }

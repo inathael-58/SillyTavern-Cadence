@@ -12,6 +12,7 @@ import {
     INHERIT,
     getToggleOptionDesc,
     resolveScopeDisplayValue,
+    resolveParentScopeValue,
     composeZoneA,
     composeZoneC,
     exportConfigBundle,
@@ -158,11 +159,13 @@ function downloadJson(fileName, dataObj) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function renderSelectOptions(def, { includeInherit = false, inheritedLabel = '' } = {}) {
+function renderSelectOptions(def, { includeInherit = false, inheritLabel = 'ตามบอท', inheritedValueLabel = '' } = {}) {
     const items = [];
     if (includeInherit) {
-        const suffix = inheritedLabel ? ` (${inheritedLabel})` : '';
-        items.push(`<option value="${INHERIT}">ตามชั้นบน${suffix.length <= 12 ? esc(suffix) : ''}</option>`);
+        const suffix = inheritedValueLabel ? ` (${inheritedValueLabel})` : '';
+        const combined = `${inheritLabel}${suffix}`;
+        const label = combined.length <= 22 ? combined : inheritLabel;
+        items.push(`<option value="${INHERIT}">${esc(label)}</option>`);
     }
     for (const opt of def.options) {
         items.push(`<option value="${esc(opt.value)}">${esc(opt.label)}</option>`);
@@ -344,7 +347,7 @@ export function mountSettings() {
                         </div>
                     </details>
 
-                    <div class="cad-section-title">ค่าฐานทั้งหมด (Global)</div>
+                    <div class="cad-section-title">ค่าทั่วไปทั้งหมด (Global)</div>
                     <div class="cad-stack">${globalRowsHtml}</div>
 
                     <div class="cad-section-title">โปรไฟล์ AI (Pre-Flight & ฝ่ายตรงข้าม)</div>
@@ -780,9 +783,9 @@ function renderBeatBarInto(el, beatMode) {
         </button>
     `).join('');
     const deepThinkHtml = `
-        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" title="ดัน Reasoning คิดลึกเฉพาะเทิร์นถัดไป (ดีดกลับอัตโนมัติ)">
+        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" title="Deep: ดัน Reasoning คิดลึกเฉพาะเทิร์นถัดไป (ดีดกลับอัตโนมัติ)">
             <i class="fa-solid fa-brain" aria-hidden="true"></i>
-            <span>คิดลึก</span>
+            <span>Deep</span>
         </button>
     `;
     el.innerHTML = beatHtml + deepThinkHtml;
@@ -1466,7 +1469,7 @@ function renderOverlay() {
             const scopes = [
                 { id: 'chat', label: 'แชทนี้', disabled: !chatReady },
                 { id: 'bot', label: 'บอทนี้', disabled: !botReady },
-                { id: 'global', label: 'ค่าฐาน', disabled: false },
+                { id: 'global', label: 'ทั่วไป', disabled: false },
             ];
             if ((activeScope === 'chat' && !chatReady) || (activeScope === 'bot' && !botReady)) {
                 activeScope = botReady ? 'bot' : 'global';
@@ -1484,7 +1487,7 @@ function renderOverlay() {
                         ? `กำลังแก้เฉพาะแชทนี้ (${esc(bot.name || 'แชทปัจจุบัน')})`
                         : activeScope === 'bot'
                             ? `กำลังแก้ค่าประจำบอท: ${esc(bot.name)}`
-                            : 'กำลังแก้ค่าฐานกลาง (ใช้กับทุกบอทที่ตั้งเป็น ตามชั้นบน)'}
+                            : 'กำลังแก้ค่าทั่วไป (ใช้กับทุกบอทที่ตั้งเป็น ตามค่าทั่วไป)'}
                 </div>
             `;
             scopeBar.querySelectorAll('[data-cad-scope]').forEach(btn => {
@@ -1941,7 +1944,7 @@ function setLayerToggleValue(key, value) {
 function sourceBadge(src) {
     if (src === 'chat') return 'แชทนี้';
     if (src === 'bot') return 'บอทนี้';
-    return 'ค่าฐาน';
+    return 'ทั่วไป';
 }
 
 // ───────────────────────── Tab 1: Rhythm ─────────────────────────
@@ -1999,6 +2002,7 @@ function renderRhythmTab(body, data) {
         </div>
     `;
 
+    const inheritLabel = activeScope === 'chat' ? 'ตามบอท' : 'ตามค่าทั่วไป';
     const rows = TOGGLE_DEFS.map(def => {
         if (def.key === 'hudTheme') return '';
         const effRaw = resolved.raw[def.key];
@@ -2010,6 +2014,12 @@ function renderRhythmTab(body, data) {
             botToggles: botEntry?.toggles,
             chatToggles: chatMeta?.toggles,
         });
+        const parentVal = resolveParentScopeValue(def.key, {
+            scope: activeScope,
+            globalToggles: s.global,
+            botToggles: botEntry?.toggles,
+        });
+        const parentValueLabel = parentVal != null ? optionLabel(def.key, parentVal) : '';
         const activeDesc = getToggleOptionDesc(def.key, displayVal);
 
         return `
@@ -2017,7 +2027,11 @@ function renderRhythmTab(body, data) {
                 <div class="cad-row">
                     <label class="cad-label" for="cad_ov_${esc(def.key)}">${esc(def.label)}</label>
                     <select id="cad_ov_${esc(def.key)}" class="text_pole cad-select" data-cad-ov-toggle="${esc(def.key)}">
-                        ${renderSelectOptions(def, { includeInherit: activeScope !== 'global', inheritedLabel: effLabel })}
+                        ${renderSelectOptions(def, {
+                            includeInherit: activeScope !== 'global',
+                            inheritLabel,
+                            inheritedValueLabel: parentValueLabel,
+                        })}
                     </select>
                 </div>
                 <div class="cad-toggle-foot">
@@ -3146,7 +3160,8 @@ function renderHudTab(body, data) {
     const scopeCustom = sanitizeHudCustom(rawScopeCustom);
     const scopeFlags = bundleToModuleFlags(displayBundle, scopeCustom);
     const effLabel = formatHudSummaryLabel(resolved.raw.hudBundle, hud.schema);
-    const scopeLabel = activeScope === 'chat' ? 'แชทนี้' : activeScope === 'bot' ? 'บอทนี้' : 'ค่าฐาน';
+    const scopeLabel = activeScope === 'chat' ? 'แชทนี้' : activeScope === 'bot' ? 'บอทนี้' : 'ทั่วไป';
+    const parentScopeText = activeScope === 'chat' ? 'ตามบอท' : 'ตามค่าทั่วไป';
 
     const modRowsHtml = scopeCustom.order.map((id, idx) => {
         const meta = id === 'custom'
@@ -3248,13 +3263,13 @@ function renderHudTab(body, data) {
                     <div class="cad-card-title"><i class="fa-solid fa-cubes"></i> โมดูล HUD</div>
                     ${activeScope !== 'global' && !isInheriting ? `
                         <button type="button" class="menu_button cad-btn" id="cad_hud_inherit_btn">
-                            <i class="fa-solid fa-rotate-left"></i> ใช้ตามชั้นบน
+                            <i class="fa-solid fa-rotate-left"></i> ใช้${esc(parentScopeText)}
                         </button>
                     ` : ''}
                 </div>
                 <div class="cad-toggle-foot">
                     ${isInheriting
-                        ? `<small class="cad-hint">กำลังใช้ค่าตามชั้นบน (${esc(optionLabel('hudBundle', displayBundle))}) — แตะสวิตช์หรือลากเรียงด้านล่างเพื่อตั้งค่าเฉพาะ${esc(scopeLabel)}</small>`
+                        ? `<small class="cad-hint">กำลังใช้${esc(parentScopeText)} (${esc(optionLabel('hudBundle', displayBundle))}) — แตะสวิตช์หรือลากเรียงด้านล่างเพื่อตั้งค่าเฉพาะ${esc(scopeLabel)}</small>`
                         : `<small class="cad-hint">เปิดผสมหลายโมดูลพร้อมกันได้ และลากด้ามจับหรือกดลูกศรเพื่อเรียงลำดับบนล่าง</small>`}
                     <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)} (${esc(sourceBadge(resolved.sources.hudBundle))})</span>
                 </div>
@@ -3278,13 +3293,13 @@ function renderHudTab(body, data) {
                     <div class="cad-card-title"><i class="fa-solid fa-palette" aria-hidden="true"></i> ธีมหน้าต่าง HUD</div>
                     ${activeScope !== 'global' && !isThemeInheriting ? `
                         <button type="button" class="menu_button cad-btn" id="cad_hud_theme_inherit_btn">
-                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ใช้ตามชั้นบน
+                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ใช้${esc(parentScopeText)}
                         </button>
                     ` : ''}
                 </div>
                 <div class="cad-toggle-foot">
                     ${isThemeInheriting
-                        ? `<small class="cad-hint">กำลังใช้ตามชั้นบน — แตะการ์ดธีมด้านล่างเพื่อตั้งค่าเฉพาะ${esc(scopeLabel)}</small>`
+                        ? `<small class="cad-hint">กำลังใช้${esc(parentScopeText)} — แตะการ์ดธีมด้านล่างเพื่อตั้งค่าเฉพาะ${esc(scopeLabel)}</small>`
                         : `<small class="cad-hint">ปรับสีสว่าง/มืดตามธีมหลักของ SillyTavern อัตโนมัติ</small>`}
                     <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effectiveThemeDef.label)} (${esc(sourceBadge(hud.themeSource || resolved.sources.hudTheme))})</span>
                 </div>
