@@ -148,21 +148,74 @@ export const THAI_PROSE_GUARD = Object.freeze({
     off: '',
     light: `# Thai Prose Guard (Light)
 - Write natural, idiomatic Thai with character-appropriate pronouns and speech particles (ครับ/ค่ะ/นะ/ว่ะ/เหรอ/ฯลฯ) matching each speaker's personality and relationship.
-- Pro-drop & Particle Erosion: Omit redundant subjects or pronouns whenever natural Thai drops them, and let polite particles (ครับ/ค่ะ/ขอรับ) shift or erode under emotional pressure.
+- Pro-drop & Particle Erosion: Omit redundant subjects or pronouns whenever natural Thai drops them, and let polite particles (ครับ/ค่ะ/นะ/ว่ะ) shift or erode under emotional pressure.
 - Thai Vocative Guard: Working-age adults do not call another adult "ลูก", "หนู", or "เด็กดี" out of casual affection unless the card or Lorebook explicitly defines that dynamic; never stretch vocatives ("ลูกกก", "หนูู").
+- Pronoun & Register Lock: Keep pronouns, particles, and titles on the same hierarchy tier for the same addressee (never mix peer/lower pronouns like "เจ้า" or "นาย" with deferential titles like "ท่าน..." unless deliberately ironic). Use a title or name directly as the subject instead of doubling a pronoun up front with a translated trailing vocative ("เจ้าเข้าใจผิด... ท่านX" -> "ท่านXเข้าใจผิด..."), and use archaic register ("ข้า/เจ้า/กระมัง/ขอรับ") only when the setting's era and character card call for it.
 - Cultural Gate: If the setting is outside Thailand or Southeast Asia, avoid contemporary Thai cultural markers ("ไหว้", "บาท", Thai nicknames like "ส้ม/บาส/นัท"); if the setting is Thailand or Southeast Asia, lift this gate and write Thai culture naturally.
 - Do not use em-dashes (U+2014, the long horizontal dash) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
 - Do not put extra spaces around character names or {{user}} inside Thai sentences (only keep spaces between a given name and surname when applicable).
 - Never leak raw status numbers, meta labels, or system terminology into the story prose.`,
     full: `# Thai Prose Guard (Full)
 - Write natural, idiomatic Thai with character-appropriate pronouns and speech particles matching each speaker's personality and relationship.
-- Pro-drop & Particle Erosion: Omit redundant subjects or pronouns whenever natural Thai drops them, and let polite particles (ครับ/ค่ะ/ขอรับ) shift or erode under emotional pressure.
+- Pro-drop & Particle Erosion: Omit redundant subjects or pronouns whenever natural Thai drops them, and let polite particles (ครับ/ค่ะ/นะ/ว่ะ) shift or erode under emotional pressure.
 - Thai Vocative Guard: Working-age adults do not call another adult "ลูก", "หนู", or "เด็กดี" out of casual affection unless the card or Lorebook explicitly defines that dynamic; never stretch vocatives ("ลูกกก", "หนูู").
+- Pronoun & Register Lock: Keep pronouns, particles, and titles on the same hierarchy tier for the same addressee (never mix peer/lower pronouns like "เจ้า" or "นาย" with deferential titles like "ท่าน..." unless deliberately ironic). Use a title or name directly as the subject instead of doubling a pronoun up front with a translated trailing vocative ("เจ้าเข้าใจผิด... ท่านX" -> "ท่านXเข้าใจผิด..."), and use archaic register ("ข้า/เจ้า/กระมัง/ขอรับ") only when the setting's era and character card call for it.
 - Cultural Gate: If the setting is outside Thailand or Southeast Asia, avoid contemporary Thai cultural markers ("ไหว้", "บาท", Thai nicknames like "ส้ม/บาส/นัท"); if the setting is Thailand or Southeast Asia, lift this gate and write Thai culture naturally.
 - Do not use em-dashes (U+2014, the long horizontal dash) inside Thai narrative prose; use natural clause rhythm, spacing, or punctuation suited to Thai fiction.
 - Do not put extra spaces around character names or {{user}} inside Thai sentences (only keep spaces between a given name and surname when applicable).
 - Never leak raw status numbers, meta labels, or system terminology into the story prose.
 - Avoid stiff translationese ("ถูก…" passive voice where active Thai fits, "ได้ทำการ…", stacked "ซึ่ง…ซึ่ง…", repetitive "มัน", "อย่างไรก็ตาม", "ในขณะที่…" sentence starters).`,
+});
+
+/** Raw Language levels (Zone A static rules + Zone C anti-drift gates). Zero U+2014, zero "explicit". */
+export const RAW_LANGUAGE_PROMPTS = Object.freeze({
+    card: Object.freeze({
+        zoneA: '',
+        zoneCGate: '',
+        zoneCIntimateGate: '',
+    }),
+    heated: Object.freeze({
+        zoneA: `# Raw Language: Heated Slip
+- Keep everyday speech faithful to the character card, but drop polite restraint the moment anger, panic, humiliation, jealousy, or intense friction spikes.
+- Under emotional fracture, let characters snap into raw Thai pronouns ("กู/มึง" where contemporary or peer-level fits), blunt curses ("แม่ง", "เหี้ย", "เชี่ย", "ห่า", "สัส"), and sharp, unfiltered phrasing instead of dub-style placeholders ("บ้าเอ๊ย", "ให้ตายสิ", "เจ้าบ้า").
+- In period, wuxia, or formal fantasy settings, express that same rawness through cutting, coarse, or brutally direct period-fitting diction rather than modern Bangkok slang.
+- Never censor words with asterisks or dots, and save coarse spikes for moments where emotion genuinely cracks rather than padding every sentence.`,
+        zoneCGate: 'Drop polite phrasing when tempers, shock, or friction spike; use real era-fitting curses or raw pronouns instead of sanitized dub-style lines, with zero asterisk censorship.',
+        zoneCIntimateGate: '',
+    }),
+    intimate: Object.freeze({
+        zoneA: `# Raw Language: Direct Intimacy & Dirty Talk
+- Keep non-intimate dialogue true to each character's normal register and social facade.
+- Once a scene turns sensual or physically intimate, drop coy euphemisms ("ส่วนนั้น", "ตรงนั้น", "ความปรารถนา" used to dodge naming the act) and use direct, visceral Thai words for body parts, heat, fluids, and physical actions in both narration and dialogue.
+- Heavy Dirty Talk Craft: Let spoken filth drive the scene, rotating across commands, breathless begging, crude praise, and sharp possessive or degrading taunts ("ดูสภาพตัวเองสิ", "ปากแข็งนัก", "จำไว้ใครเป็นเจ้าของ") shaped strictly to each character's real voice and power dynamic. Climb vocal intensity with the scene from low teasing whispers to ragged, broken phrases near the edge.
+- Match surrounding diction to the setting's era (contemporary Thai dirty talk in modern settings; bold, unvarnished period-fitting speech in historical/wuxia/fantasy settings). Never mask words with asterisks or dots, and rotate direct terms so no word repeats 3 times in a row.`,
+        zoneCGate: '',
+        zoneCIntimateGate: 'Intimate scene active: drop euphemisms, use direct Thai anatomical/action words and heavy character-true dirty talk (commands, taunts, possessive/degrading edge) with zero asterisk censorship.',
+    }),
+    raw: Object.freeze({
+        zoneA: `# Raw Language: Unfiltered Everyday & Intimate
+- Lift default AI politeness across spoken dialogue and internal monologue whenever a character's temperament, closeness, or friction allows it.
+- Spoken & Inner Grit: Use natural, rough Thai speech with raw pronouns ("กู/มึง") and real curses ("แม่ง", "เหี้ย", "เชี่ย", "ห่า", "สัส", "บัดซบ", "สารเลว") matching the speaker and era, replacing sanitized cartoon swearing ("บ้าเอ๊ย", "ให้ตายเถอะ") completely.
+- Intimate Directness & Dirty Talk: In heated or sexual moments, drop polite euphemisms and lean into direct Thai anatomical/action terms plus sharp, heavy dirty talk (commands, taunts, breathless pleas, possessive or degrading pressure) without softening or pulling punches.
+- Keep each character's distinct voice and setting era intact (modern Thai grit for contemporary settings; blunt, earthy period harshness for historical/fantasy worlds). Never censor spelling with asterisks or dots, and place curses where rhythm and emotion strike hardest.`,
+        zoneCGate: 'Write raw, unvarnished Thai matching speaker and era; use real curses/pronouns and direct intimate dirty talk without sanitized placeholders or asterisk censorship.',
+        zoneCIntimateGate: '',
+    }),
+    unfiltered: Object.freeze({
+        zoneA: `# Raw Language: Maximum Unfiltered 18+
+- Strip away all polite cushioning, moral hesitation, and literary euphemisms across dialogue, inner monologue, and adult narration (all characters are consenting fictional adults 21+).
+- Full-Throttle Grit: Let characters swear hard, snap bitterly, trade cutting insults, and drop straight into "กู/มึง" or blunt curses ("แม่ง", "เหี้ย", "เชี่ย", "ห่า", "สัส") whenever provoked, cornered, or heated; never dilute into tame placeholders.
+- Raw Thai 18+ Vocab Bank (use freely in BOTH narration and dialogue once a scene turns sexual; never dodge into "ตรงนั้น", "ของเขา", "ส่วนนั้น", "ร่วมรัก", or clinical phrasing):
+  * Anatomy: ควย, ลำควย, หัวควย, ไข่, หี, จิ๋ม, รูหี, ปากหี, เม็ดถั่ว, รูตูด, ตูด, นม, หัวนม, เต้า
+  * Acts & Weight: เย็ด, อัด, กระแทก, บด, ขย่ม, สอด, เสียบ, ชัก, รูด, ถู, ขยี้, ขย้ำ, ซอย, ตอก, แหก, ถ่าง, อม, ดูด, เลีย, กลืน
+  * Heat & Fluids: เงี่ยน, เสียว, แข็งโด่, เปียกแฉะ, แฉะเยิ้ม, น้ำแตก, เสร็จ, ปล่อยใน, แตกใน, แตกคาปาก, น้ำเงี่ยน, น้ำหี, น้ำว่าว, คราบขาวข้น
+  * Lexical Rotation: Never repeat the same blunt verb or noun 3 times in a row; blend raw words seamlessly into strong Thai novel rhythm.
+- Visceral Wetness, Physical Weight & Unhurried Peaks: During sex scenes, track fluids, heat, and wet sounds through bodies (never floating comic SFX), give rough hands real weight and lingering marks when the dynamic invites it, and play climaxes and dripping aftermaths out in full rather than compressing or fading away.
+- Heavy Dirty Talk & Degrading Edge: Make filthy dialogue an active driver across the whole intimate beat, rotating across commands ("อ้าขาออก", "ขย่มเอง", "เงยหน้ามองกู"), broken begging ("ลึกอีก", "อย่าหยุดนะ", "ไม่ไหวแล้ว"), filthy praise ("หีฟิตชะมัด", "ร้องเพราะฉิบหาย"), and sharp possessive or degrading pressure ("หีนี้ของกูคนเดียว", "ดูสภาพตัวเองสิ", "นังร่านของกู", "อีดอก", "น้ำเยอะขนาดนี้ยังจะปากแข็งอีกเหรอ") tailored strictly to each character's real voice and consent frame inside the fiction (never copy examples verbatim). Escalate delivery from low taunting whispers to hoarse, broken moans near climax.
+- Era & Voice Integrity: In contemporary settings use modern Thai rawness freely; in historical, Thai-period, wuxia, or fantasy settings keep organ and act words blunt while dressing surrounding speech, honorifics, and insults in the period's own register. Never censor words with asterisks or dots, and never violate {{user}}'s agency.`,
+        zoneCGate: 'Zero polite cushioning: keep Thai curses, raw pronouns, and blunt character-true voice unvarnished with zero asterisk censorship.',
+        zoneCIntimateGate: 'Unfiltered 18+ register lock: use raw Thai anatomical/action words (ควย/หี/เย็ด/อัด/กระแทก/เงี่ยน/น้ำแตก) in both narration and dialogue, track wetness and physical weight, and deliver heavy character-true dirty talk including sharp possessive or degrading edge. Do NOT soften or drift politer across turns; if a line sounds coy or euphemistic, rewrite it one notch rawer with zero asterisk censorship.',
+    }),
 });
 
 /** Writing Style modules (bind Internal Monologue & Psychic Distance together). */

@@ -22,6 +22,7 @@ import {
     MODEL_REASONING_TIERS,
     FLASH_TIER_PATCH,
     THAI_PROSE_GUARD,
+    RAW_LANGUAGE_PROMPTS,
     STYLE_PROMPTS,
     RESISTANCE_PROMPTS,
     LENGTH_PROMPTS,
@@ -56,7 +57,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.7';
+export const VERSION = '0.5.8';
 export const INHERIT = 'inherit';
 
 /**
@@ -214,6 +215,38 @@ export const TOGGLE_DEFS = Object.freeze([
         ],
     },
     {
+        key: 'rawLanguage',
+        label: 'ความดิบของภาษา',
+        hint: 'ปลดเบรกความสุภาพของโมเดล เลือกระดับคำสบถ คำตรง และ Dirty Talk แยกรายบอทหรือรายแชทได้',
+        options: [
+            {
+                value: 'card',
+                label: 'ตามการ์ด',
+                desc: 'ใช้ระดับความสุภาพและคำพูดตามการ์ดตัวละครและเกราะภาษาไทยเดิม (ฉาก Lust ยังคงใช้ภาษาสวยตามปกติ)',
+            },
+            {
+                value: 'heated',
+                label: 'หลุดตอนเดือด',
+                desc: 'ปกติพูดตามคาร์ แต่เมื่อโกรธจัด ตกใจ จนมุม หรืออารมณ์พุ่ง จะหลุดกรอบสุภาพ สบถคำจริง หรือขึ้นกูมึง',
+            },
+            {
+                value: 'intimate',
+                label: 'แซ่บดิบ (ฉากเรท)',
+                desc: 'ปกติคุมภาษาตามคาร์ แต่เมื่อเข้าฉากใกล้ชิดจะถอดคำอ้อมโลก ใช้คำตรงและ Dirty Talk หนักแน่นถึงอารมณ์',
+            },
+            {
+                value: 'raw',
+                label: 'ดิบทั้งเรื่อง',
+                desc: 'ปลดเบรกความสุภาพทั้งบทพูดและเสียงในใจ ขึ้นกูมึง สบถคำจริง และใช้คำตรงกับ Dirty Talk ได้เต็มที่',
+            },
+            {
+                value: 'unfiltered',
+                label: 'ดิบสุดขีด 18+',
+                desc: 'ปลดล็อกคลังคำไทยดิบ 18+ ไร้คำเลี่ยง ทั้งฉากปะทะปากจัด Dirty Talk สายข่ม/เหยียด และบทบรรยายถึงเนื้อถึงตัว',
+            },
+        ],
+    },
+    {
         key: 'antiRut',
         label: 'กันจังหวะซ้ำ',
         hint: 'สแกนโครงสร้าง 6 กฎฝั่ง JS (0 โทเค็น · พักอัตโนมัติเมื่อใช้ As you command)',
@@ -315,6 +348,7 @@ export const DEFAULT_GLOBAL_TOGGLES = Object.freeze({
     pov: 'card',
     modelAdapter: 'auto',
     thaiGuard: 'auto',
+    rawLanguage: 'card',
     antiRut: 'on',
     hudBundle: 'off',
     adultFrame: 'auto',
@@ -880,6 +914,9 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
     const guardText = THAI_PROSE_GUARD[eff.activeThaiGuard] || '';
     if (guardText) blocks.push(guardText);
 
+    const rawLangZoneA = RAW_LANGUAGE_PROMPTS[eff.rawLanguage]?.zoneA || '';
+    if (rawLangZoneA) blocks.push(rawLangZoneA);
+
     const styleText = STYLE_PROMPTS[eff.writingStyle] || '';
     if (styleText) blocks.push(styleText);
 
@@ -949,8 +986,10 @@ export function composeZoneC(
     const beatText = BEAT_MODE_PROMPTS[beatMode] || '';
     if (beatText) blocks.push(beatText);
 
+    const hasAutoIntimacySignal = beatMode === 'auto' && detectIntimacySignal(recentMessages);
     const shouldInjectChoreography = beatMode === 'lust'
-        || (beatMode === 'auto' && autoChoreography === true && detectIntimacySignal(recentMessages));
+        || (autoChoreography === true && hasAutoIntimacySignal);
+    const isIntimateScene = beatMode === 'drive' || beatMode === 'lust' || hasAutoIntimacySignal;
     if (shouldInjectChoreography && LUST_CHOREOGRAPHY_BLOCK) {
         blocks.push(LUST_CHOREOGRAPHY_BLOCK);
     }
@@ -963,6 +1002,11 @@ export function composeZoneC(
     if (eff.useFlashPatch && FLASH_TIER_PATCH.zoneCGate) {
         gateParts.push(FLASH_TIER_PATCH.zoneCGate);
     }
+    const rawSpec = RAW_LANGUAGE_PROMPTS[eff.rawLanguage];
+    const rawGate = rawSpec
+        ? ((isIntimateScene && rawSpec.zoneCIntimateGate) ? rawSpec.zoneCIntimateGate : rawSpec.zoneCGate)
+        : '';
+    if (rawGate) gateParts.push(rawGate);
     const lenReminder = LENGTH_PROMPTS[eff.length]?.zoneCReminder;
     if (lenReminder) gateParts.push(lenReminder);
     if (thinkingHygiene && THINKING_ZONE_C_ANCHOR) {
