@@ -29,6 +29,7 @@ import {
     POV_PROMPTS,
     BEAT_MODE_PROMPTS,
     LUST_CHOREOGRAPHY_BLOCK,
+    buildLustCraftAnchor,
     buildWorldGroundingBlock,
     MODEL_FAMILIES,
     PROVIDER_SAMPLING,
@@ -57,7 +58,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.10';
+export const VERSION = '0.5.11';
 export const INHERIT = 'inherit';
 
 /**
@@ -1031,6 +1032,10 @@ export function composeZoneC(
     if (applyAntiClinicalGuard && ANTI_CLINICAL_GUARD) {
         gateParts.push(ANTI_CLINICAL_GUARD);
     }
+    if (beatMode === 'lust') {
+        const lustCraft = buildLustCraftAnchor(eff.writingStyle);
+        if (lustCraft) gateParts.push(lustCraft);
+    }
 
     if (gateParts.length > 0) {
         blocks.push(`[Craft Reminder]\n${gateParts.join(' ')}`);
@@ -1086,7 +1091,7 @@ export function resolveAdaptiveReasoning({
     // 1. OOC Retry Force
     if (forceIntimateRetry) {
         return {
-            effort: tier.intimate,
+            effort: family === 'gemini' ? 'minimal' : tier.intimate,
             tierName: 'intimate',
             reason: 'ooc_retry',
             isStrategicIntimacy,
@@ -1135,14 +1140,22 @@ export function resolveAdaptiveReasoning({
         };
     }
 
-    // 4. Lust mode (pure warmth vs strategic power-play)
-    if (beatMode === 'lust' && !isStrategicIntimacy) {
+    // Turn-level complexity signals (0 API Call)
+    const msgStr = String(lastUserMessage ?? '').trim();
+    const hasDialogue = /["“”「」『』]/.test(msgStr);
+    const hasInnerThought = /\*[^*\n]{4,}\*/.test(msgStr);
+    const isLayeredUserMsg = (hasDialogue && hasInnerThought) || msgStr.length > 320;
+    const extraComplexity = Boolean(ouroborosActive) || Number(activeCastCount) >= 3 || isLayeredUserMsg;
+    const hasComplexity = beatMode === 'ready' || hasFriction || extraComplexity;
+
+    // 4. Lust mode (layered strategic power-play vs strategic vs pure warmth)
+    if (beatMode === 'lust' && isStrategicIntimacy && (isLayeredUserMsg || Number(activeCastCount) >= 3)) {
         return {
-            effort: tier.intimate,
-            tierName: 'intimate',
-            reason: 'lust_flow',
-            isStrategicIntimacy: false,
-            applyAntiClinicalGuard: false,
+            effort: 'medium',
+            tierName: 'deep',
+            reason: 'layered_strategic_lust',
+            isStrategicIntimacy: true,
+            applyAntiClinicalGuard: true,
         };
     }
     if (beatMode === 'lust' && isStrategicIntimacy) {
@@ -1154,14 +1167,15 @@ export function resolveAdaptiveReasoning({
             applyAntiClinicalGuard: false,
         };
     }
-
-    // Turn-level complexity signals (0 API Call)
-    const msgStr = String(lastUserMessage ?? '').trim();
-    const hasDialogue = /["“”「」『』]/.test(msgStr);
-    const hasInnerThought = /\*[^*\n]{4,}\*/.test(msgStr);
-    const isLayeredUserMsg = (hasDialogue && hasInnerThought) || msgStr.length > 320;
-    const extraComplexity = Boolean(ouroborosActive) || Number(activeCastCount) >= 3 || isLayeredUserMsg;
-    const hasComplexity = beatMode === 'ready' || hasFriction || extraComplexity;
+    if (beatMode === 'lust') {
+        return {
+            effort: tier.intimate,
+            tierName: 'intimate',
+            reason: 'lust_flow',
+            isStrategicIntimacy: false,
+            applyAntiClinicalGuard: false,
+        };
+    }
 
     // 5. Drive mode (never drops reasoning; elevates when strategic)
     if (beatMode === 'drive' && isStrategicIntimacy) {

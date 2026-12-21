@@ -46,6 +46,9 @@ export const ANTIRUT_RULES = Object.freeze([
     },
 ]);
 
+/** Rules allowed to fire even during Lust mode to prevent multi-turn paragraph monotonicity. */
+export const LUST_ALLOWED_RUT_RULES = new Set(['uniform_structure']);
+
 const OPENING_STALL_RE = /(ชะงัก|นิ่ง|เงียบ|ถอนหายใจ|สบตา|จ้อง|หลุบตา|ขมวดคิ้ว)/;
 const DIALOGUE_OPEN_RE = /^\s*["“「『]/;
 const DIALOGUE_SPAN_RE = /["“][^"”\n]{2,}["”]|「[^」\n]{2,}」|『[^』\n]{2,}』/g;
@@ -214,9 +217,30 @@ export function evaluateAntiRut({
     };
 
     if (!enabled) return { ...base, status: 'disabled' };
-    if (beatSignal?.pauseAntiRut) return { ...base, status: 'paused_lust' };
     if (aycActive) return { ...base, status: 'bypassed_ayc' };
     if (Number(slopGuardLines) >= 2) return { ...base, status: 'yielded_slop' };
+
+    if (beatSignal?.pauseAntiRut) {
+        const { triggered } = detectStructuralRuts(chat);
+        const allowedTriggered = triggered.filter(id => LUST_ALLOWED_RUT_RULES.has(id));
+        for (const rule of ANTIRUT_RULES) {
+            if (!allowedTriggered.includes(rule.id)) continue;
+            const readyAt = Number(cooldowns[rule.id] ?? 0);
+            if (turnNumber < readyAt) continue;
+
+            const nextCooldowns = { ...cooldowns, [rule.id]: turnNumber + rule.cooldown };
+            return {
+                ...base,
+                status: 'fired',
+                ruleId: rule.id,
+                ruleLabel: rule.label,
+                nudge: rule.nudge,
+                triggered: allowedTriggered,
+                nextCooldowns,
+            };
+        }
+        return { ...base, status: 'paused_lust', triggered: allowedTriggered };
+    }
 
     const { triggered } = detectStructuralRuts(chat);
     if (!triggered.length) return { ...base, status: 'clean' };
