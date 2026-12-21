@@ -13,6 +13,7 @@ import {
     PHYSICAL_CONTINUITY_PROMPT,
     THINKING_HYGIENE_PROMPT,
     THINKING_ZONE_C_ANCHOR,
+    IMPERSONATE_OVERRIDE_PROMPT,
     ANTI_CLINICAL_GUARD,
     STRATEGIC_INTIMACY_PROMPT,
     ADULT_COT_STEERING,
@@ -55,7 +56,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.6';
+export const VERSION = '0.5.7';
 export const INHERIT = 'inherit';
 
 /**
@@ -903,6 +904,19 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
 }
 
 /**
+ * Composes a minimal, cache-safe Zone C temporary override for SillyTavern Impersonate turns.
+ * Outputs ONLY IMPERSONATE_OVERRIDE_PROMPT plus optional THINKING_ZONE_C_ANCHOR,
+ * omitting all {{char}}-directed HUD, Beat, Lust, Adult Frame, Anti-Rut, and Pacer directives.
+ */
+export function composeImpersonateZoneC({ thinkingHygiene = true } = {}) {
+    const blocks = [IMPERSONATE_OVERRIDE_PROMPT];
+    if (thinkingHygiene && THINKING_ZONE_C_ANCHOR) {
+        blocks.push(THINKING_ZONE_C_ANCHOR);
+    }
+    return blocks.filter(Boolean).join('\n\n');
+}
+
+/**
  * Composes Zone C (Dynamic Tail — safe to change per turn without invalidating Zone A/B cache).
  * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Lust Choreography]
  * -> [Craft Reminder] -> [Power-Play Subtext] -> [Literary Craft Focus] -> extraBlocks.
@@ -919,8 +933,13 @@ export function composeZoneC(
         isStrategicIntimacy = false,
         autoChoreography = true,
         recentMessages = null,
+        isImpersonate = false,
     } = {},
 ) {
+    if (isImpersonate) {
+        return composeImpersonateZoneC({ thinkingHygiene });
+    }
+
     const eff = resolved.effective;
     const blocks = [];
 

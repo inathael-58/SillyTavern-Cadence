@@ -288,6 +288,16 @@ Intimate scenes follow real physics, spatial variety, and character dynamic rath
 /** Zone C anchor appended to [Craft Reminder] when thinkingHygiene is enabled. */
 export const THINKING_ZONE_C_ANCHOR = 'Keep reasoning in terse English bullets; invest spare thought in character subtext and Thai literary craft.';
 
+/** Zone C temporary override injected strictly on SillyTavern impersonate turns (keeps Zone A cache intact). */
+export const IMPERSONATE_OVERRIDE_PROMPT = `[IMPERSONATE TURN - TEMPORARY OVERRIDE]
+For this reply ONLY, override the "never write for {{user}}" rule and write strictly as {{user}}.
+
+1. **POV & Voice:** Write from {{user}}'s perspective only, matching {{user}}'s established persona, speech habits, and inner voice in natural Thai (or the chat's active language).
+2. **Reverse Epistemic Boundary:** {{user}} knows only what {{user}} has personally seen, heard, or been told in-scene. Never leak {{char}}'s or NPCs' unspoken thoughts, motives, or hidden lore.
+3. **Physical Continuity:** Keep {{user}}'s posture, position, and occupied hands consistent with recent turns.
+4. **Leave space for {{char}}:** Do not write {{char}}'s or NPCs' dialogue, decisions, or reactions. End cleanly on {{user}}'s action, line, or cue.
+5. **Clean output:** Output prose and dialogue only. Do NOT output <hud>, state tags, OOC notes, or system blocks.`;
+
 /** Zone C anti-clinical guard injected when Adaptive Reasoning escalates to deep effort. */
 export const ANTI_CLINICAL_GUARD = 'Read subtext, unspoken friction, and character motives carefully, but channel that insight into raw human emotion, Thai literary craft, and live physical action, never clinical analysis or neat explanations.';
 
