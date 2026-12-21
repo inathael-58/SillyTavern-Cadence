@@ -57,7 +57,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.9';
+export const VERSION = '0.5.10';
 export const INHERIT = 'inherit';
 
 /**
@@ -159,7 +159,7 @@ export const TOGGLE_DEFS = Object.freeze([
     {
         key: 'resistance',
         label: 'แรงต้านตัวละคร',
-        hint: 'กำหนดระดับการตั้งการ์ดหรือปะทะเมื่อถูกกดดัน (ค่าฐานไม่บิดคาร์บอท)',
+        hint: 'กำหนดระดับการตั้งการ์ดหรือปะทะเมื่อถูกกดดัน (ค่าทั่วไปไม่บิดคาร์บอท)',
         options: [
             { value: 'card', label: 'ตามการ์ด' },
             { value: 'open', label: 'เปิดทางง่าย' },
@@ -291,7 +291,7 @@ export const RHYTHM_TOGGLE_KEYS = Object.freeze(TOGGLE_KEYS.filter(k => k !== 'h
 /** 5 Beat Modes shown on floating launcher and Quick Beat Bar. */
 export const BEAT_MODES = Object.freeze([
     { id: 'auto', label: 'Auto', badge: '', title: 'เดินตามจังหวะเรื่องปกติ', icon: 'fa-wave-square', sticky: true },
-    { id: 'hold', label: 'Hold Beat', badge: 'Hold', title: 'แช่ฉากปัจจุบัน หยุดการปาอีเวนต์หรือข้ามเวลา', icon: 'fa-anchor', sticky: true },
+    { id: 'hold', label: 'Hold', badge: 'Hold', title: 'แช่ฉากปัจจุบัน หยุดการปาอีเวนต์หรือข้ามเวลา', icon: 'fa-anchor', sticky: true },
     { id: 'ready', label: 'Ready', badge: 'Ready', title: 'ไฟเขียวปาอีเวนต์ในเทิร์นนี้ (ดีดกลับ Auto อัตโนมัติ)', icon: 'fa-bolt', sticky: false },
     { id: 'drive', label: 'Drive', badge: 'Drive', title: 'ชงแรงดึงดูดและจังหวะใกล้ชิดโดยยังเคารพแรงต้าน', icon: 'fa-heart', sticky: true },
     { id: 'lust', label: 'Lust', badge: 'Lust', title: 'เร่งความเข้มข้นทางกายแบบนิยายผู้ใหญ่', icon: 'fa-fire-flame-curved', sticky: true },
@@ -482,6 +482,22 @@ export function resolveScopeDisplayValue(key, { scope = 'chat', globalToggles, b
     const cVal = chatToggles?.[key];
     const hasChat = cVal != null && cVal !== '' && cVal !== INHERIT;
     if (hasChat) return cVal;
+    return hasBot ? bVal : gVal;
+}
+
+/**
+ * Resolves the inherited value coming from the parent scope of `scope`:
+ * - `scope === 'bot'`  -> returns global value (never masked by chat override)
+ * - `scope === 'chat'` -> returns explicit bot value if set, otherwise global value
+ * - `scope === 'global'` -> returns undefined (global has no parent tier)
+ */
+export function resolveParentScopeValue(key, { scope = 'chat', globalToggles, botToggles } = {}) {
+    const gVal = globalToggles?.[key];
+    if (scope === 'global') return undefined;
+    if (scope === 'bot') return gVal;
+
+    const bVal = botToggles?.[key];
+    const hasBot = bVal != null && bVal !== '' && bVal !== INHERIT;
     return hasBot ? bVal : gVal;
 }
 
