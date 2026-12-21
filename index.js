@@ -123,6 +123,7 @@ let maskRafId = 0;
 let maskDelayedTimers = [];
 let pendingSamplingTurn = null;
 let lastTurnApplied = false;
+let lastTurnWasImpersonate = false;
 let lastPresetSig = '';
 let remoteVersion = null;
 let forceAdultFrameNextTurn = false;
@@ -217,8 +218,10 @@ function syncPresetStandby({ forceReset = false } = {}) {
         forceIntimateRetryNextTurn = false;
         pendingSamplingTurn = null;
         lastTurnApplied = false;
+        lastTurnWasImpersonate = false;
     } else if (presetChanged) {
         lastTurnApplied = false;
+        lastTurnWasImpersonate = false;
     }
 
     renderLauncher();
@@ -1123,6 +1126,72 @@ function onChatCompletionPromptReady(data) {
         if (!Array.isArray(data?.chat)) return;
 
         const { resolved, world, beatMode, modelName, hud, chatMeta, ouroborosTiming } = getCurrentResolved();
+        const isImpersonate = currentGenType === 'impersonate' || data?.type === 'impersonate';
+        const zoneA = composeZoneA(resolved, {
+            grounding: world.grounding,
+            opposition: world.opposition,
+            thinkingHygiene: s.thinkingHygiene,
+            hudSchema: hud.schema,
+        });
+
+        const presetInfo = getPresetStatus();
+
+        if (isImpersonate) {
+            const zoneC = composeZoneC(resolved, {
+                isImpersonate: true,
+                thinkingHygiene: s.thinkingHygiene,
+            });
+            const res = applyCadenceToPromptMessages(data.chat, {
+                zoneA,
+                zoneC,
+                stripHud: true,
+                allowPresetFallback: presetInfo.hasCadencePreset,
+                fallbackZoneA: presetInfo.zoneAEnabled,
+                fallbackZoneC: presetInfo.zoneCEnabled,
+                appendMessages: [],
+            });
+
+            if (isDry) return;
+
+            if (res.applied) {
+                lastTurnApplied = false;
+                lastTurnWasImpersonate = true;
+                pendingSamplingTurn = {
+                    ts: Date.now(),
+                    anchor: makePromptAnchor(data.chat),
+                    resolved,
+                    hudEnabled: false,
+                    adaptiveEffort: '',
+                    swipeBoost: 0,
+                    isImpersonate: true,
+                };
+                const fallbackPrefix = res.fallbackInjected ? 'Fallback · ' : '';
+                lastTrace = {
+                    ...lastTrace,
+                    ts: Date.now(),
+                    status: 'applied',
+                    reason: `Impersonate (Cache-Safe · ${fallbackPrefix}Zone A ${res.zoneAChars} · Zone C ${res.zoneCChars}${res.strippedHudCount ? ` · ล้าง <hud> ${res.strippedHudCount}` : ''})`,
+                    model: modelName,
+                    adapter: resolved.effective.activeAdapter,
+                    variant: resolved.effective.activeVariant,
+                    isFlash: resolved.effective.useFlashPatch,
+                    thaiGuard: resolved.effective.activeThaiGuard,
+                    strippedHudCount: res.strippedHudCount || 0,
+                    zoneAChars: res.zoneAChars || 0,
+                    zoneCChars: res.zoneCChars || 0,
+                    dryRun: false,
+                };
+            } else {
+                lastTurnApplied = false;
+                lastTurnWasImpersonate = false;
+                pendingSamplingTurn = null;
+            }
+
+            diagnostics?.diag(`prompt ${res.applied ? 'impersonate' : 'yielded'}${res.fallbackInjected ? '(fallback)' : ''} adapter=${resolved.effective.activeAdapter || 'none'} zoneA=${res.zoneAChars || 0} zoneC=${res.zoneCChars || 0}`);
+            refreshUI();
+            return;
+        }
+
         const rawChat = Array.isArray(ctx().chat) ? ctx().chat : [];
         const chatForTurn = sliceChatForCurrentTurn(rawChat, currentGenType);
         const hudStateForTurn = foldChatHudState(chatForTurn, hud.schema);
@@ -1180,12 +1249,6 @@ function onChatCompletionPromptReady(data) {
             ? getSwipeContext(rawChat, currentGenType)
             : { active: false, swipeIndex: 0, prevSwipeProse: '', swipeBoost: 0 };
 
-        const zoneA = composeZoneA(resolved, {
-            grounding: world.grounding,
-            opposition: world.opposition,
-            thinkingHygiene: s.thinkingHygiene,
-            hudSchema: hud.schema,
-        });
         const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudStateForTurn, hud.schema) : '';
         const extraBlocks = [];
         if (antiRutRes.nudge) extraBlocks.push(antiRutRes.nudge);
@@ -1210,7 +1273,6 @@ function onChatCompletionPromptReady(data) {
             recentMessages: chatForTurn,
         });
 
-        const presetInfo = getPresetStatus();
         const res = applyCadenceToPromptMessages(data.chat, {
             zoneA,
             zoneC,
@@ -1226,6 +1288,7 @@ function onChatCompletionPromptReady(data) {
 
         if (res.applied) {
             lastTurnApplied = true;
+            lastTurnWasImpersonate = false;
             lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
             lastPacerStatus = { ...pacerRes };
             lastAdaptiveReasoning = adaptiveRes;
@@ -1237,6 +1300,7 @@ function onChatCompletionPromptReady(data) {
                 hudEnabled: hud.schema.enabled,
                 adaptiveEffort: adaptiveRes.effort,
                 swipeBoost: swipeCtx.swipeBoost,
+                isImpersonate: false,
             };
             // Consume one-shot OOC retry overrides once applied to a real send
             forceAdultFrameNextTurn = false;
@@ -1285,6 +1349,7 @@ function onChatCompletionPromptReady(data) {
         } else {
             // Guard yielded: keep clean yielded state without leaking unapplied Anti-Rut / Reasoning / Pacer
             lastTurnApplied = false;
+            lastTurnWasImpersonate = false;
             pendingSamplingTurn = null;
             lastAntiRut = {
                 status: 'yielded',
@@ -1350,7 +1415,8 @@ function onChatCompletionSettingsReady(data) {
         // Guard against unrelated background generateRaw() calls (Ouroboros, Memory Hub, Slop Guard, Pre-Flight)
         if (makePromptAnchor(data.messages) !== pendingSamplingTurn.anchor) return;
 
-        const { resolved, hudEnabled, adaptiveEffort, swipeBoost } = pendingSamplingTurn;
+        const { resolved, hudEnabled, adaptiveEffort, swipeBoost, isImpersonate: turnIsImpersonate } = pendingSamplingTurn;
+        const isImpersonate = Boolean(turnIsImpersonate) || currentGenType === 'impersonate' || data?.type === 'impersonate';
         pendingSamplingTurn = null;
 
         const liveModel = String(data.model || currentModelName() || '');
@@ -1369,9 +1435,9 @@ function onChatCompletionSettingsReady(data) {
             variant,
             length: resolved.effective.length,
             overrides: s.modelSampling,
-            hudEnabled,
-            effortOverride: adaptiveEffort || '',
-            swipeBoost: swipeBoost || 0,
+            hudEnabled: isImpersonate ? false : hudEnabled,
+            effortOverride: isImpersonate ? '' : (adaptiveEffort || ''),
+            swipeBoost: isImpersonate ? 0 : (swipeBoost || 0),
         });
         if (applied.applied) {
             const famTag = applied.variant ? `${applied.family}(${applied.variant})` : applied.family;
@@ -1388,11 +1454,14 @@ function onMessageReceived() {
     if (genQuiet) return;
     isGenerating = false;
     liveStreamRaw = '';
+    const wasImpersonateTurn = lastTurnWasImpersonate;
+    const wasCadenceTurn = isCadenceActiveOnPreset() && lastTurnApplied && !wasImpersonateTurn;
+    lastTurnApplied = false;
+    lastTurnWasImpersonate = false;
+    if (wasImpersonateTurn) return;
+
     ensureChatMaskObserver();
     scheduleFinalHudMask();
-
-    const wasCadenceTurn = isCadenceActiveOnPreset() && lastTurnApplied;
-    lastTurnApplied = false;
 
     if (wasCadenceTurn) {
         // Bounce one-shot deepThinkNext back to false after a real Cadence reply
@@ -1706,12 +1775,11 @@ function init() {
                 genQuiet = type === 'quiet';
                 currentGenType = String(type || 'normal');
                 liveStreamRaw = '';
+                lastTurnWasImpersonate = currentGenType === 'impersonate';
                 if (!genQuiet) {
                     isGenerating = true;
                     lastTurnApplied = false;
-                    ensureChatMaskObserver();
-
-                    // Intercept Regenerate / Swipe on an OOC refusal message to strip OOC corpse & arm Adult Frame
+                    if (!lastTurnWasImpersonate) ensureChatMaskObserver();
                     const s = getSettings();
                     if (s.enabled && s.oocGuard && isCadenceActiveOnPreset() && (currentGenType === 'regenerate' || currentGenType === 'swipe')) {
                         const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
@@ -1739,29 +1807,33 @@ function init() {
         }
         if (E.STREAM_TOKEN_RECEIVED) {
             eventSource.on(E.STREAM_TOKEN_RECEIVED, text => {
-                if (genQuiet) return;
+                if (genQuiet || currentGenType === 'impersonate') return;
                 if (typeof text === 'string') liveStreamRaw = text;
                 maskVisibleChatMessages({ streaming: true, onlyLast: true });
             });
         }
         if (E.GENERATION_ENDED) {
             eventSource.on(E.GENERATION_ENDED, () => {
+                const wasImpersonate = lastTurnWasImpersonate || currentGenType === 'impersonate';
                 genQuiet = false;
                 isGenerating = false;
                 currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
-                scheduleFinalHudMask();
+                lastTurnWasImpersonate = false;
+                if (!wasImpersonate) scheduleFinalHudMask();
             });
         }
         if (E.GENERATION_STOPPED) {
             eventSource.on(E.GENERATION_STOPPED, () => {
+                const wasImpersonate = lastTurnWasImpersonate || currentGenType === 'impersonate';
                 genQuiet = false;
                 isGenerating = false;
                 currentGenType = '';
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
-                scheduleFinalHudMask();
+                lastTurnWasImpersonate = false;
+                if (!wasImpersonate) scheduleFinalHudMask();
             });
         }
         if (E.CHAT_COMPLETION_PROMPT_READY) {
@@ -1814,6 +1886,7 @@ function init() {
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
                 lastTurnApplied = false;
+                lastTurnWasImpersonate = false;
                 forceAdultFrameNextTurn = false;
                 forceIntimateRetryNextTurn = false;
                 lastOocRefusal = null;
