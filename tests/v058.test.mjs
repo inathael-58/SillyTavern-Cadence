@@ -193,7 +193,6 @@ test('v0.5.8 composeZoneA and composeZoneC injection matrix across all 5 rawLang
 test('v0.5.8 release parity check (manifest.json, package.json, lib.js)', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.5.8');
-    assert.equal(manifest.version, '0.5.8');
-    assert.equal(pkg.version, '0.5.8');
+    assert.equal(manifest.version, VERSION);
+    assert.equal(pkg.version, VERSION);
 });

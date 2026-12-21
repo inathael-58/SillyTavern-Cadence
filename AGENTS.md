@@ -1,12 +1,12 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.8** · default branch `main` · handoff written 2026-12-21.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.9** · default branch `main` · handoff written 2026-12-21.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
 ## What it does
 
-Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT_COMPLETION_PROMPT_READY` composer + `CHAT_COMPLETION_SETTINGS_READY` per-model Auto-Sampling) for Thai roleplay & long-form fiction. Ships all 3 phases + v0.4.0 Standalone-First upgrades: Cache-First 3-zone prompt composition, Core Prompt 80% with Earned Callbacks, 5-family Model Adapter 20% + `gemini-4-helium` variant swap + Flash-tier patch + Zone C gate, Multi-Model Adaptive Reasoning (3 tiers + genre floor + turn complexity + One-Shot `คิดลึก` + Strategic Intimacy), expanded Thai length ceilings & `max_tokens` (6144/8192/12288), Adult Fiction Frame (`adultFrame` toggle + Cooperative Handshake + CoT Literary Craft Steering), OOC Refusal Guard (strict AI-signature detector + 1-tap clean retry + Regen/Swipe corpse cleanup), Clean Swipe Timeline + Fresh Swipe Divergence (3 lenses + opening anti-clone + Claude-safe temp micro-boost), Standalone Auto-Pacer (`pacer.js` 3-stage drip clock + Calm-Streak Heartbeat + Timeline Rollback + Blind Surprise Mode + Auto-Yield to Ouroboros), Thai Prose Guard (with Pronoun & Register Lock), Raw Language 5-level toggle (`rawLanguage`), 3-tier toggle cascade (`Global -> Bot -> Chat`), customizable 5-state Beat Mode launcher (6 shapes, 4 surfaces, adaptive `float-colors.js`, 4s idle dim), Composable `<hud>` (4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, redesigned `#cad_hud` Bottom Sheet with swipe-down dismiss & 5 crafted Day/Night HUD themes), Thai-tuned 6-rule Anti-Rut Detector with Slop Guard Nudge Budget & AYC bypass, Local Coverage Meter + AI Pre-Flight Profiler (with spoiler-free `world_fabric`), 3×3 AI Opposition Generator, cache-safe Impersonate turn support, and `globalThis.Cadence` bridge.
+Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT_COMPLETION_PROMPT_READY` composer + `CHAT_COMPLETION_SETTINGS_READY` per-model Auto-Sampling) for Thai roleplay & long-form fiction. Ships all 3 phases + v0.4.0 Standalone-First upgrades: Cache-First 3-zone prompt composition, Core Prompt 80% with Earned Callbacks, lean Anti-Slop sensory & Natural NPC Naming guardrails, 5-family Model Adapter 20% + `gemini-4-helium` variant swap + Flash-tier patch + Zone C gate, Multi-Model Adaptive Reasoning (3 tiers + genre floor + turn complexity + One-Shot `คิดลึก` + Strategic Intimacy), expanded Thai length ceilings & `max_tokens` (6144/8192/12288), Adult Fiction Frame (`adultFrame` toggle + Cooperative Handshake + CoT Literary Craft Steering), OOC Refusal Guard (strict AI-signature detector + 1-tap clean retry + Regen/Swipe corpse cleanup), Clean Swipe Timeline + Fresh Swipe Divergence (3 lenses + opening anti-clone + Claude-safe temp micro-boost), Standalone Auto-Pacer (`pacer.js` 3-stage drip clock + Calm-Streak Heartbeat + Timeline Rollback + Blind Surprise Mode + Auto-Yield to Ouroboros), Thai Prose Guard (with Pronoun & Register Lock), Raw Language 5-level toggle (`rawLanguage`), 3-tier toggle cascade (`Global -> Bot -> Chat`), customizable 5-state Beat Mode launcher (6 shapes, 4 surfaces, adaptive `float-colors.js`, 4s idle dim), Composable `<hud>` (4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, redesigned `#cad_hud` Bottom Sheet with swipe-down dismiss & 5 crafted Day/Night HUD themes), Thai-tuned 6-rule Anti-Rut Detector with Slop Guard Nudge Budget & AYC bypass, Local Coverage Meter + AI Pre-Flight Profiler (with spoiler-free `world_fabric`), 3×3 AI Opposition Generator, cache-safe Impersonate turn support, and `globalThis.Cadence` bridge.
 
 ## Where its data lives
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.8"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.9"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Lexical Rotation / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
@@ -46,7 +46,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -74,6 +74,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-21 Add lean Anti-Slop prose (`Fresh Sensory Details`) and `Natural NPC Naming` guardrails in `CORE_PROMPT` and `buildOppositionPrompts()` (0.5.9)
 - 2026-12-21 Add 3-tier `rawLanguage` (`ความดิบของภาษา`) 5-level toggle (`card`/`heated`/`intimate`/`raw`/`unfiltered`) with Zone A/C anti-drift gates and Thai `Pronoun & Register Lock` in `THAI_PROSE_GUARD` (0.5.8)
 - 2026-12-21 Add cache-safe Impersonate turn support via Zone C temporary override (`IMPERSONATE_OVERRIDE_PROMPT`, `composeImpersonateZoneC`) with zero side-effects on one-shots, Pacer, Anti-Rut, HUD, and OOC Guard (0.5.7)
 - 2026-12-20 Add spoiler-free `world_fabric` to Pre-Flight Round 1 + World tab editor, and expose `globalThis.Cadence.getWorldContext` / `openPreflight` / `stripBotCodeNoise` + `cadence:preflight_saved` event for Persona Weaver (0.5.6)
