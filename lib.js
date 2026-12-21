@@ -55,7 +55,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.5';
+export const VERSION = '0.5.6';
 export const INHERIT = 'inherit';
 
 /**
@@ -327,6 +327,13 @@ export const DEFAULT_GROUNDING = Object.freeze({
     logic_boundaries: '',
 });
 
+export const DEFAULT_WORLD_FABRIC = Object.freeze({
+    card_kind: 'character', // 'character' | 'world'
+    social_strata: '',
+    culture_naming: '',
+    protagonist_hooks: '',
+});
+
 export const DEFAULT_OPPOSITION = Object.freeze({
     kind: 'person',     // person | faction | situation
     depth: 'surface',   // surface | active | hidden
@@ -468,6 +475,16 @@ export function sanitizeGrounding(raw) {
     };
 }
 
+export function sanitizeWorldFabric(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+        card_kind: src.card_kind === 'world' ? 'world' : 'character',
+        social_strata: String(src.social_strata ?? ''),
+        culture_naming: String(src.culture_naming ?? ''),
+        protagonist_hooks: String(src.protagonist_hooks ?? ''),
+    };
+}
+
 export function sanitizeOpposition(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const kind = ['person', 'faction', 'situation'].includes(src.kind) ? src.kind : 'person';
@@ -503,6 +520,7 @@ export function sanitizeBotEntry(raw) {
     return {
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: sanitizeGrounding(src.grounding),
+        worldFabric: sanitizeWorldFabric(src.worldFabric),
         opposition: sanitizeOpposition(src.opposition),
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: Boolean(src.hudForceEnable),
@@ -523,6 +541,7 @@ export function sanitizeChatMeta(raw) {
         deepThinkNext: Boolean(src.deepThinkNext),
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: src.grounding ? sanitizeGrounding(src.grounding) : null,
+        worldFabric: src.worldFabric ? sanitizeWorldFabric(src.worldFabric) : null,
         opposition: src.opposition ? sanitizeOpposition(src.opposition) : null,
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: typeof src.hudForceEnable === 'boolean' ? src.hudForceEnable : null,
@@ -691,7 +710,7 @@ export function resolveEffectiveConfig({ global: globalLayer, bot: botLayer, cha
     };
 }
 
-/** Resolves effective World Grounding (Chat override field-by-field over Bot grounding). */
+/** Resolves effective World Grounding & World Fabric (Chat override field-by-field over Bot). */
 export function resolveWorldData(botEntry, chatMeta) {
     const bg = sanitizeGrounding(botEntry?.grounding);
     const cg = chatMeta?.grounding ? sanitizeGrounding(chatMeta.grounding) : null;
@@ -702,12 +721,79 @@ export function resolveWorldData(botEntry, chatMeta) {
         logic_boundaries: (cg?.logic_boundaries || '').trim() || bg.logic_boundaries,
     };
 
+    const bw = sanitizeWorldFabric(botEntry?.worldFabric);
+    const cw = chatMeta?.worldFabric ? sanitizeWorldFabric(chatMeta.worldFabric) : null;
+    const hasChatFabric = Boolean(cw && (
+        cw.card_kind === 'world'
+        || cw.social_strata.trim()
+        || cw.culture_naming.trim()
+        || cw.protagonist_hooks.trim()
+    ));
+    const worldFabric = {
+        card_kind: hasChatFabric ? cw.card_kind : bw.card_kind,
+        social_strata: (cw?.social_strata || '').trim() || bw.social_strata,
+        culture_naming: (cw?.culture_naming || '').trim() || bw.culture_naming,
+        protagonist_hooks: (cw?.protagonist_hooks || '').trim() || bw.protagonist_hooks,
+    };
+
     const bo = sanitizeOpposition(botEntry?.opposition);
     const co = chatMeta?.opposition ? sanitizeOpposition(chatMeta.opposition) : null;
     const hasChatOpp = co && (co.zone_a_text.trim() || co.ouroboros_seed_en.trim());
     const opposition = hasChatOpp ? co : bo;
 
-    return { grounding, opposition };
+    return { grounding, worldFabric, opposition };
+}
+
+export const resolveEffectiveWorld = resolveWorldData;
+
+/**
+ * Builds the spoiler-safe public world-context payload exposed via globalThis.Cadence.getWorldContext().
+ * Strict invariant: NEVER includes ouroboros_seed_en, and sets oppositionSurface to '' when depth === 'hidden'.
+ */
+export function buildPublicWorldContext({ botKey = '', botName = '', resolved = null, world = null, tags = [] } = {}) {
+    const grounding = sanitizeGrounding(world?.grounding);
+    const worldFabric = sanitizeWorldFabric(world?.worldFabric);
+    const opposition = sanitizeOpposition(world?.opposition);
+
+    const hasPreflight = Boolean(
+        grounding.theme_tone.trim()
+        || grounding.period_era.trim()
+        || grounding.setting.trim()
+        || grounding.logic_boundaries.trim()
+        || worldFabric.social_strata.trim()
+        || worldFabric.culture_naming.trim()
+        || worldFabric.protagonist_hooks.trim(),
+    );
+
+    const cardKind = worldFabric.card_kind === 'world' ? 'world' : 'character';
+
+    return {
+        schemaVersion: 1,
+        botKey: String(botKey || ''),
+        botName: String(botName || ''),
+        hasPreflight,
+        cardKind,
+        grounding: {
+            theme_tone: grounding.theme_tone || '',
+            period_era: grounding.period_era || '',
+            setting: grounding.setting || '',
+            logic_boundaries: grounding.logic_boundaries || '',
+        },
+        worldFabric: {
+            card_kind: cardKind,
+            social_strata: worldFabric.social_strata || '',
+            culture_naming: worldFabric.culture_naming || '',
+            protagonist_hooks: worldFabric.protagonist_hooks || '',
+        },
+        toggles: {
+            writingStyle: resolved?.effective?.writingStyle || 'card',
+            resistance: resolved?.effective?.resistance || 'card',
+            pov: resolved?.effective?.pov || 'card',
+            hudTheme: resolved?.effective?.hudTheme || DEFAULT_HUD_THEME,
+        },
+        tags: Array.isArray(tags) ? [...tags] : [],
+        oppositionSurface: opposition.depth === 'hidden' ? '' : (opposition.zone_a_text || ''),
+    };
 }
 
 /**

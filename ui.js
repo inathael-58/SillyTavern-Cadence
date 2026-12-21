@@ -16,6 +16,8 @@ import {
     composeZoneC,
     exportConfigBundle,
     importConfigBundle,
+    DEFAULT_WORLD_FABRIC,
+    sanitizeWorldFabric,
     sanitizeBotEntry,
     sanitizeChatMeta,
     sanitizeHudCustom,
@@ -1354,7 +1356,14 @@ export function openOverlay(tab, subView = null) {
 
         // Force live preset inspection every time the panel opens (TauriTavern / profile switch safe)
         H.getPresetStatus?.();
-        safeRenderOverlay();
+        if (activeSubView === 'preflight') {
+            preflightState.error = '';
+            preflightState.loadingScan = true;
+            safeRenderOverlay();
+            refreshLocalPreScan();
+        } else {
+            safeRenderOverlay();
+        }
     } catch (err) {
         document.getElementById(OVERLAY_ID)?.remove();
         H.diagnostics?.reportError('เปิดแผง Cadence ไม่ได้', err);
@@ -2141,11 +2150,23 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         ? (chatMeta?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' })
         : (botEntry?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' });
 
+    const editFabric = activeScope === 'chat'
+        ? (chatMeta?.worldFabric ? sanitizeWorldFabric(chatMeta.worldFabric) : { ...DEFAULT_WORLD_FABRIC })
+        : (botEntry?.worldFabric ? sanitizeWorldFabric(botEntry.worldFabric) : { ...DEFAULT_WORLD_FABRIC });
+
+    const hasAnyFabric = Boolean(
+        editFabric.card_kind === 'world'
+        || editFabric.social_strata
+        || editFabric.culture_naming
+        || editFabric.protagonist_hooks,
+    );
+
     const hasAnyGrounding = Boolean(
         editGrounding.theme_tone
         || editGrounding.period_era
         || editGrounding.setting
-        || editGrounding.logic_boundaries,
+        || editGrounding.logic_boundaries
+        || hasAnyFabric,
     );
 
     const wgClearHtml = worldClearConfirm
@@ -2276,6 +2297,26 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
                     <label class="cad-form-label" for="cad_wg_logic">ขอบเขตตรรกะและกฎโลก (Logic & Boundaries)</label>
                     <textarea id="cad_wg_logic" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.grounding.logic_boundaries ? `ตามบอท: ${world.grounding.logic_boundaries}` : 'สิ่งที่ทำได้/ห้ามหลุดกรอบ เช่น ไม่มีเวทมนตร์ หรือค่าตอบแทนของพลัง')}">${esc(editGrounding.logic_boundaries)}</textarea>
                 </div>
+                <details class="cad-details"${hasAnyFabric ? ' open' : ''}>
+                    <summary>รายละเอียดโลกเสริม (World Fabric · ปลอดสปอยล์)</summary>
+                    <div class="cad-form-grid">
+                        <div class="cad-row">
+                            <label class="cad-label" for="cad_wf_kind">ประเภทการ์ด</label>
+                            <select id="cad_wf_kind" class="text_pole cad-select">
+                                <option value="character"${editFabric.card_kind !== 'world' ? ' selected' : ''}>ตัวละครเดี่ยว</option>
+                                <option value="world"${editFabric.card_kind === 'world' ? ' selected' : ''}>การ์ดโลก·ผู้บรรยาย</option>
+                            </select>
+                        </div>
+                        <label class="cad-form-label" for="cad_wf_strata">ชนชั้น·ฝ่าย·อาชีพ (Social Strata)</label>
+                        <textarea id="cad_wf_strata" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.worldFabric?.social_strata ? `ตามบอท: ${world.worldFabric.social_strata}` : 'ฝ่าย กิลด์ ชนชั้น ยศ หรืออาชีพหลักในโลกนี้')}">${esc(editFabric.social_strata)}</textarea>
+
+                        <label class="cad-form-label" for="cad_wf_culture">วัฒนธรรม·การตั้งชื่อ (Culture &amp; Naming)</label>
+                        <textarea id="cad_wf_culture" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.worldFabric?.culture_naming ? `ตามบอท: ${world.worldFabric.culture_naming}` : 'รากวัฒนธรรม คำเรียกขาน ขนบธรรมเนียม และแนวตั้งชื่อ')}">${esc(editFabric.culture_naming)}</textarea>
+
+                        <label class="cad-form-label" for="cad_wf_hooks">บทบาทที่ {{user}} เข้ากับโลกนี้ได้ (Protagonist Hooks)</label>
+                        <textarea id="cad_wf_hooks" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.worldFabric?.protagonist_hooks ? `ตามบอท: ${world.worldFabric.protagonist_hooks}` : 'ตำแหน่งหรือบทบาทที่ {{user}} สอดแทรกเข้าโลกนี้ได้กลมกลืน')}">${esc(editFabric.protagonist_hooks)}</textarea>
+                    </div>
+                </details>
                 ${wgClearHtml}
             </div>
 
@@ -2361,6 +2402,12 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             setting: body.querySelector('#cad_wg_setting')?.value.trim() || '',
             logic_boundaries: body.querySelector('#cad_wg_logic')?.value.trim() || '',
         };
+        const nextWorldFabric = sanitizeWorldFabric({
+            card_kind: body.querySelector('#cad_wf_kind')?.value || 'character',
+            social_strata: body.querySelector('#cad_wf_strata')?.value.trim() || '',
+            culture_naming: body.querySelector('#cad_wf_culture')?.value.trim() || '',
+            protagonist_hooks: body.querySelector('#cad_wf_hooks')?.value.trim() || '',
+        });
         const nextDepth = depthSel?.value || 'surface';
         const seedInput = body.querySelector('#cad_opp_seed');
         const nextOpp = {
@@ -2376,15 +2423,18 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         if (activeScope === 'bot') {
             const entry = H.getBotEntry(bot.key, { create: true }) || sanitizeBotEntry({});
             entry.grounding = nextGrounding;
+            entry.worldFabric = nextWorldFabric;
             entry.opposition = nextOpp;
             H.saveSettings();
         } else if (activeScope === 'chat') {
             const cm = H.getChatMeta({ create: true }) || sanitizeChatMeta({});
             cm.grounding = nextGrounding;
+            cm.worldFabric = nextWorldFabric;
             cm.opposition = nextOpp;
             H.saveChatMeta();
         }
         H.emitOppositionUpdated?.(nextOpp);
+        H.emitPreflightSaved?.(bot.key);
         refreshUI();
         globalThis.toastr?.success('บันทึกข้อมูลโลกและฝ่ายตรงข้ามแล้ว', 'Cadence', { timeOut: 1800 });
     });
@@ -2422,15 +2472,18 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             const cm = H.getChatMeta({ create: true });
             if (cm) {
                 cm.grounding = null;
+                cm.worldFabric = null;
                 H.saveChatMeta();
             }
             toastMsg = 'ล้างค่าทับ World Grounding ของแชทนี้แล้ว (กลับไปใช้ค่าของบอท)';
         } else if (bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true }) || sanitizeBotEntry({});
             entry.grounding = { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' };
+            entry.worldFabric = { ...DEFAULT_WORLD_FABRIC };
             H.saveSettings();
         }
         worldClearConfirm = false;
+        H.emitPreflightSaved?.(bot.key);
         refreshUI();
         globalThis.toastr?.success(toastMsg, 'Cadence', { timeOut: 2200 });
     });
@@ -2500,7 +2553,7 @@ function renderPreflightSubView(body, { s, bot }) {
             <div class="cad-section-title"></div>
             <label class="cad-check-row">
                 <input type="checkbox" id="cad_pf_pick_grounding" ${preflightState.pickGrounding ? 'checked' : ''}>
-                <span><b>World Grounding 4 ช่อง (ปลอดสปอยล์)</b></span>
+                <span><b>World Grounding &amp; World Fabric (ปลอดสปอยล์)</b></span>
             </label>
             <div class="cad-form-grid">
                 <label class="cad-form-label" for="cad_pf_wg_tone">ธีม/โทน</label>
@@ -2511,6 +2564,19 @@ function renderPreflightSubView(body, { s, bot }) {
                 <textarea id="cad_pf_wg_setting" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-grounding="setting">${esc(res.grounding.setting || '')}</textarea>
                 <label class="cad-form-label" for="cad_pf_wg_logic">กฎโลก</label>
                 <textarea id="cad_pf_wg_logic" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-grounding="logic_boundaries">${esc(res.grounding.logic_boundaries || '')}</textarea>
+                <div class="cad-row">
+                    <label class="cad-label" for="cad_pf_wf_kind">ประเภทการ์ด</label>
+                    <select id="cad_pf_wf_kind" class="text_pole cad-select" data-cad-pf-fabric="card_kind">
+                        <option value="character"${(res.world_fabric?.card_kind || 'character') !== 'world' ? ' selected' : ''}>ตัวละครเดี่ยว</option>
+                        <option value="world"${res.world_fabric?.card_kind === 'world' ? ' selected' : ''}>การ์ดโลก·ผู้บรรยาย</option>
+                    </select>
+                </div>
+                <label class="cad-form-label" for="cad_pf_wf_strata">ชนชั้น·ฝ่าย·อาชีพ</label>
+                <textarea id="cad_pf_wf_strata" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-fabric="social_strata">${esc(res.world_fabric?.social_strata || '')}</textarea>
+                <label class="cad-form-label" for="cad_pf_wf_culture">วัฒนธรรม·การตั้งชื่อ</label>
+                <textarea id="cad_pf_wf_culture" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-fabric="culture_naming">${esc(res.world_fabric?.culture_naming || '')}</textarea>
+                <label class="cad-form-label" for="cad_pf_wf_hooks">บทบาทที่ {{user}} เข้ากับโลกนี้ได้</label>
+                <textarea id="cad_pf_wf_hooks" class="text_pole cad-textarea cad-autogrow" rows="2" data-cad-pf-fabric="protagonist_hooks">${esc(res.world_fabric?.protagonist_hooks || '')}</textarea>
             </div>
 
             <div class="cad-section-title"></div>
@@ -2651,6 +2717,19 @@ function renderPreflightSubView(body, { s, bot }) {
         });
     });
 
+    body.querySelectorAll('[data-cad-pf-fabric]').forEach(el => {
+        const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+        el.addEventListener(ev, e => {
+            const field = e.target.getAttribute('data-cad-pf-fabric');
+            if (field && preflightState.result) {
+                if (!preflightState.result.world_fabric) {
+                    preflightState.result.world_fabric = { ...DEFAULT_WORLD_FABRIC };
+                }
+                preflightState.result.world_fabric[field] = e.target.value;
+            }
+        });
+    });
+
     body.querySelector('#cad_pf_apply_btn')?.addEventListener('click', async e => {
         e.preventDefault();
         const r = preflightState.result;
@@ -2662,17 +2741,29 @@ function renderPreflightSubView(body, { s, bot }) {
             setting: String(r.grounding?.setting ?? '').trim(),
             logic_boundaries: String(r.grounding?.logic_boundaries ?? '').trim(),
         };
+        const nextWorldFabric = sanitizeWorldFabric({
+            card_kind: r.world_fabric?.card_kind || 'character',
+            social_strata: String(r.world_fabric?.social_strata ?? '').trim(),
+            culture_naming: String(r.world_fabric?.culture_naming ?? '').trim(),
+            protagonist_hooks: String(r.world_fabric?.protagonist_hooks ?? '').trim(),
+        });
 
         const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
         if (targetScope === 'bot' && bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true });
             if (preflightState.pickToggles) Object.assign(entry.toggles, r.toggles);
-            if (preflightState.pickGrounding) entry.grounding = nextGrounding;
+            if (preflightState.pickGrounding) {
+                entry.grounding = nextGrounding;
+                entry.worldFabric = nextWorldFabric;
+            }
             H.saveSettings();
         } else if (targetScope === 'chat') {
             const cm = H.getChatMeta({ create: true });
             if (preflightState.pickToggles) Object.assign(cm.toggles, r.toggles);
-            if (preflightState.pickGrounding) cm.grounding = nextGrounding;
+            if (preflightState.pickGrounding) {
+                cm.grounding = nextGrounding;
+                cm.worldFabric = nextWorldFabric;
+            }
             H.saveChatMeta();
         }
 
@@ -2680,6 +2771,7 @@ function renderPreflightSubView(body, { s, bot }) {
             await H.applyCardTagChanges(r.tags, []);
         }
 
+        H.emitPreflightSaved?.(bot.key);
         activeSubView = null;
         refreshUI();
         globalThis.toastr?.success('บันทึกผลวิเคราะห์ Pre-Flight แล้ว', 'Cadence', { timeOut: 2000 });

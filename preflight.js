@@ -3,8 +3,10 @@
  * Zero DOM and zero SillyTavern imports so everything runs under `node --test`.
  */
 
-import { TOGGLE_DEFS, STANDARD_TAGS, isValidToggleValue } from './lib.js';
+import { TOGGLE_DEFS, STANDARD_TAGS, DEFAULT_WORLD_FABRIC, isValidToggleValue } from './lib.js';
 import { stripThinkingBlocks } from './hud.js';
+
+export { DEFAULT_WORLD_FABRIC };
 
 export const SCAN_SCOPES = Object.freeze([
     { id: 'core', label: 'แกนหลัก', hint: 'การ์ด + Greeting + Constant Lore (ประหยัดและเร็ว)' },
@@ -216,6 +218,19 @@ export function sanitizeGroundingField(raw) {
 }
 
 /**
+ * Sanitizes spoiler-free world_fabric fields from Pre-Flight Round 1.
+ */
+export function sanitizeWorldFabric(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+        card_kind: src.card_kind === 'world' ? 'world' : 'character',
+        social_strata: sanitizeGroundingField(src.social_strata),
+        culture_naming: sanitizeGroundingField(src.culture_naming),
+        protagonist_hooks: sanitizeGroundingField(src.protagonist_hooks),
+    };
+}
+
+/**
  * Builds API Round 1 (Pre-Flight Profiler) system + user prompts.
  */
 export function buildPreflightPrompts(scanPacket) {
@@ -238,15 +253,22 @@ Read the character card and lore packet carefully and return ONLY one valid JSON
     "setting": "Concise English main starting setting and social atmosphere (1-2 short lines; keep Thai proper nouns in parentheses if present)",
     "logic_boundaries": "Concise English world rules, power limits, or realism constraints (1-2 short lines; keep Thai proper nouns in parentheses if present)"
   },
+  "world_fabric": {
+    "card_kind": "character" | "world",
+    "social_strata": "Concise English list of real factions, classes, guilds, ranks, or occupations in this world (1-2 short lines, spoiler-free)",
+    "culture_naming": "Concise English cultural roots, forms of address, customs, and naming conventions (1-2 short lines)",
+    "protagonist_hooks": "Concise English organic roles, social niches, or starting positions where {{user}} fits naturally in this world (1-2 short lines, spoiler-free)"
+  },
   "tags": ["1 to 3 core genre/theme tags chosen STRICTLY from: ${tagList} (add \"Status\" whenever hudBundle is \"romance\" or \"rpg\" or the card uses a status/affection panel)"],
   "opposition_status": "found" | "weak" | "none",
   "opposition_note_th": "Short 1-sentence Thai note on whether a concrete antagonist/conflict exists"
 }
 CRITICAL RULES:
-- Write all "grounding" values in concise English so they blend seamlessly with Zone A, preserving Thai proper nouns/titles in parentheses when present in the card.
-- Never use em-dashes (U+2014) or semicolons (;) inside "grounding" values.
+- Write all "grounding" and "world_fabric" values in concise English so they blend seamlessly with Zone A, preserving Thai proper nouns/titles in parentheses when present in the card.
+- Never use em-dashes (U+2014) or semicolons (;) inside "grounding" or "world_fabric" values.
 - Always refer to the protagonist as {{user}}, never write "ผู้เล่น" or "the player".
-- Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding". Keep grounding strictly spoiler-free and surface-level.
+- Never leak hidden plot twists, secret identities, or spoilers from Keyword Lore into "grounding" or "world_fabric". Keep both strictly spoiler-free and surface-level.
+- In "world_fabric", set "card_kind" to "world" for world/narrator/multi-character RPG cards, and "character" for single-character bot cards.
 - Choose "tags" strictly from the allowed ${STANDARD_TAGS.length} names.
 - Whenever "hudBundle" is "romance" or "rpg" (or the card tracks status/affection values), include "Status" in "tags" so Memory Hub tracks latest status values cleanly.
 - Choose "novel" as the baseline "length" for general Thai novel/roleplay bots; pick "flow" or "compact" only for bots designed specifically for short, rapid chat banter.
@@ -291,6 +313,10 @@ export function parsePreflightResponse(raw) {
         logic_boundaries: sanitizeGroundingField(g.logic_boundaries),
     };
 
+    const world_fabric = obj.world_fabric && typeof obj.world_fabric === 'object'
+        ? sanitizeWorldFabric(obj.world_fabric)
+        : { ...DEFAULT_WORLD_FABRIC };
+
     const tags = [];
     let hasStatus = false;
     if (Array.isArray(obj.tags)) {
@@ -317,6 +343,7 @@ export function parsePreflightResponse(raw) {
         toggles,
         reason_th: String(obj.reason_th ?? '').trim(),
         grounding,
+        world_fabric,
         tags,
         opposition_status: oppStatus,
         opposition_note_th: String(obj.opposition_note_th ?? '').trim(),
