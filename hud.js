@@ -788,3 +788,153 @@ export function detectBuiltinHudEngine({ char, chat } = {}) {
 
     return { detected: false, reason: '' };
 }
+
+/**
+ * TauriTavern ChatSurface v1 integration helpers (pure logic, zero DOM/ST imports).
+ * Enables zero-flash synchronous HUD masking under TauriTavern's virtualized ChatSurface
+ * while falling back cleanly on upstream SillyTavern or late registration failures.
+ */
+export const CHAT_SURFACE_PARTICIPANT_ID = 'cadence/hud-mask';
+
+export function detectTauriChatSurface(win = globalThis) {
+    const tauri = win?.__TAURITAVERN__ ?? null;
+    const isTauriTavern = Boolean(tauri && typeof tauri === 'object');
+    const surface = tauri?.api?.chatSurface ?? null;
+    if (!surface || typeof surface !== 'object') {
+        return {
+            isTauriTavern,
+            available: false,
+            managedOwnershipRequired: false,
+            surface: null,
+        };
+    }
+
+    let managedOwnershipRequired = false;
+    if (typeof surface.isManagedOwnershipRequired === 'function') {
+        try {
+            managedOwnershipRequired = surface.isManagedOwnershipRequired() === true;
+        } catch {
+            managedOwnershipRequired = false;
+        }
+    }
+
+    return {
+        isTauriTavern,
+        available: true,
+        managedOwnershipRequired,
+        surface,
+    };
+}
+
+export function createChatSurfaceHudParticipant({
+    getRawText,
+    shouldSkip,
+    maskElement,
+    id = CHAT_SURFACE_PARTICIPANT_ID,
+} = {}) {
+    const runSyncMask = payload => {
+        if (!payload || typeof payload !== 'object') return;
+        const content = payload.content;
+        if (!content) return;
+        const mesid = payload.mesid;
+        if (typeof shouldSkip === 'function' && shouldSkip(mesid, payload)) return;
+        const rawText = typeof getRawText === 'function' ? String(getRawText(mesid, payload) ?? '') : '';
+        if (typeof maskElement === 'function') {
+            maskElement(content, { streaming: false, rawText });
+        }
+    };
+
+    return {
+        id,
+        protocolVersion: 1,
+        prepareContent(payload) {
+            runSyncMask(payload);
+        },
+        didCommitContent(payload) {
+            runSyncMask(payload);
+        },
+    };
+}
+
+export function registerChatSurfaceHudParticipant({
+    win = globalThis,
+    getRawText,
+    shouldSkip,
+    maskElement,
+    id = CHAT_SURFACE_PARTICIPANT_ID,
+} = {}) {
+    const detected = detectTauriChatSurface(win);
+    if (!detected.available) {
+        return {
+            registered: false,
+            reason: 'unavailable',
+            isTauriTavern: detected.isTauriTavern,
+            managedOwnershipRequired: false,
+            participant: null,
+            dispose: null,
+            error: null,
+        };
+    }
+    if (!detected.managedOwnershipRequired) {
+        return {
+            registered: false,
+            reason: 'not_required',
+            isTauriTavern: detected.isTauriTavern,
+            managedOwnershipRequired: false,
+            participant: null,
+            dispose: null,
+            error: null,
+        };
+    }
+    if (typeof detected.surface.registerParticipant !== 'function') {
+        return {
+            registered: false,
+            reason: 'no_register_fn',
+            isTauriTavern: detected.isTauriTavern,
+            managedOwnershipRequired: true,
+            participant: null,
+            dispose: null,
+            error: null,
+        };
+    }
+
+    const participant = createChatSurfaceHudParticipant({
+        getRawText,
+        shouldSkip,
+        maskElement,
+        id,
+    });
+
+    try {
+        const handle = detected.surface.registerParticipant(participant);
+        const dispose = typeof handle === 'function'
+            ? handle
+            : (typeof handle?.dispose === 'function' ? () => handle.dispose() : null);
+        return {
+            registered: true,
+            reason: 'registered',
+            isTauriTavern: detected.isTauriTavern,
+            managedOwnershipRequired: true,
+            participant,
+            dispose,
+            error: null,
+        };
+    } catch (err) {
+        return {
+            registered: false,
+            reason: 'register_failed',
+            isTauriTavern: detected.isTauriTavern,
+            managedOwnershipRequired: true,
+            participant,
+            dispose: null,
+            error: err,
+        };
+    }
+}
+
+export function shouldAttachVirtualizedScrollFallback({ win = globalThis, chatSurfaceState = null } = {}) {
+    if (chatSurfaceState?.registered) return false;
+    const detected = detectTauriChatSurface(win);
+    return detected.managedOwnershipRequired || detected.isTauriTavern;
+}
+

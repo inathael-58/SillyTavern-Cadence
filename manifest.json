@@ -6,7 +6,10 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Kitima",
-    "version": "0.5.11",
+    "version": "0.5.12",
     "homePage": "https://github.com/inathael-58/SillyTavern-Cadence",
-    "auto_update": false
+    "auto_update": false,
+    "hooks": {
+        "activate": "activate"
+    }
 }

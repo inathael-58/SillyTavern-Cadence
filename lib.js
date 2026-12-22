@@ -58,7 +58,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.11';
+export const VERSION = '0.5.12';
 export const INHERIT = 'inherit';
 
 /**

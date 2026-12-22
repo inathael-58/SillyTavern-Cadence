@@ -49,6 +49,8 @@ import {
     detectBuiltinHudEngine,
     extractHudMaskLines,
     isDomTextPartOfHud,
+    registerChatSurfaceHudParticipant,
+    shouldAttachVirtualizedScrollFallback,
 } from './hud.js';
 import {
     evaluateAntiRut,
@@ -117,10 +119,23 @@ let currentGenType = '';
 let liveStreamRaw = '';
 let chatObserver = null;
 let chatObserverRoot = null;
+let chatParentObserver = null;
+let chatParentObserved = null;
+let chatScrollRoot = null;
+let chatScrollHandler = null;
+let scrollMaskRafId = 0;
 let isMaskingDom = false;
 let maskMicroScheduled = false;
 let maskRafId = 0;
 let maskDelayedTimers = [];
+const maskedElementSigs = new WeakMap();
+let chatSurfaceState = {
+    registered: false,
+    reason: 'uninitialized',
+    managedOwnershipRequired: false,
+    dispose: null,
+    error: null,
+};
 let pendingSamplingTurn = null;
 let lastTurnApplied = false;
 let lastTurnWasImpersonate = false;
@@ -941,7 +956,39 @@ function resolveRawTextForElement(mesTextEl, { streaming = false, isLast = false
     return '';
 }
 
-function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
+function isElementAlreadyMasked(el, rawText) {
+    if (!el || !rawText || !el.childNodes?.length) return false;
+    const prev = maskedElementSigs.get(el);
+    if (!prev) return false;
+    return prev.rawText === rawText
+        && prev.childCount === el.childNodes.length
+        && prev.firstChild === el.firstChild
+        && prev.lastChild === el.lastChild;
+}
+
+function markElementMasked(el, rawText) {
+    if (!el || !rawText || !el.childNodes?.length) return;
+    maskedElementSigs.set(el, {
+        rawText,
+        childCount: el.childNodes.length,
+        firstChild: el.firstChild,
+        lastChild: el.lastChild,
+    });
+}
+
+function maskHudElementSync(el, { streaming = false, rawText = '', force = false } = {}) {
+    if (!el) return;
+    const target = el.classList?.contains?.('mes_text')
+        ? el
+        : (el.querySelector?.('.mes_text') || el);
+    if (!streaming && !force && isElementAlreadyMasked(target, rawText)) return;
+    maskHudInElement(target, { streaming, rawText });
+    if (!streaming) {
+        markElementMasked(target, rawText);
+    }
+}
+
+function maskVisibleChatMessages({ streaming = false, onlyLast = false, force = false } = {}) {
     if (isMaskingDom) return;
     const chatRoot = document.getElementById('chat');
     if (!chatRoot) return;
@@ -953,14 +1000,14 @@ function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
             const last = all[all.length - 1];
             if (last) {
                 const rawText = resolveRawTextForElement(last, { streaming, isLast: true });
-                maskHudInElement(last, { streaming, rawText });
+                maskHudElementSync(last, { streaming, rawText, force });
             }
             return;
         }
         const lastIdx = all.length - 1;
         all.forEach((el, idx) => {
             const rawText = resolveRawTextForElement(el, { streaming, isLast: idx === lastIdx });
-            maskHudInElement(el, { streaming, rawText });
+            maskHudElementSync(el, { streaming, rawText, force });
         });
     } finally {
         isMaskingDom = false;
@@ -974,25 +1021,153 @@ function clearMaskDelayedTimers() {
 
 function scheduleFinalHudMask() {
     clearMaskDelayedTimers();
-    maskVisibleChatMessages({ streaming: false });
+    maskVisibleChatMessages({ streaming: false, force: true });
     if (typeof globalThis.requestAnimationFrame === 'function') {
         globalThis.requestAnimationFrame(() => {
-            maskVisibleChatMessages({ streaming: false });
+            maskVisibleChatMessages({ streaming: false, force: true });
         });
     }
     for (const delay of [180, 550]) {
         const tid = setTimeout(() => {
             maskDelayedTimers = maskDelayedTimers.filter(x => x !== tid);
-            maskVisibleChatMessages({ streaming: false });
+            maskVisibleChatMessages({ streaming: false, force: true });
         }, delay);
         maskDelayedTimers.push(tid);
     }
 }
 
+function resolveRawTextByMesId(mesid) {
+    const idNum = mesid != null && mesid !== '' ? Number(mesid) : NaN;
+    if (!Number.isFinite(idNum)) return '';
+    const msg = ctx().chat?.[idNum];
+    if (!msg || msg.is_user || typeof msg.mes !== 'string') return '';
+    return msg.mes;
+}
+
+function isUserMessageByMesId(mesid, payload) {
+    if (payload?.isUser === true) return true;
+    const idNum = mesid != null && mesid !== '' ? Number(mesid) : NaN;
+    if (!Number.isFinite(idNum)) return false;
+    return ctx().chat?.[idNum]?.is_user === true;
+}
+
+function ensureChatSurfaceParticipant() {
+    if (chatSurfaceState.registered) return chatSurfaceState;
+    const res = registerChatSurfaceHudParticipant({
+        win: globalThis,
+        shouldSkip: isUserMessageByMesId,
+        getRawText: resolveRawTextByMesId,
+        maskElement: (content, opts) => {
+            // Strictly synchronous per TauriTavern ChatSurface v1 contract
+            const prevMasking = isMaskingDom;
+            isMaskingDom = true;
+            try {
+                maskHudElementSync(content, {
+                    streaming: false,
+                    rawText: opts?.rawText || '',
+                });
+            } finally {
+                isMaskingDom = prevMasking;
+            }
+        },
+    });
+    chatSurfaceState = {
+        registered: res.registered,
+        reason: res.reason,
+        managedOwnershipRequired: res.managedOwnershipRequired,
+        dispose: res.dispose,
+        error: res.error,
+    };
+    if (res.registered) {
+        diagnostics?.diag('chatSurface v1 participant registered');
+    } else if (res.reason === 'register_failed') {
+        diagnostics?.diag(`chatSurface v1 registration failed, using scroll fallback: ${res.error?.message || res.error}`);
+    }
+    return chatSurfaceState;
+}
+
+/**
+ * TauriTavern manifest activation hook (`"hooks": { "activate": "activate" }`).
+ * Registers the synchronous ChatSurface v1 HUD-masking participant before first projection.
+ */
+export function activate() {
+    try {
+        return ensureChatSurfaceParticipant();
+    } catch (err) {
+        chatSurfaceState = {
+            registered: false,
+            reason: 'activate_error',
+            managedOwnershipRequired: false,
+            dispose: null,
+            error: err,
+        };
+        return chatSurfaceState;
+    }
+}
+
+function detachChatScrollFallback() {
+    if (chatScrollRoot && chatScrollHandler) {
+        try {
+            chatScrollRoot.removeEventListener('scroll', chatScrollHandler);
+        } catch { /* ignore */ }
+    }
+    chatScrollRoot = null;
+    chatScrollHandler = null;
+}
+
+function ensureChatScrollFallback(chatRoot) {
+    const needed = shouldAttachVirtualizedScrollFallback({ win: globalThis, chatSurfaceState });
+    if (!needed || !chatRoot) {
+        detachChatScrollFallback();
+        return;
+    }
+    if (chatScrollRoot === chatRoot && chatScrollHandler && chatScrollRoot.isConnected) return;
+    detachChatScrollFallback();
+
+    chatScrollHandler = () => {
+        if (isMaskingDom || isGenerating || scrollMaskRafId) return;
+        const raf = typeof globalThis.requestAnimationFrame === 'function'
+            ? globalThis.requestAnimationFrame
+            : (fn => setTimeout(fn, 16));
+        scrollMaskRafId = raf(() => {
+            scrollMaskRafId = 0;
+            const liveRoot = document.getElementById('chat');
+            if (liveRoot && liveRoot !== chatObserverRoot) {
+                ensureChatMaskObserver();
+            }
+            maskVisibleChatMessages({ streaming: false });
+        });
+    };
+    chatRoot.addEventListener('scroll', chatScrollHandler, { passive: true });
+    chatScrollRoot = chatRoot;
+}
+
+function ensureChatParentObserver(chatRoot) {
+    const parent = chatRoot?.parentElement || null;
+    if (!parent) return;
+    if (chatParentObserver && chatParentObserved === parent && chatParentObserved.isConnected) return;
+    if (chatParentObserver) {
+        chatParentObserver.disconnect();
+        chatParentObserver = null;
+        chatParentObserved = null;
+    }
+    chatParentObserver = new MutationObserver(() => {
+        const liveRoot = document.getElementById('chat');
+        if (liveRoot && (liveRoot !== chatObserverRoot || !chatObserverRoot?.isConnected)) {
+            ensureChatMaskObserver();
+            maskVisibleChatMessages({ streaming: false });
+        }
+    });
+    chatParentObserver.observe(parent, { childList: true });
+    chatParentObserved = parent;
+}
+
 function ensureChatMaskObserver() {
     const chatRoot = document.getElementById('chat');
     if (!chatRoot) return;
-    if (chatObserver && chatObserverRoot === chatRoot) return;
+    ensureChatParentObserver(chatRoot);
+    ensureChatScrollFallback(chatRoot);
+    if (chatObserver && chatObserverRoot === chatRoot && chatObserverRoot.isConnected) return;
     if (chatObserver) {
         chatObserver.disconnect();
         chatObserver = null;
@@ -1756,6 +1931,7 @@ function init() {
     lastPresetSig = presetSignature(getPresetStatus());
     renderLauncher();
     registerCommands();
+    ensureChatSurfaceParticipant();
     maskVisibleChatMessages({ streaming: false });
     ensureChatMaskObserver();
 
@@ -1847,7 +2023,7 @@ function init() {
         if (E.MESSAGE_RECEIVED) {
             eventSource.on(E.MESSAGE_RECEIVED, onMessageReceived);
         }
-        for (const evName of ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED']) {
+        for (const evName of ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
             if (E[evName]) {
                 eventSource.on(E[evName], onChatTimelineChanged);
             }
@@ -1923,8 +2099,13 @@ function init() {
         getHudSchema: () => getCurrentResolved().hud.schema,
         getEffectiveConfig: () => getCurrentResolved().resolved,
         getPresetStatus,
+        getChatSurfaceStatus: () => ({
+            registered: chatSurfaceState.registered,
+            reason: chatSurfaceState.reason,
+            managedOwnershipRequired: chatSurfaceState.managedOwnershipRequired,
+        }),
         lastTrace: () => ({ ...lastTrace }),
-        maskChatNow: () => maskVisibleChatMessages({ streaming: false }),
+        maskChatNow: () => maskVisibleChatMessages({ streaming: false, force: true }),
         reload: reloadWithFreshFiles,
         diag: () => diagnostics?.run(),
     };
