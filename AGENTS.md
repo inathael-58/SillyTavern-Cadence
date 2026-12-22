@@ -106,3 +106,11 @@ Companion preset engine (Type A: Universal `Cadence v0.3.json` sentinels + embed
 - 2026-12-18 Cadence 0.3.0 (Phase 3): 6-rule Thai Anti-Rut + Nudge Budget, Local Coverage Meter, AI Pre-Flight Profiler, 3×3 Opposition Generator sub-views, Ecosystem Bridge
 - 2026-12-18 Cadence 0.2.0 (Phase 2): Composable `<hud>` 4 modules, Extension-Folded State, 3-Layer Zero-Flash Mask, Auto-Yield, and `#cad_hud` Bottom Sheet
 - 2026-12-18 Cadence 0.1.0 (Phase 1): Thin-Core Type A engine, 5-family adapters + Flash patch, 3-tier toggles, Beat Mode launcher, manual World Grounding & tags
+
+## Efficient Execution & Token Budget
+- **Targeted Reads:** Read only files directly relevant to the task. Avoid broad codebase scans when target files are known.
+- **No Redundant Reads:** Do not reread an already-inspected file unless it was modified, new evidence requires it, or prior details were lost after context compaction.
+- **No Loop Verification:** Reuse findings from previous reads and tool outputs. Do not repeatedly summarize, re-plan, or re-verify established facts.
+- **Strict Subagent & Browser Policy:** Never spawn subagents, browser agents, or Playwright unless explicitly requested or strictly required for the task.
+- **Scoped Testing:** Run only tests directly related to the changed files or functions (e.g., skip full test suites for CSS/UI tweaks).
+- **Stop When Done:** Make focused edits, verify once, then stop immediately and report. If blocked, state the exact blocker instead of repeating the same checks.
