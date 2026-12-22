@@ -6,11 +6,12 @@ import { VERSION } from '../lib.js';
 test('manifest.json parses and matches VERSION in lib.js', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.5.11');
+    assert.equal(VERSION, '0.5.12');
     assert.equal(manifest.version, VERSION, 'manifest.json version must match lib.js VERSION');
     assert.equal(pkg.version, VERSION, 'package.json version must match lib.js VERSION');
     assert.equal(manifest.js, 'index.js');
     assert.equal(manifest.css, 'style.css');
+    assert.equal(manifest.hooks?.activate, 'activate');
 });
 
 test('Cadence v0.2.json parses, stays Universal, and has both Cadence sentinels in Cache-First order', () => {

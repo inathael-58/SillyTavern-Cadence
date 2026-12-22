@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.11** · default branch `main` · handoff written 2026-12-21.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.12** · default branch `main` · handoff written 2026-12-22.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.11"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.12"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.2.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, and `buildProviderPreset()`.
@@ -74,6 +74,7 @@ Companion preset engine (Type A: Universal `Cadence v0.2.json` sentinels + `CHAT
 
 ## Latest changes (newest first)
 
+- 2026-12-22 Support TauriTavern ChatSurface v1 (`hooks.activate`, synchronous `cadence/hud-mask` participant) and hardened virtualized scroll/observer fallback with `WeakMap` already-masked skip cache (0.5.12)
 - 2026-12-21 Preserve prose diversity & Writing Style fidelity during long `Lust` scenes (Gemini/Helium `intimate: 'low'`, layered strategic Lust `medium` tier, Cross-Turn Lexical Rotation, Zone C `buildLustCraftAnchor()`, and selective `uniform_structure` Anti-Rut in `Lust`) (0.5.11)
 - 2026-12-21 Clarify scope/inherit labels (`ทั่วไป`, `ตามบอท`/`ตามค่าทั่วไป`), fix dropdown parent-value display via `resolveParentScopeValue()`, and align Beat Bar labels (`Hold`, `Deep`) (0.5.10)
 - 2026-12-21 Add lean Anti-Slop prose (`Fresh Sensory Details`) and `Natural NPC Naming` guardrails in `CORE_PROMPT` and `buildOppositionPrompts()` (0.5.9)
