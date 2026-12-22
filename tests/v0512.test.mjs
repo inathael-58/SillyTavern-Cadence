@@ -7,7 +7,6 @@ import {
     detectTauriChatSurface,
     createChatSurfaceHudParticipant,
     registerChatSurfaceHudParticipant,
-    shouldAttachVirtualizedScrollFallback,
 } from '../hud.js';
 
 test('v0.5.12 detectTauriChatSurface feature-detects safely across upstream ST and TauriTavern modes', () => {
@@ -110,11 +109,10 @@ test('v0.5.12 createChatSurfaceHudParticipant runs strictly synchronously withou
 });
 
 test('v0.5.12 registerChatSurfaceHudParticipant registers cleanly and falls back gracefully when unavailable or throwing', () => {
-    // 1. Upstream SillyTavern -> unavailable, no scroll fallback needed
+    // 1. Upstream SillyTavern -> unavailable
     const stRes = registerChatSurfaceHudParticipant({ win: {} });
     assert.equal(stRes.registered, false);
     assert.equal(stRes.reason, 'unavailable');
-    assert.equal(shouldAttachVirtualizedScrollFallback({ win: {}, chatSurfaceState: stRes }), false);
 
     // 2. TauriTavern static chat (virtualization off) -> not_required
     const staticWin = {
@@ -131,7 +129,7 @@ test('v0.5.12 registerChatSurfaceHudParticipant registers cleanly and falls back
     assert.equal(staticRes.registered, false);
     assert.equal(staticRes.reason, 'not_required');
 
-    // 3. TauriTavern virtualized chat -> registers v1 participant & skips scroll fallback
+    // 3. TauriTavern virtualized chat -> registers v1 participant
     let registeredParticipant = null;
     let disposed = false;
     const virtWin = {
@@ -158,7 +156,6 @@ test('v0.5.12 registerChatSurfaceHudParticipant registers cleanly and falls back
     assert.equal(virtRes.managedOwnershipRequired, true);
     assert.equal(registeredParticipant?.protocolVersion, 1);
     assert.equal(registeredParticipant?.id, 'cadence/hud-mask');
-    assert.equal(shouldAttachVirtualizedScrollFallback({ win: virtWin, chatSurfaceState: virtRes }), false);
 
     registeredParticipant.prepareContent({ mesid: 5, content: { id: 'node-5' } });
     assert.equal(masked.length, 1);
@@ -167,7 +164,7 @@ test('v0.5.12 registerChatSurfaceHudParticipant registers cleanly and falls back
     virtRes.dispose?.();
     assert.equal(disposed, true);
 
-    // 4. Late registration throws (non-whitelisted extension after first projection) -> graceful Layer 2 fallback
+    // 4. Late registration throws (non-whitelisted extension after first projection) -> graceful failure
     const lateThrowWin = {
         __TAURITAVERN__: {
             api: {
@@ -185,9 +182,8 @@ test('v0.5.12 registerChatSurfaceHudParticipant registers cleanly and falls back
     assert.equal(lateRes.reason, 'register_failed');
     assert.equal(lateRes.managedOwnershipRequired, true);
     assert.ok(lateRes.error instanceof Error);
-    assert.equal(shouldAttachVirtualizedScrollFallback({ win: lateThrowWin, chatSurfaceState: lateRes }), true);
 
-    // 5. Missing registerParticipant function -> graceful Layer 2 fallback
+    // 5. Missing registerParticipant function -> graceful failure
     const noFnWin = {
         __TAURITAVERN__: {
             api: {
@@ -200,10 +196,9 @@ test('v0.5.12 registerChatSurfaceHudParticipant registers cleanly and falls back
     const noFnRes = registerChatSurfaceHudParticipant({ win: noFnWin });
     assert.equal(noFnRes.registered, false);
     assert.equal(noFnRes.reason, 'no_register_fn');
-    assert.equal(shouldAttachVirtualizedScrollFallback({ win: noFnWin, chatSurfaceState: noFnRes }), true);
 });
 
-test('v0.5.12 manifest.json and index.js wire activate hook, ChatSurface v1, and virtualized scroll fallback', () => {
+test('v0.5.12 manifest.json and index.js wire activate hook and ChatSurface v1 (cleaned up in v0.5.13)', () => {
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     const indexSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
@@ -214,9 +209,10 @@ test('v0.5.12 manifest.json and index.js wire activate hook, ChatSurface v1, and
 
     assert.match(indexSrc, /export function activate\(\)/);
     assert.match(indexSrc, /registerChatSurfaceHudParticipant\(/);
-    assert.match(indexSrc, /shouldAttachVirtualizedScrollFallback\(/);
-    assert.match(indexSrc, /const maskedElementSigs = new WeakMap\(\)/);
+    assert.match(indexSrc, /chatSurfaceState\.reason !== 'uninitialized'/);
     assert.match(indexSrc, /chatObserverRoot\.isConnected/);
-    assert.match(indexSrc, /addEventListener\('scroll',\s*chatScrollHandler,\s*\{\s*passive:\s*true\s*\}\)/);
     assert.match(indexSrc, /MORE_MESSAGES_LOADED/);
+    assert.doesNotMatch(indexSrc, /shouldAttachVirtualizedScrollFallback/);
+    assert.doesNotMatch(indexSrc, /maskedElementSigs/);
+    assert.doesNotMatch(indexSrc, /addEventListener\('scroll',/);
 });

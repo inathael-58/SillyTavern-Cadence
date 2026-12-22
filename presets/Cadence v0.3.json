@@ -294,5 +294,24 @@
         }
       ]
     }
-  ]
+  ],
+  "extensions": {
+    "regex_scripts": [
+      {
+        "id": "cadence-hide-hud-display",
+        "scriptName": "Cadence: Hide <hud> (Display Only)",
+        "findRegex": "/(?:```[a-z0-9_-]*\\s*)?(?:<|&lt;)hud\\b[^>&]*(?:>|&gt;)[\\s\\S]*?(?:(?:<|&lt;)\\/hud(?:>|&gt;)(?:\\s*```)?|$)/gi",
+        "replaceString": "",
+        "trimStrings": [],
+        "placement": [2],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": false,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+      }
+    ]
+  }
 }

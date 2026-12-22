@@ -1,6 +1,6 @@
 /**
  * SillyTavern-Cadence — Full Runtime Entrypoint (Phase 1 + Phase 2 + Phase 3 + Universal Auto-Sampling)
- * Type A: Cadence v0.1.json sentinel composer + 3-Tier Cascade + Model Adapter + Auto-Sampling + Beat Mode
+ * Type A: Cadence v0.3.json sentinel composer + 3-Tier Cascade + Model Adapter + Auto-Sampling + Beat Mode
  *       + Composable <hud> Fold Engine + 3-Layer Zero-Flash Mask + Bottom Sheet #cad_hud
  *       + Thai Anti-Rut Detector (Nudge Budget) + Pre-Flight Profiler + Opposition Generator
  *       + Ecosystem Bridge (globalThis.Cadence).
@@ -28,6 +28,7 @@ import {
     detectOocRefusal,
     sliceChatForCurrentTurn,
     inspectActivePresetForCadence,
+    inspectCadencePresetUpdate,
     shouldCadenceBeActive,
     applyCadenceToPromptMessages,
     makePromptAnchor,
@@ -36,6 +37,8 @@ import {
     buildPublicWorldContext,
 } from './lib.js';
 import {
+    UNIVERSAL_PRESET_NAME,
+    UNIVERSAL_PRESET_FILENAME,
     buildAdultHandshakeMessages,
     isDotContinueInput,
     buildDotContinueDirective,
@@ -50,7 +53,6 @@ import {
     extractHudMaskLines,
     isDomTextPartOfHud,
     registerChatSurfaceHudParticipant,
-    shouldAttachVirtualizedScrollFallback,
 } from './hud.js';
 import {
     evaluateAntiRut,
@@ -80,6 +82,7 @@ import {
 import {
     initUI,
     mountSettings,
+    openSettingsToPresetExport,
     openOverlay,
     closeOverlay,
     isOverlayOpen,
@@ -121,14 +124,10 @@ let chatObserver = null;
 let chatObserverRoot = null;
 let chatParentObserver = null;
 let chatParentObserved = null;
-let chatScrollRoot = null;
-let chatScrollHandler = null;
-let scrollMaskRafId = 0;
 let isMaskingDom = false;
 let maskMicroScheduled = false;
 let maskRafId = 0;
 let maskDelayedTimers = [];
-const maskedElementSigs = new WeakMap();
 let chatSurfaceState = {
     registered: false,
     reason: 'uninitialized',
@@ -140,6 +139,7 @@ let pendingSamplingTurn = null;
 let lastTurnApplied = false;
 let lastTurnWasImpersonate = false;
 let lastPresetSig = '';
+let presetUpdateToastKey = '';
 let remoteVersion = null;
 let forceAdultFrameNextTurn = false;
 let forceIntimateRetryNextTurn = false;
@@ -200,13 +200,28 @@ function resetLastTrace() {
     };
 }
 
+function getActivePresetName(c, oai) {
+    try {
+        const pm = typeof c?.getPresetManager === 'function' ? c.getPresetManager('openai') : null;
+        const selected = typeof pm?.getSelectedPresetName === 'function' ? pm.getSelectedPresetName() : '';
+        if (selected) return String(selected).trim();
+    } catch { /* ignore */ }
+    if (typeof oai?.preset_settings_openai === 'string' && oai.preset_settings_openai.trim()) {
+        return oai.preset_settings_openai.trim();
+    }
+    return '';
+}
+
 function getPresetStatus() {
     const c = ctx();
     const oai = c.chatCompletionSettings || c.oai_settings || null;
-    return inspectActivePresetForCadence(oai);
+    const base = inspectActivePresetForCadence(oai);
+    const presetName = getActivePresetName(c, oai);
+    const update = inspectCadencePresetUpdate(oai, { presetName, presetStatus: base });
+    return { ...base, ...update };
 }
 
-const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}`;
+const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}:${st.isOutdated}:${st.outdatedReason}`;
 
 function isCadenceActiveOnPreset() {
     return shouldCadenceBeActive({
@@ -243,6 +258,7 @@ function syncPresetStandby({ forceReset = false } = {}) {
     ensureChatMaskObserver();
     scheduleFinalHudMask();
     refreshUI();
+    checkPresetUpdate(preset);
 }
 
 // ───────────────────────── state & context helpers ─────────────────────────
@@ -956,39 +972,15 @@ function resolveRawTextForElement(mesTextEl, { streaming = false, isLast = false
     return '';
 }
 
-function isElementAlreadyMasked(el, rawText) {
-    if (!el || !rawText || !el.childNodes?.length) return false;
-    const prev = maskedElementSigs.get(el);
-    if (!prev) return false;
-    return prev.rawText === rawText
-        && prev.childCount === el.childNodes.length
-        && prev.firstChild === el.firstChild
-        && prev.lastChild === el.lastChild;
-}
-
-function markElementMasked(el, rawText) {
-    if (!el || !rawText || !el.childNodes?.length) return;
-    maskedElementSigs.set(el, {
-        rawText,
-        childCount: el.childNodes.length,
-        firstChild: el.firstChild,
-        lastChild: el.lastChild,
-    });
-}
-
-function maskHudElementSync(el, { streaming = false, rawText = '', force = false } = {}) {
+function maskHudElementSync(el, { streaming = false, rawText = '' } = {}) {
     if (!el) return;
     const target = el.classList?.contains?.('mes_text')
         ? el
         : (el.querySelector?.('.mes_text') || el);
-    if (!streaming && !force && isElementAlreadyMasked(target, rawText)) return;
     maskHudInElement(target, { streaming, rawText });
-    if (!streaming) {
-        markElementMasked(target, rawText);
-    }
 }
 
-function maskVisibleChatMessages({ streaming = false, onlyLast = false, force = false } = {}) {
+function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
     if (isMaskingDom) return;
     const chatRoot = document.getElementById('chat');
     if (!chatRoot) return;
@@ -1000,14 +992,14 @@ function maskVisibleChatMessages({ streaming = false, onlyLast = false, force = 
             const last = all[all.length - 1];
             if (last) {
                 const rawText = resolveRawTextForElement(last, { streaming, isLast: true });
-                maskHudElementSync(last, { streaming, rawText, force });
+                maskHudElementSync(last, { streaming, rawText });
             }
             return;
         }
         const lastIdx = all.length - 1;
         all.forEach((el, idx) => {
             const rawText = resolveRawTextForElement(el, { streaming, isLast: idx === lastIdx });
-            maskHudElementSync(el, { streaming, rawText, force });
+            maskHudElementSync(el, { streaming, rawText });
         });
     } finally {
         isMaskingDom = false;
@@ -1021,16 +1013,16 @@ function clearMaskDelayedTimers() {
 
 function scheduleFinalHudMask() {
     clearMaskDelayedTimers();
-    maskVisibleChatMessages({ streaming: false, force: true });
+    maskVisibleChatMessages({ streaming: false });
     if (typeof globalThis.requestAnimationFrame === 'function') {
         globalThis.requestAnimationFrame(() => {
-            maskVisibleChatMessages({ streaming: false, force: true });
+            maskVisibleChatMessages({ streaming: false });
         });
     }
     for (const delay of [180, 550]) {
         const tid = setTimeout(() => {
             maskDelayedTimers = maskDelayedTimers.filter(x => x !== tid);
-            maskVisibleChatMessages({ streaming: false, force: true });
+            maskVisibleChatMessages({ streaming: false });
         }, delay);
         maskDelayedTimers.push(tid);
     }
@@ -1052,7 +1044,7 @@ function isUserMessageByMesId(mesid, payload) {
 }
 
 function ensureChatSurfaceParticipant() {
-    if (chatSurfaceState.registered) return chatSurfaceState;
+    if (chatSurfaceState.reason !== 'uninitialized') return chatSurfaceState;
     const res = registerChatSurfaceHudParticipant({
         win: globalThis,
         shouldSkip: isUserMessageByMesId,
@@ -1081,7 +1073,7 @@ function ensureChatSurfaceParticipant() {
     if (res.registered) {
         diagnostics?.diag('chatSurface v1 participant registered');
     } else if (res.reason === 'register_failed') {
-        diagnostics?.diag(`chatSurface v1 registration failed, using scroll fallback: ${res.error?.message || res.error}`);
+        diagnostics?.diag(`chatSurface v1 registration failed, relying on preset regex / observer fallback: ${res.error?.message || res.error}`);
     }
     return chatSurfaceState;
 }
@@ -1103,43 +1095,6 @@ export function activate() {
         };
         return chatSurfaceState;
     }
-}
-
-function detachChatScrollFallback() {
-    if (chatScrollRoot && chatScrollHandler) {
-        try {
-            chatScrollRoot.removeEventListener('scroll', chatScrollHandler);
-        } catch { /* ignore */ }
-    }
-    chatScrollRoot = null;
-    chatScrollHandler = null;
-}
-
-function ensureChatScrollFallback(chatRoot) {
-    const needed = shouldAttachVirtualizedScrollFallback({ win: globalThis, chatSurfaceState });
-    if (!needed || !chatRoot) {
-        detachChatScrollFallback();
-        return;
-    }
-    if (chatScrollRoot === chatRoot && chatScrollHandler && chatScrollRoot.isConnected) return;
-    detachChatScrollFallback();
-
-    chatScrollHandler = () => {
-        if (isMaskingDom || isGenerating || scrollMaskRafId) return;
-        const raf = typeof globalThis.requestAnimationFrame === 'function'
-            ? globalThis.requestAnimationFrame
-            : (fn => setTimeout(fn, 16));
-        scrollMaskRafId = raf(() => {
-            scrollMaskRafId = 0;
-            const liveRoot = document.getElementById('chat');
-            if (liveRoot && liveRoot !== chatObserverRoot) {
-                ensureChatMaskObserver();
-            }
-            maskVisibleChatMessages({ streaming: false });
-        });
-    };
-    chatRoot.addEventListener('scroll', chatScrollHandler, { passive: true });
-    chatScrollRoot = chatRoot;
 }
 
 function ensureChatParentObserver(chatRoot) {
@@ -1166,7 +1121,6 @@ function ensureChatMaskObserver() {
     const chatRoot = document.getElementById('chat');
     if (!chatRoot) return;
     ensureChatParentObserver(chatRoot);
-    ensureChatScrollFallback(chatRoot);
     if (chatObserver && chatObserverRoot === chatRoot && chatObserverRoot.isConnected) return;
     if (chatObserver) {
         chatObserver.disconnect();
@@ -1730,6 +1684,36 @@ async function fetchRemoteVersion() {
     }
 }
 
+function checkPresetUpdate(status = getPresetStatus()) {
+    if (!status || !status.known || !status.hasCadencePreset || !status.isOutdated) {
+        presetUpdateToastKey = '';
+        return status;
+    }
+    const key = status.outdatedKey || `${status.requiredPresetName || UNIVERSAL_PRESET_NAME}:${status.outdatedReason || 'outdated'}`;
+    if (presetUpdateToastKey === key) return status;
+    presetUpdateToastKey = key;
+
+    const safeTarget = String(status.requiredPresetName || UNIVERSAL_PRESET_NAME).replace(/[<>&"]/g, '');
+    const safeFile = String(status.requiredPresetFile || UNIVERSAL_PRESET_FILENAME).replace(/[<>&"]/g, '');
+    const safeVer = String(status.currentPresetVersion ? `v${status.currentPresetVersion}` : 'รุ่นเก่า').replace(/[<>&"]/g, '');
+    const reasonText = status.hasHudDisplayRegex
+        ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget}`
+        : `พรีเซต Cadence เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ซ่อน &lt;hud&gt;)`;
+
+    globalThis.toastr?.info(
+        `${reasonText}<br>แตะที่นี่เพื่อส่งออก/อัปเดตเป็น ${safeFile}`,
+        'Cadence',
+        {
+            timeOut: 0,
+            extendedTimeOut: 0,
+            closeButton: true,
+            escapeHtml: false,
+            onclick: openSettingsToPresetExport,
+        },
+    );
+    return status;
+}
+
 async function checkVersion(manual = false) {
     if (!manual && Date.now() - versionCheckedAt < 10 * 60_000) return remoteVersion;
     versionCheckedAt = Date.now();
@@ -1928,12 +1912,14 @@ function init() {
 
     mountSettings();
     mountWandMenu();
-    lastPresetSig = presetSignature(getPresetStatus());
+    const initialPreset = getPresetStatus();
+    lastPresetSig = presetSignature(initialPreset);
     renderLauncher();
     registerCommands();
     ensureChatSurfaceParticipant();
     maskVisibleChatMessages({ streaming: false });
     ensureChatMaskObserver();
+    checkPresetUpdate(initialPreset);
 
     let settingsRefreshTimer = null;
     let profileRefreshTimer = null;
@@ -2105,7 +2091,7 @@ function init() {
             managedOwnershipRequired: chatSurfaceState.managedOwnershipRequired,
         }),
         lastTrace: () => ({ ...lastTrace }),
-        maskChatNow: () => maskVisibleChatMessages({ streaming: false, force: true }),
+        maskChatNow: () => maskVisibleChatMessages({ streaming: false }),
         reload: reloadWithFreshFiles,
         diag: () => diagnostics?.run(),
     };
