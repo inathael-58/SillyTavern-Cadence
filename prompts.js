@@ -512,8 +512,24 @@ export function buildWorldGroundingBlock(grounding, opposition) {
     return sections.join('\n\n');
 }
 
-export const UNIVERSAL_PRESET_NAME = 'Cadence v0.2';
-export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.2.json';
+export const UNIVERSAL_PRESET_NAME = 'Cadence v0.3';
+export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.3.json';
+export const HUD_DISPLAY_REGEX_ID = 'cadence-hide-hud-display';
+export const HUD_DISPLAY_REGEX_SCRIPT = Object.freeze({
+    id: HUD_DISPLAY_REGEX_ID,
+    scriptName: 'Cadence: Hide <hud> (Display Only)',
+    findRegex: '/(?:```[a-z0-9_-]*\\s*)?(?:<|&lt;)hud\\b[^>&]*(?:>|&gt;)[\\s\\S]*?(?:(?:<|&lt;)\\/hud(?:>|&gt;)(?:\\s*```)?|$)/gi',
+    replaceString: '',
+    trimStrings: Object.freeze([]),
+    placement: Object.freeze([2]),
+    disabled: false,
+    markdownOnly: true,
+    promptOnly: false,
+    runOnEdit: false,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+});
 
 export const MODEL_FAMILIES = Object.freeze(['gemini', 'claude', 'gpt', 'deepseek', 'glm']);
 export const REASONING_EFFORT_OPTIONS = Object.freeze([
@@ -529,7 +545,7 @@ export const REASONING_EFFORT_OPTIONS = Object.freeze([
 export const PROVIDER_SAMPLING = Object.freeze({
     core: Object.freeze({
         fileName: UNIVERSAL_PRESET_FILENAME,
-        label: 'Cadence v0.2 (Universal)',
+        label: 'Cadence v0.3 (Universal)',
         temperature: 0.9,
         top_p: 0.95,
         min_p: 0,
@@ -621,8 +637,9 @@ export const VARIANT_SAMPLING = Object.freeze({
 });
 
 /**
- * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.1.json")
- * or an optional provider-specific snapshot with Cache-First sentinel markers and legacy jailbreak disabled.
+ * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.3.json")
+ * or an optional provider-specific snapshot with Cache-First sentinel markers, legacy jailbreak disabled,
+ * and the embedded Display-Only Preset Regex that hides <hud> without mutating chat[].mes.
  */
 export function buildProviderPreset(familyId = 'core') {
     const cfg = PROVIDER_SAMPLING[familyId] || PROVIDER_SAMPLING.core;
@@ -841,6 +858,15 @@ export function buildProviderPreset(familyId = 'core') {
                 ],
             },
         ],
+        extensions: {
+            regex_scripts: [
+                {
+                    ...HUD_DISPLAY_REGEX_SCRIPT,
+                    trimStrings: [...HUD_DISPLAY_REGEX_SCRIPT.trimStrings],
+                    placement: [...HUD_DISPLAY_REGEX_SCRIPT.placement],
+                },
+            ],
+        },
     };
 
     return preset;

@@ -300,8 +300,9 @@ export function mountSettings() {
                         <span>ลบ OOC แล้วเจนใหม่อัตโนมัติ (สูงสุด 1 ครั้ง/เทิร์น)</span>
                     </label>
 
-                    <div class="cad-section-title">พรีเซต Universal (${esc(UNIVERSAL_PRESET_NAME)})</div>
-                    <small class="cad-hint">ใช้ไฟล์เดียวกับทุกค่ายโมเดล — Extension จะสลับ Adapter และค่า Sampling ให้เองเมื่อเปลี่ยนโมเดล</small>
+                    <div class="cad-section-title" id="cad_preset_section">พรีเซต Universal (${esc(UNIVERSAL_PRESET_NAME)})</div>
+                    <small class="cad-hint">ใช้ไฟล์เดียวกับทุกค่ายโมเดล — Extension จะสลับ Adapter และค่า Sampling ให้เอง (มี Preset Regex ซ่อน &lt;hud&gt; ในตัว)</small>
+                    <small class="cad-hint" id="cad_preset_stale_line" hidden></small>
                     <div class="cad-actions-row">
                         <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_export_preset_btn">
                             <i class="fa-solid fa-file-export"></i> ส่งออก
@@ -667,6 +668,37 @@ function formatAdapterLabel(eff) {
     return parts.join(' + ');
 }
 
+export function openSettingsToPresetExport() {
+    try {
+        const root = document.getElementById(SETTINGS_ID);
+        if (!root) return false;
+        const extBtn = document.getElementById('extensions-settings-button');
+        const extIcon = extBtn?.querySelector?.('.drawer-icon');
+        if (extIcon && extIcon.classList.contains('closedIcon')) {
+            extBtn.click();
+        }
+        const content = root.querySelector('.inline-drawer-content');
+        const toggle = root.querySelector('.inline-drawer-toggle');
+        const computedDisplay = (content && typeof globalThis.getComputedStyle === 'function')
+            ? globalThis.getComputedStyle(content).display
+            : '';
+        const isClosed = content && (
+            content.style.display === 'none'
+            || computedDisplay === 'none'
+        );
+        if (isClosed && toggle) {
+            toggle.click();
+        }
+        const target = root.querySelector('#cad_preset_section') || root.querySelector('#cad_export_preset_btn') || root;
+        setTimeout(() => {
+            try { target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); } catch { /* ignore */ }
+        }, 120);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function refreshSettingsDrawer() {
     const root = document.getElementById(SETTINGS_ID);
     if (!root || !H) return;
@@ -676,6 +708,22 @@ export function refreshSettingsDrawer() {
     const presetStatus = H.getPresetStatus?.() || { known: false, hasCadencePreset: false };
     const antiRut = H.getAntiRutStatus?.() || { status: 'clean', ruleLabel: '' };
     const adaptive = H.getAdaptiveReasoningStatus?.() || null;
+
+    const presetStaleLine = root.querySelector('#cad_preset_stale_line');
+    if (presetStaleLine) {
+        if (presetStatus.known && presetStatus.hasCadencePreset && presetStatus.isOutdated) {
+            const targetName = presetStatus.requiredPresetName || UNIVERSAL_PRESET_NAME;
+            presetStaleLine.textContent = presetStatus.hasHudDisplayRegex
+                ? `พรีเซตปัจจุบัน (v${presetStatus.currentPresetVersion}) เก่ากว่า ${targetName} — กด "ส่งออก" แล้ว Import ใหม่`
+                : `พรีเซตปัจจุบันเก่ากว่า ${targetName} (ยังไม่มี Preset Regex ซ่อน <hud>) — กด "ส่งออก" แล้ว Import ใหม่`;
+            presetStaleLine.classList.add('cad-version-stale');
+            presetStaleLine.hidden = false;
+        } else {
+            presetStaleLine.textContent = '';
+            presetStaleLine.classList.remove('cad-version-stale');
+            presetStaleLine.hidden = true;
+        }
+    }
 
     const setChecked = (id, v) => { const el = root.querySelector(id); if (el) el.checked = Boolean(v); };
     const setVal = (id, v) => { const el = root.querySelector(id); if (el) el.value = String(v ?? ''); };

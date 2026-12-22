@@ -35,6 +35,9 @@ import {
     PROVIDER_SAMPLING,
     VARIANT_SAMPLING,
     REASONING_EFFORT_OPTIONS,
+    UNIVERSAL_PRESET_NAME,
+    UNIVERSAL_PRESET_FILENAME,
+    HUD_DISPLAY_REGEX_ID,
 } from './prompts.js';
 import {
     DEFAULT_HUD_ORDER,
@@ -58,7 +61,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.12';
+export const VERSION = '0.5.13';
 export const INHERIT = 'inherit';
 
 /**
@@ -1354,6 +1357,104 @@ export function inspectActivePresetForCadence(oaiSettings) {
         zoneAEnabled,
         zoneCEnabled,
         usesLegacySentinel,
+    };
+}
+
+function parseNumericVersion(text) {
+    const m = String(text ?? '').match(/(\d+(?:\.\d+)*)/);
+    return m ? m[1] : '';
+}
+
+function comparePresetVersion(a, b) {
+    const pa = String(a || '').split('.').map(n => Number.parseInt(n, 10) || 0);
+    const pb = String(b || '').split('.').map(n => Number.parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+        const da = pa[i] ?? 0;
+        const db = pb[i] ?? 0;
+        if (da !== db) return da < db ? -1 : 1;
+    }
+    return 0;
+}
+
+export function extractCadencePresetVersion(presetName) {
+    const raw = String(presetName ?? '').trim();
+    if (!raw) return '';
+    const m = raw.match(/\bcadence\s+v?(\d+(?:\.\d+)*)\b/i);
+    return m ? m[1] : '';
+}
+
+/**
+ * Checks whether an active Cadence preset is outdated and should be re-imported.
+ * Strictly ignores non-Cadence presets (Full Standby Mode) and unknown states.
+ * Checks both the embedded Display-Only `<hud>` regex ID (catches renamed outdated imports)
+ * and any `Cadence vX.Y` version older than `requiredPresetName`.
+ */
+export function inspectCadencePresetUpdate(
+    oaiSettings,
+    {
+        presetName = '',
+        presetStatus = null,
+        requiredPresetName = UNIVERSAL_PRESET_NAME,
+        requiredPresetFile = UNIVERSAL_PRESET_FILENAME,
+        requiredRegexId = HUD_DISPLAY_REGEX_ID,
+    } = {},
+) {
+    const base = presetStatus || inspectActivePresetForCadence(oaiSettings);
+    const resolvedName = String(
+        presetName
+        || oaiSettings?.preset_settings_openai
+        || '',
+    ).trim();
+    const requiredVersion = parseNumericVersion(requiredPresetName);
+
+    const scripts = Array.isArray(oaiSettings?.extensions?.regex_scripts)
+        ? oaiSettings.extensions.regex_scripts
+        : [];
+    const hasHudDisplayRegex = Boolean(
+        requiredRegexId && scripts.some(r => r && r.id === requiredRegexId),
+    );
+
+    if (!base.known || !base.hasCadencePreset) {
+        return {
+            presetName: resolvedName,
+            hasHudDisplayRegex,
+            isOutdated: false,
+            outdatedReason: '',
+            outdatedKey: '',
+            currentPresetVersion: '',
+            requiredPresetName,
+            requiredPresetFile,
+        };
+    }
+
+    const currentPresetVersion = extractCadencePresetVersion(resolvedName);
+    const isOlderVersion = Boolean(
+        currentPresetVersion
+        && requiredVersion
+        && comparePresetVersion(currentPresetVersion, requiredVersion) < 0,
+    );
+    const missingHudRegex = !hasHudDisplayRegex;
+    const isOutdated = missingHudRegex || isOlderVersion;
+
+    let outdatedReason = '';
+    if (missingHudRegex && isOlderVersion) outdatedReason = 'both';
+    else if (missingHudRegex) outdatedReason = 'missing_hud_regex';
+    else if (isOlderVersion) outdatedReason = 'older_version';
+
+    const outdatedKey = isOutdated
+        ? `${requiredPresetName}:${currentPresetVersion || (missingHudRegex ? 'no_hud_regex' : 'outdated')}:${outdatedReason}`
+        : '';
+
+    return {
+        presetName: resolvedName,
+        hasHudDisplayRegex,
+        isOutdated,
+        outdatedReason,
+        outdatedKey,
+        currentPresetVersion,
+        requiredPresetName,
+        requiredPresetFile,
     };
 }
 

@@ -931,10 +931,3 @@ export function registerChatSurfaceHudParticipant({
         };
     }
 }
-
-export function shouldAttachVirtualizedScrollFallback({ win = globalThis, chatSurfaceState = null } = {}) {
-    if (chatSurfaceState?.registered) return false;
-    const detected = detectTauriChatSurface(win);
-    return detected.managedOwnershipRequired || detected.isTauriTavern;
-}
-
