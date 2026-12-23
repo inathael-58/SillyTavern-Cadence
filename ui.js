@@ -886,8 +886,14 @@ function renderBarRow(label, metric, deltaOverride) {
 
 let cueFoldState = { msgKey: '', expanded: false };
 
+function buildCueMsgKey(sceneCues) {
+    const firstAction = sceneCues?.actions?.[0]?.move || '';
+    const wcMove = sceneCues?.wildcard?.move || '';
+    return `${sceneCues?.messageIndex ?? -1}:${sceneCues?.count ?? 0}:${firstAction}:${wcMove}`;
+}
+
 function resolveCueExpanded(sceneCues, settings) {
-    const msgKey = `${sceneCues?.messageIndex ?? -1}:${sceneCues?.count ?? 0}`;
+    const msgKey = buildCueMsgKey(sceneCues);
     if (cueFoldState.msgKey !== msgKey) {
         cueFoldState = { msgKey, expanded: Boolean(settings?.cueDefaultExpanded) };
     }
@@ -967,7 +973,7 @@ function bindHudCueInteractions(container, sceneCues, { closeSheet = false } = {
         toggleBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
         if (cueBody) cueBody.hidden = !next;
         cueFoldState = {
-            msgKey: `${sceneCues?.messageIndex ?? -1}:${sceneCues?.count ?? 0}`,
+            msgKey: buildCueMsgKey(sceneCues),
             expanded: next,
         };
     });
@@ -986,15 +992,17 @@ function bindHudCueInteractions(container, sceneCues, { closeSheet = false } = {
             }
             if (!cue) return;
 
-            const result = H?.applySceneCue?.(cue);
-            if (!result?.ok) return;
-
             root.querySelectorAll('.cad-cue-card.is-selected').forEach(el => el.classList.remove('is-selected'));
             btn.classList.add('is-selected');
 
+            // Close #cad_hud BEFORE focusing #send_textarea so iOS keyboard doesn't resize an open 100dvh sheet;
+            // when staying inside #cad_overlay preview, skip focusing so keyboard doesn't pop over the overlay.
             if (closeSheet) {
                 closeHudSheet();
             }
+            const result = H?.applySceneCue?.(cue, { focusInput: closeSheet });
+            if (!result?.ok) return;
+
             globalThis.toastr?.info(
                 result.sent ? 'ส่งข้อความแล้ว' : 'ใส่ลงช่องพิมพ์แล้ว',
                 'Cadence',

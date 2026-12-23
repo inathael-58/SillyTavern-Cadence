@@ -204,13 +204,13 @@ test('v0.5.14 Cadence v0.4.json and buildProviderPreset() embed all 4 Preset Reg
     const histSample = '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\nเธอมองแก้วน้ำ\n<cad_cue>\nA|เงียบ|คุมเกม\n</cad_cue>';
     assert.equal(histSample.replace(stripCueRe, ''), '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\nเธอมองแก้วน้ำ');
 
-    // Verify User Display [Scene Cue: ...] regex
+    // Verify User Display [Scene Cue: ...] regex preserves trailing newline so Markdown on the next line renders cleanly
     const userCueRe = parseSlashRegex(fileScripts[3].findRegex);
-    const userMsg = '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\nฉันเหลือบมองโต๊ะ';
+    const userMsg = '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\n*ฉันเหลือบมองโต๊ะ*';
     const userRendered = userMsg.replace(userCueRe, fileScripts[3].replaceString);
     assert.equal(
         userRendered,
-        '<div class="cad-scene-cue"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>น้ำแข็งละลายจนล้นแก้ว</span></div>ฉันเหลือบมองโต๊ะ',
+        '<div class="cad-scene-cue"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>น้ำแข็งละลายจนล้นแก้ว</span></div>\n*ฉันเหลือบมองโต๊ะ*',
     );
 });
 
@@ -234,9 +234,10 @@ test('v0.5.14 Cache-Safe Zone B strip and live streaming zero-flash mask handle 
         );
     }
 
-    // Raw-guided DOMPurify line extractor covers <cad_cue> lines too
+    // Raw-guided DOMPurify line extractor covers <cad_cue> lines without leaking single-char A / W
     const lines = extractHudMaskLines('เนื้อเรื่อง\n<cad_cue>\nA|ถอยหลัง|ตั้งหลัก\nW|ลมแรง|พลิกฉาก\n</cad_cue>');
     assert.ok(Array.isArray(lines) && lines.includes('A|ถอยหลัง|ตั้งหลัก') && lines.includes('W|ลมแรง|พลิกฉาก'));
+    assert.ok(!lines.includes('A') && !lines.includes('W'), 'Must never leak single-char A/W into rawHudLines');
 });
 
 test('v0.5.14 zero-cost prompt gate when cad_cue is disabled, auto-yielded, or in Full Standby Mode', () => {

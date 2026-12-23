@@ -667,7 +667,7 @@ export function extractHudMaskLines(rawText, { streaming = false } = {}) {
         out.push(trimmed);
     };
 
-    const collectBlock = rawBlock => {
+    const collectBlock = (rawBlock, { isCue = false } = {}) => {
         if (rawBlock === null) return;
         const cleaned = rawBlock
             .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
@@ -681,15 +681,18 @@ export function extractHudMaskLines(rawText, { streaming = false } = {}) {
         for (const line of baseLines) {
             pushUnique(line);
             if (line.includes('|')) {
-                for (const part of line.split('|')) {
+                const parts = line.split('|');
+                for (let idx = 0; idx < parts.length; idx++) {
+                    const part = parts[idx].trim();
+                    if (isCue && (idx === 0 || part.length <= 1)) continue;
                     pushUnique(part);
                 }
             }
         }
     };
 
-    collectBlock(lastHud);
-    collectBlock(lastCue);
+    collectBlock(lastHud, { isCue: false });
+    collectBlock(lastCue, { isCue: true });
 
     return out;
 }

@@ -520,7 +520,7 @@ function getCurrentResolved() {
     return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, sceneCues, ouroborosTiming };
 }
 
-function applySceneCueToInput(cue) {
+function applySceneCueToInput(cue, { focusInput = true } = {}) {
     const ta = document.getElementById('send_textarea');
     if (!ta) return { ok: false, mode: 'missing', sent: false };
 
@@ -544,7 +544,7 @@ function applySceneCueToInput(cue) {
             sendBtn.click();
             sent = true;
         }
-    } else {
+    } else if (focusInput) {
         try { ta.focus(); } catch { /* ignore */ }
     }
 
@@ -697,9 +697,38 @@ async function runOppositionGenerator({ kind, depth, userHint, profileId, signal
 // ───────────────────────── 3-Layer Zero-Flash DOM Masking ─────────────────────────
 
 const TAG_OPEN_RE = /(?:<|&lt;)(?:hud|cad_cue)\b/i;
-const TAG_CLOSE_RE = /(?:<|&lt;)\/(?:hud|cad_cue)(?:>|&gt;)/i;
-const TAG_CLOSE_STRIP_RE = /^[\s\S]*?(?:<|&lt;)\/(?:hud|cad_cue)(?:>|&gt;)(?:\s*(?:```|~~~))?/i;
 const TAG_PARTIAL_EOF_RE = /(?:<|&lt;)(?:h(?:u(?:d)?)?|c(?:a(?:d(?:_(?:c(?:u(?:e)?)?)?)?)?)?)$/i;
+
+/** Returns 'hud' or 'cad_cue' if the last opened tag in `text` has no matching closing tag after it, else null. */
+function findUnclosedTagType(text) {
+    const s = String(text ?? '');
+    const openRe = /(?:<|&lt;)(hud|cad_cue)\b/gi;
+    let lastTag = null;
+    let lastIdx = -1;
+    let m;
+    while ((m = openRe.exec(s)) !== null) {
+        lastTag = m[1].toLowerCase();
+        lastIdx = m.index;
+    }
+    if (!lastTag) return null;
+    const afterOpen = s.slice(lastIdx);
+    const closeRe = lastTag === 'cad_cue'
+        ? /(?:<|&lt;)\/cad_cue(?:>|&gt;)/i
+        : /(?:<|&lt;)\/hud(?:>|&gt;)/i;
+    return closeRe.test(afterOpen) ? null : lastTag;
+}
+
+function closeTagRegex(tag) {
+    return tag === 'cad_cue'
+        ? /(?:<|&lt;)\/cad_cue(?:>|&gt;)/i
+        : /(?:<|&lt;)\/hud(?:>|&gt;)/i;
+}
+
+function closeTagStripRegex(tag) {
+    return tag === 'cad_cue'
+        ? /^[\s\S]*?(?:<|&lt;)\/cad_cue(?:>|&gt;)(?:\s*(?:```|~~~))?/i
+        : /^[\s\S]*?(?:<|&lt;)\/hud(?:>|&gt;)(?:\s*(?:```|~~~))?/i;
+}
 
 function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
     if (!mesTextEl) return;
@@ -723,27 +752,27 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
     if (hasTag || hasPartialEof) {
         const children = [...mesTextEl.children];
         if (children.length) {
-            let insideTag = false;
+            let openTag = null;
             for (const child of children) {
                 if (child.classList.contains('cad-hud-masked')) continue;
                 const t = child.textContent || '';
-                if (!insideTag) {
+                if (!openTag) {
                     if (TAG_OPEN_RE.test(t)) {
-                        const closesHere = TAG_CLOSE_RE.test(t);
+                        const unclosed = findUnclosedTagType(t);
                         maskTextNodesInSubtree(child, streaming);
                         if (!child.textContent.trim()) child.classList.add('cad-hud-masked');
-                        if (!closesHere) insideTag = true;
+                        openTag = unclosed;
                     } else if (streaming && TAG_PARTIAL_EOF_RE.test(t)) {
                         maskTextNodesInSubtree(child, true);
                         if (!child.textContent.trim()) child.classList.add('cad-hud-masked');
                     }
                 } else {
-                    const closesHere = TAG_CLOSE_RE.test(t);
-                    if (closesHere) {
-                        const stripped = t.replace(TAG_CLOSE_STRIP_RE, '').trim();
+                    const closeRe = closeTagRegex(openTag);
+                    if (closeRe.test(t)) {
+                        const stripped = t.replace(closeTagStripRegex(openTag), '').trim();
                         if (!stripped) child.classList.add('cad-hud-masked');
                         else child.textContent = stripped;
-                        insideTag = false;
+                        openTag = findUnclosedTagType(stripped);
                     } else {
                         child.classList.add('cad-hud-masked');
                     }
@@ -963,35 +992,36 @@ function maskTextNodesInSubtree(root, streaming) {
         return;
     }
 
-    let inTag = false;
+    let openTag = null;
     const nodes = [...root.childNodes];
     for (const node of nodes) {
         if (node.nodeType === Node.TEXT_NODE) {
             const val = node.nodeValue || '';
-            if (!inTag) {
+            if (!openTag) {
                 if (TAG_OPEN_RE.test(val)) {
-                    const closesHere = TAG_CLOSE_RE.test(val);
+                    const unclosed = findUnclosedTagType(val);
                     reFull.lastIndex = 0;
                     node.nodeValue = val.replace(reFull, '');
-                    if (!closesHere) inTag = true;
+                    openTag = unclosed;
                 } else if (streaming && TAG_PARTIAL_EOF_RE.test(val)) {
                     reFull.lastIndex = 0;
                     node.nodeValue = val.replace(reFull, '');
                 }
-            } else if (TAG_CLOSE_RE.test(val)) {
-                node.nodeValue = val.replace(TAG_CLOSE_STRIP_RE, '');
-                inTag = false;
+            } else if (closeTagRegex(openTag).test(val)) {
+                const rest = val.replace(closeTagStripRegex(openTag), '');
+                node.nodeValue = rest;
+                openTag = findUnclosedTagType(rest);
             } else {
                 node.nodeValue = '';
             }
         } else if (node.nodeType === Node.ELEMENT_NODE) {
-            if (inTag) {
+            if (openTag) {
                 const t = node.textContent || '';
-                if (TAG_CLOSE_RE.test(t)) {
-                    const rest = t.replace(TAG_CLOSE_STRIP_RE, '').trim();
+                if (closeTagRegex(openTag).test(t)) {
+                    const rest = t.replace(closeTagStripRegex(openTag), '').trim();
                     if (!rest) node.classList.add('cad-hud-masked');
                     else node.textContent = rest;
-                    inTag = false;
+                    openTag = findUnclosedTagType(rest);
                 } else {
                     node.classList.add('cad-hud-masked');
                 }

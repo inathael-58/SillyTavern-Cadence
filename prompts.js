@@ -586,7 +586,7 @@ export const CUE_STRIP_PROMPT_REGEX_SCRIPT = Object.freeze({
 export const SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT = Object.freeze({
     id: SCENE_CUE_USER_DISPLAY_REGEX_ID,
     scriptName: 'Cadence: Style [Scene Cue] (User Display)',
-    findRegex: '/\\[Scene Cue:\\s*([^\\n\\]]+?)\\][ \\t]*\\r?\\n?/gi',
+    findRegex: '/\\[Scene Cue:\\s*([^\\n\\]]+?)\\][ \\t]*/gi',
     replaceString: '<div class="cad-scene-cue"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>$1</span></div>',
     trimStrings: Object.freeze([]),
     placement: Object.freeze([1]),
