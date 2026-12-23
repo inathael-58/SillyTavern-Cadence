@@ -48,6 +48,8 @@ import {
     HUD_STREAM_MASK_RE,
     HUD_FINAL_HIDE_RE,
     foldChatHudState,
+    extractLatestSceneCues,
+    computeSmartCueTextareaValue,
     formatCurrentSceneState,
     detectBuiltinHudEngine,
     extractHudMaskLines,
@@ -120,6 +122,7 @@ let genQuiet = false;
 let isGenerating = false;
 let currentGenType = '';
 let liveStreamRaw = '';
+let lastCueInsertedText = '';
 let chatObserver = null;
 let chatObserverRoot = null;
 let chatParentObserver = null;
@@ -509,9 +512,43 @@ function getCurrentResolved() {
         builtinEngine,
     });
     const hudState = foldChatHudState(chat, hud.schema);
+    const sceneCues = hud.schema.cueEnabled
+        ? extractLatestSceneCues(chat, { isGenerating })
+        : { actions: [], wildcard: null, closed: false, hasTag: false, count: 0, messageIndex: -1 };
     const ouroborosTiming = checkOuroborosTiming(ctx().chatMetadata);
 
-    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, ouroborosTiming };
+    return { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, sceneCues, ouroborosTiming };
+}
+
+function applySceneCueToInput(cue) {
+    const ta = document.getElementById('send_textarea');
+    if (!ta) return { ok: false, mode: 'missing', sent: false };
+
+    const res = computeSmartCueTextareaValue({
+        currentValue: ta.value,
+        lastInserted: lastCueInsertedText,
+        cue,
+    });
+    if (res.mode === 'noop') return { ok: false, mode: 'noop', sent: false };
+
+    ta.value = res.value;
+    lastCueInsertedText = res.inserted;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const tapMode = getSettings().cueTapMode;
+    let sent = false;
+    if (tapMode === 'send') {
+        const sendBtn = document.getElementById('send_but');
+        if (sendBtn && typeof sendBtn.click === 'function') {
+            lastCueInsertedText = '';
+            sendBtn.click();
+            sent = true;
+        }
+    } else {
+        try { ta.focus(); } catch { /* ignore */ }
+    }
+
+    return { ok: true, mode: res.mode, sent };
 }
 
 function getOppositionSeed() {
@@ -659,49 +696,54 @@ async function runOppositionGenerator({ kind, depth, userHint, profileId, signal
 
 // ───────────────────────── 3-Layer Zero-Flash DOM Masking ─────────────────────────
 
+const TAG_OPEN_RE = /(?:<|&lt;)(?:hud|cad_cue)\b/i;
+const TAG_CLOSE_RE = /(?:<|&lt;)\/(?:hud|cad_cue)(?:>|&gt;)/i;
+const TAG_CLOSE_STRIP_RE = /^[\s\S]*?(?:<|&lt;)\/(?:hud|cad_cue)(?:>|&gt;)(?:\s*(?:```|~~~))?/i;
+const TAG_PARTIAL_EOF_RE = /(?:<|&lt;)(?:h(?:u(?:d)?)?|c(?:a(?:d(?:_(?:c(?:u(?:e)?)?)?)?)?)?)$/i;
+
 function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
     if (!mesTextEl) return;
 
-    // Step 1: Hide literal <hud> elements if present
-    mesTextEl.querySelectorAll('hud').forEach(node => {
+    // Step 1: Hide literal <hud> / <cad_cue> elements if present
+    mesTextEl.querySelectorAll('hud, cad_cue').forEach(node => {
         node.classList.add('cad-hud-masked');
     });
 
-    // Step 2: Hide <pre> code blocks containing <hud
+    // Step 2: Hide <pre> code blocks containing <hud or <cad_cue
     mesTextEl.querySelectorAll('pre').forEach(pre => {
-        if (/<hud\b/i.test(pre.textContent || '')) {
+        if (TAG_OPEN_RE.test(pre.textContent || '')) {
             pre.classList.add('cad-hud-masked');
         }
     });
 
-    // Step 3: Hide literal <hud> text / partial EOF <h / <hu / <hud
+    // Step 3: Hide literal <hud> / <cad_cue> text & partial EOF <h..<hud / <c..<cad_cue
     const fullText = mesTextEl.textContent || '';
-    const hasHud = /<hud\b/i.test(fullText);
-    const hasPartialEof = streaming && /<h(?:u(?:d)?)?$/i.test(fullText);
-    if (hasHud || hasPartialEof) {
+    const hasTag = TAG_OPEN_RE.test(fullText);
+    const hasPartialEof = streaming && TAG_PARTIAL_EOF_RE.test(fullText);
+    if (hasTag || hasPartialEof) {
         const children = [...mesTextEl.children];
         if (children.length) {
-            let insideHud = false;
+            let insideTag = false;
             for (const child of children) {
                 if (child.classList.contains('cad-hud-masked')) continue;
                 const t = child.textContent || '';
-                if (!insideHud) {
-                    if (/<hud\b/i.test(t)) {
-                        const closesHere = /<\/hud>/i.test(t);
+                if (!insideTag) {
+                    if (TAG_OPEN_RE.test(t)) {
+                        const closesHere = TAG_CLOSE_RE.test(t);
                         maskTextNodesInSubtree(child, streaming);
                         if (!child.textContent.trim()) child.classList.add('cad-hud-masked');
-                        if (!closesHere) insideHud = true;
-                    } else if (streaming && /<h(?:u(?:d)?)?$/i.test(t)) {
+                        if (!closesHere) insideTag = true;
+                    } else if (streaming && TAG_PARTIAL_EOF_RE.test(t)) {
                         maskTextNodesInSubtree(child, true);
                         if (!child.textContent.trim()) child.classList.add('cad-hud-masked');
                     }
                 } else {
-                    const closesHere = /<\/hud>/i.test(t);
+                    const closesHere = TAG_CLOSE_RE.test(t);
                     if (closesHere) {
-                        const stripped = t.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '').trim();
+                        const stripped = t.replace(TAG_CLOSE_STRIP_RE, '').trim();
                         if (!stripped) child.classList.add('cad-hud-masked');
                         else child.textContent = stripped;
-                        insideHud = false;
+                        insideTag = false;
                     } else {
                         child.classList.add('cad-hud-masked');
                     }
@@ -921,35 +963,35 @@ function maskTextNodesInSubtree(root, streaming) {
         return;
     }
 
-    let inHud = false;
+    let inTag = false;
     const nodes = [...root.childNodes];
     for (const node of nodes) {
         if (node.nodeType === Node.TEXT_NODE) {
             const val = node.nodeValue || '';
-            if (!inHud) {
-                if (/<hud\b/i.test(val)) {
-                    const closesHere = /<\/hud>/i.test(val);
+            if (!inTag) {
+                if (TAG_OPEN_RE.test(val)) {
+                    const closesHere = TAG_CLOSE_RE.test(val);
                     reFull.lastIndex = 0;
                     node.nodeValue = val.replace(reFull, '');
-                    if (!closesHere) inHud = true;
-                } else if (streaming && /<h(?:u(?:d)?)?$/i.test(val)) {
+                    if (!closesHere) inTag = true;
+                } else if (streaming && TAG_PARTIAL_EOF_RE.test(val)) {
                     reFull.lastIndex = 0;
                     node.nodeValue = val.replace(reFull, '');
                 }
-            } else if (/<\/hud>/i.test(val)) {
-                node.nodeValue = val.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '');
-                inHud = false;
+            } else if (TAG_CLOSE_RE.test(val)) {
+                node.nodeValue = val.replace(TAG_CLOSE_STRIP_RE, '');
+                inTag = false;
             } else {
                 node.nodeValue = '';
             }
         } else if (node.nodeType === Node.ELEMENT_NODE) {
-            if (inHud) {
+            if (inTag) {
                 const t = node.textContent || '';
-                if (/<\/hud>/i.test(t)) {
-                    const rest = t.replace(/^[\s\S]*?<\/hud>(?:\s*(?:```|~~~))?/i, '').trim();
+                if (TAG_CLOSE_RE.test(t)) {
+                    const rest = t.replace(TAG_CLOSE_STRIP_RE, '').trim();
                     if (!rest) node.classList.add('cad-hud-masked');
                     else node.textContent = rest;
-                    inHud = false;
+                    inTag = false;
                 } else {
                     node.classList.add('cad-hud-masked');
                 }
@@ -1696,9 +1738,11 @@ function checkPresetUpdate(status = getPresetStatus()) {
     const safeTarget = String(status.requiredPresetName || UNIVERSAL_PRESET_NAME).replace(/[<>&"]/g, '');
     const safeFile = String(status.requiredPresetFile || UNIVERSAL_PRESET_FILENAME).replace(/[<>&"]/g, '');
     const safeVer = String(status.currentPresetVersion ? `v${status.currentPresetVersion}` : 'รุ่นเก่า').replace(/[<>&"]/g, '');
-    const reasonText = status.hasHudDisplayRegex
+    const reasonText = status.hasAllRequiredRegexes
         ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget}`
-        : `พรีเซต Cadence เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ซ่อน &lt;hud&gt;)`;
+        : (status.hasHudDisplayRegex
+            ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ของ &lt;cad_cue&gt;)`
+            : `พรีเซต Cadence เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ซ่อน &lt;hud&gt; / &lt;cad_cue&gt;)`);
 
     globalThis.toastr?.info(
         `${reasonText}<br>แตะที่นี่เพื่อส่งออก/อัปเดตเป็น ${safeFile}`,
@@ -1855,6 +1899,7 @@ function init() {
         getChatMeta,
         saveChatMeta,
         getCurrentResolved,
+        applySceneCue: applySceneCueToInput,
         getRecentMessages: () => (Array.isArray(ctx().chat) ? ctx().chat : []),
         getPresetStatus,
         getBeatMode,
@@ -1965,6 +2010,7 @@ function init() {
                         }
                     }
                 }
+                lastCueInsertedText = '';
             });
         }
         if (E.STREAM_TOKEN_RECEIVED) {
@@ -1983,7 +2029,10 @@ function init() {
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
                 lastTurnWasImpersonate = false;
-                if (!wasImpersonate) scheduleFinalHudMask();
+                if (!wasImpersonate) {
+                    scheduleFinalHudMask();
+                    refreshUI();
+                }
             });
         }
         if (E.GENERATION_STOPPED) {
@@ -1995,7 +2044,10 @@ function init() {
                 liveStreamRaw = '';
                 pendingSamplingTurn = null;
                 lastTurnWasImpersonate = false;
-                if (!wasImpersonate) scheduleFinalHudMask();
+                if (!wasImpersonate) {
+                    scheduleFinalHudMask();
+                    refreshUI();
+                }
             });
         }
         if (E.CHAT_COMPLETION_PROMPT_READY) {
@@ -2046,6 +2098,7 @@ function init() {
                 isGenerating = false;
                 currentGenType = '';
                 liveStreamRaw = '';
+                lastCueInsertedText = '';
                 pendingSamplingTurn = null;
                 lastTurnApplied = false;
                 lastTurnWasImpersonate = false;

@@ -512,9 +512,29 @@ export function buildWorldGroundingBlock(grounding, opposition) {
     return sections.join('\n\n');
 }
 
-export const UNIVERSAL_PRESET_NAME = 'Cadence v0.3';
-export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.3.json';
+export const SCENE_CUE_PROMPT = `[Scene Cue Options]
+At the very end of every reply (after any <hud> block), append one <cad_cue> block with exactly 3 lines in the story's language: 2 Action lines (A) and 1 Wildcard line (W).
+
+Format: TYPE|Move|Subtext
+- No markdown, code fences, HTML, quotes, or extra "|" inside fields.
+- A (Action): 2 distinct directional moves for {{user}} with different pacing/leverage (e.g., hold/silence, pushback/friction, decisive shift). Write as concise stage direction/intent (max 15 words), never scripted dialogue. Subtext states hidden intent, emotional stake, or consequence.
+- W (Wildcard): 1 external hook to break stagnation or pivot/exit the scene; never dictate {{user}}'s reaction. Must be diegetic (drawn from current setting, props, NPCs, or World Grounding) within the story's realism ceiling. Rotate across micro-discovery, subtle environmental shift, plausible third-party pressure, or natural scene exit. Avoid unforeshadowed clichés (random door knocks, phone buzzes, sudden rain, sudden ambushes).
+- If the user's message contains [Scene Cue: ...], weave that external beat naturally into the scene without attributing it to {{user}}'s own action or speech.
+
+Example structure (match format exactly, write in story language):
+<cad_cue>
+A|Slide the untouched teacup toward them instead of answering|Let silence pressure them into speaking first
+A|Repeat the contradiction in their last sentence calmly|Regain control of the pace; risks making them defensive
+W|Ice melts in the glass until water beads over the table edge|Break the stalemate and open a quiet pivot
+</cad_cue>`;
+
+export const UNIVERSAL_PRESET_NAME = 'Cadence v0.4';
+export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.4.json';
 export const HUD_DISPLAY_REGEX_ID = 'cadence-hide-hud-display';
+export const CUE_HIDE_DISPLAY_REGEX_ID = 'cadence-cue-hide-display';
+export const CUE_STRIP_PROMPT_REGEX_ID = 'cadence-cue-strip-prompt';
+export const SCENE_CUE_USER_DISPLAY_REGEX_ID = 'cadence-scene-cue-user-display';
+
 export const HUD_DISPLAY_REGEX_SCRIPT = Object.freeze({
     id: HUD_DISPLAY_REGEX_ID,
     scriptName: 'Cadence: Hide <hud> (Display Only)',
@@ -531,6 +551,63 @@ export const HUD_DISPLAY_REGEX_SCRIPT = Object.freeze({
     maxDepth: null,
 });
 
+export const CUE_HIDE_DISPLAY_REGEX_SCRIPT = Object.freeze({
+    id: CUE_HIDE_DISPLAY_REGEX_ID,
+    scriptName: 'Cadence: Hide <cad_cue> (Display Only)',
+    findRegex: '/[ \\t]*(?:\\r?\\n)*(?:```[a-z0-9_-]*\\s*)?(?:<|&lt;)cad_cue\\b[^>\\&]*(?:>|&gt;)[\\s\\S]*?(?:(?:<|&lt;)\\/cad_cue(?:>|&gt;)(?:\\s*```)?|$)/gi',
+    replaceString: '',
+    trimStrings: Object.freeze([]),
+    placement: Object.freeze([2]),
+    disabled: false,
+    markdownOnly: true,
+    promptOnly: false,
+    runOnEdit: false,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+});
+
+export const CUE_STRIP_PROMPT_REGEX_SCRIPT = Object.freeze({
+    id: CUE_STRIP_PROMPT_REGEX_ID,
+    scriptName: 'Cadence: Strip <cad_cue> (Prompt Only)',
+    findRegex: '/[ \\t]*(?:\\r?\\n)*(?:```[a-z0-9_-]*\\s*)?(?:<|&lt;)cad_cue\\b[^>\\&]*(?:>|&gt;)[\\s\\S]*?(?:<|&lt;)\\/cad_cue(?:>|&gt;)(?:\\s*```)?/gi',
+    replaceString: '',
+    trimStrings: Object.freeze([]),
+    placement: Object.freeze([2]),
+    disabled: false,
+    markdownOnly: false,
+    promptOnly: true,
+    runOnEdit: false,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+});
+
+export const SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT = Object.freeze({
+    id: SCENE_CUE_USER_DISPLAY_REGEX_ID,
+    scriptName: 'Cadence: Style [Scene Cue] (User Display)',
+    findRegex: '/\\[Scene Cue:\\s*([^\\n\\]]+?)\\][ \\t]*\\r?\\n?/gi',
+    replaceString: '<div class="cad-scene-cue"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>$1</span></div>',
+    trimStrings: Object.freeze([]),
+    placement: Object.freeze([1]),
+    disabled: false,
+    markdownOnly: true,
+    promptOnly: false,
+    runOnEdit: false,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+});
+
+export const PRESET_REGEX_SCRIPTS = Object.freeze([
+    HUD_DISPLAY_REGEX_SCRIPT,
+    CUE_HIDE_DISPLAY_REGEX_SCRIPT,
+    CUE_STRIP_PROMPT_REGEX_SCRIPT,
+    SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT,
+]);
+
+export const REQUIRED_PRESET_REGEX_IDS = Object.freeze(PRESET_REGEX_SCRIPTS.map(s => s.id));
+
 export const MODEL_FAMILIES = Object.freeze(['gemini', 'claude', 'gpt', 'deepseek', 'glm']);
 export const REASONING_EFFORT_OPTIONS = Object.freeze([
     { value: 'keep', label: 'ตามค่า ST' },
@@ -545,7 +622,7 @@ export const REASONING_EFFORT_OPTIONS = Object.freeze([
 export const PROVIDER_SAMPLING = Object.freeze({
     core: Object.freeze({
         fileName: UNIVERSAL_PRESET_FILENAME,
-        label: 'Cadence v0.3 (Universal)',
+        label: 'Cadence v0.4 (Universal)',
         temperature: 0.9,
         top_p: 0.95,
         min_p: 0,
@@ -637,9 +714,9 @@ export const VARIANT_SAMPLING = Object.freeze({
 });
 
 /**
- * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.3.json")
+ * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.4.json")
  * or an optional provider-specific snapshot with Cache-First sentinel markers, legacy jailbreak disabled,
- * and the embedded Display-Only Preset Regex that hides <hud> without mutating chat[].mes.
+ * and the embedded Preset Regex scripts for <hud>, <cad_cue>, and [Scene Cue: ...] without mutating chat[].mes.
  */
 export function buildProviderPreset(familyId = 'core') {
     const cfg = PROVIDER_SAMPLING[familyId] || PROVIDER_SAMPLING.core;
@@ -859,13 +936,11 @@ export function buildProviderPreset(familyId = 'core') {
             },
         ],
         extensions: {
-            regex_scripts: [
-                {
-                    ...HUD_DISPLAY_REGEX_SCRIPT,
-                    trimStrings: [...HUD_DISPLAY_REGEX_SCRIPT.trimStrings],
-                    placement: [...HUD_DISPLAY_REGEX_SCRIPT.placement],
-                },
-            ],
+            regex_scripts: PRESET_REGEX_SCRIPTS.map(script => ({
+                ...script,
+                trimStrings: [...script.trimStrings],
+                placement: [...script.placement],
+            })),
         },
     };
 

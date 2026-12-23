@@ -3,11 +3,11 @@
  * Pure logic (zero DOM, zero SillyTavern imports) so everything runs under `node --test`.
  */
 
-/** EOF-safe streaming mask: hides complete <hud>...</hud>, unclosed <hud>..., and partial <h / <hu / <hud at EOF. */
-export const HUD_STREAM_MASK_RE = /(?:^|\n)(?:(?:```|~~~)[a-z]*\s*\n?)?(?:<hud>[\s\S]*?(?:<\/hud>(?:\s*(?:```|~~~))?|$)|<h(?:u(?:d)?)?$)/gi;
+/** EOF-safe streaming mask: hides complete/unclosed <hud> & <cad_cue>, and partial <h..<hud / <c..<cad_cue at EOF. */
+export const HUD_STREAM_MASK_RE = /(?:^|\n)[ \t]*(?:(?:```|~~~)[a-z0-9_-]*\s*\n?)?(?:(?:<|&lt;)hud\b[^>\&]*(?:>|&gt;)[\s\S]*?(?:(?:<|&lt;)\/hud(?:>|&gt;)(?:\s*(?:```|~~~))?|$)|(?:<|&lt;)h(?:u(?:d)?)?$|(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)[\s\S]*?(?:(?:<|&lt;)\/cad_cue(?:>|&gt;)(?:\s*(?:```|~~~))?|$)|(?:<|&lt;)c(?:a(?:d(?:_(?:c(?:u(?:e)?)?)?)?)?)?$)/gi;
 
-/** Final display & API strip mask: hides complete or truncated <hud>...</hud> with optional surrounding code fences. */
-export const HUD_FINAL_HIDE_RE = /(?:^|\n)(?:(?:```|~~~)[a-z]*\s*\n?)?<hud>[\s\S]*?(?:<\/hud>(?:\s*(?:```|~~~))?|$)/gi;
+/** Final display & API strip mask: hides complete or truncated <hud> and <cad_cue> blocks with optional code fences. */
+export const HUD_FINAL_HIDE_RE = /[ \t]*(?:\r?\n)*(?:(?:```|~~~)[a-z0-9_-]*\s*\n?)?(?:(?:<|&lt;)hud\b[^>\&]*(?:>|&gt;)[\s\S]*?(?:(?:<|&lt;)\/hud(?:>|&gt;)(?:\s*(?:```|~~~))?|$)|(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)[\s\S]*?(?:(?:<|&lt;)\/cad_cue(?:>|&gt;)(?:\s*(?:```|~~~))?|$))/gi;
 
 const THINK_BLOCK_RE = /<(?:think|thought|reasoning)\b[^>]*>[\s\S]*?(?:<\/(?:think|thought|reasoning)>|$)/gi;
 
@@ -77,9 +77,9 @@ export function sanitizeCustomFields(raw) {
     return out;
 }
 
-export const DEFAULT_HUD_ORDER = Object.freeze(['scene', 'vibe', 'rpg', 'custom']);
+export const DEFAULT_HUD_ORDER = Object.freeze(['scene', 'vibe', 'rpg', 'custom', 'cad_cue']);
 
-/** Sanitizes HUD module display order so all 4 module IDs appear once in valid order. */
+/** Sanitizes HUD module display order so all 5 module IDs appear once in valid order. */
 export function sanitizeHudOrder(raw) {
     const out = [];
     if (Array.isArray(raw)) {
@@ -104,6 +104,7 @@ export function sanitizeCustomModules(raw) {
         vibe: Boolean(src.vibe),
         rpg: Boolean(src.rpg),
         custom: src.custom === undefined ? undefined : Boolean(src.custom),
+        cad_cue: Boolean(src.cad_cue),
     };
 }
 
@@ -111,28 +112,35 @@ export function sanitizeCustomModules(raw) {
 export function bundleToModuleFlags(bundle = 'off', customCfg = null) {
     const cm = sanitizeCustomModules(customCfg?.modules);
     const fields = sanitizeCustomFields(customCfg?.fields);
-    if (bundle === 'off') return { scene: false, vibe: false, rpg: false, custom: false };
-    if (bundle === 'scene') return { scene: true, vibe: false, rpg: false, custom: false };
-    if (bundle === 'romance') return { scene: true, vibe: true, rpg: false, custom: false };
-    if (bundle === 'rpg') return { scene: true, vibe: false, rpg: true, custom: false };
+    if (bundle === 'off') return { scene: false, vibe: false, rpg: false, custom: false, cad_cue: false };
+    if (bundle === 'scene') return { scene: true, vibe: false, rpg: false, custom: false, cad_cue: false };
+    if (bundle === 'romance') return { scene: true, vibe: true, rpg: false, custom: false, cad_cue: false };
+    if (bundle === 'rpg') return { scene: true, vibe: false, rpg: true, custom: false, cad_cue: false };
     if (bundle === 'custom') {
         const customOn = cm.custom === undefined ? fields.length > 0 : Boolean(cm.custom);
-        return { scene: Boolean(cm.scene), vibe: Boolean(cm.vibe), rpg: Boolean(cm.rpg), custom: customOn };
+        return {
+            scene: Boolean(cm.scene),
+            vibe: Boolean(cm.vibe),
+            rpg: Boolean(cm.rpg),
+            custom: customOn,
+            cad_cue: Boolean(cm.cad_cue),
+        };
     }
-    return { scene: false, vibe: false, rpg: false, custom: false };
+    return { scene: false, vibe: false, rpg: false, custom: false, cad_cue: false };
 }
 
-/** Maps 4 independent module booleans back to the cleanest hudBundle value. */
+/** Maps 5 independent module booleans back to the cleanest hudBundle value. */
 export function moduleFlagsToBundle(flags = {}) {
     const scene = Boolean(flags.scene);
     const vibe = Boolean(flags.vibe);
     const rpg = Boolean(flags.rpg);
     const custom = Boolean(flags.custom);
-    if (!scene && !vibe && !rpg && !custom) return 'off';
-    if (scene && !vibe && !rpg && !custom) return 'scene';
-    if (scene && vibe && !rpg && !custom) return 'romance';
-    if (scene && !vibe && rpg && !custom) return 'rpg';
-    // Any multi-combo (e.g. Romance + RPG together), non-scene combo, or Custom enabled -> 'custom'
+    const cadCue = Boolean(flags.cad_cue);
+    if (!scene && !vibe && !rpg && !custom && !cadCue) return 'off';
+    if (scene && !vibe && !rpg && !custom && !cadCue) return 'scene';
+    if (scene && vibe && !rpg && !custom && !cadCue) return 'romance';
+    if (scene && !vibe && rpg && !custom && !cadCue) return 'rpg';
+    // Any multi-combo (e.g. Romance + RPG together), non-scene combo, Custom, or Scene Cue enabled -> 'custom'
     return 'custom';
 }
 
@@ -143,12 +151,13 @@ export function moduleFlagsToBundle(flags = {}) {
 export function resolveHudSchema({ bundle = 'off', customModules, customFields, customOrder } = {}) {
     const order = sanitizeHudOrder(customOrder);
     if (!bundle || bundle === 'off') {
-        return { enabled: false, bundle: 'off', modules: [], customFields: [], order, keys: [] };
+        return { enabled: false, bundle: 'off', modules: [], customFields: [], order, keys: [], cueEnabled: false };
     }
 
     const active = new Set();
     let fields = [];
     let customEnabled = false;
+    let cueEnabled = false;
 
     if (bundle === 'scene') {
         active.add('scene');
@@ -162,13 +171,15 @@ export function resolveHudSchema({ bundle = 'off', customModules, customFields, 
         const cm = sanitizeCustomModules(customModules);
         const allFields = sanitizeCustomFields(customFields);
         customEnabled = cm.custom === undefined ? allFields.length > 0 : Boolean(cm.custom);
+        cueEnabled = Boolean(cm.cad_cue);
         if (cm.scene) active.add('scene');
         if (cm.vibe) active.add('vibe');
         if (cm.rpg) active.add('rpg');
+        if (cueEnabled) active.add('cad_cue');
         fields = customEnabled ? allFields : [];
         if (!active.size && !fields.length && !customEnabled) active.add('scene');
     } else {
-        return { enabled: false, bundle: 'off', modules: [], customFields: [], order, keys: [] };
+        return { enabled: false, bundle: 'off', modules: [], customFields: [], order, keys: [], cueEnabled: false };
     }
 
     const modules = order.filter(id => id !== 'custom' && active.has(id));
@@ -178,14 +189,14 @@ export function resolveHudSchema({ bundle = 'off', customModules, customFields, 
             for (const f of fields) {
                 if (!keys.includes(f.key)) keys.push(f.key);
             }
-        } else if (active.has(id)) {
+        } else if (id !== 'cad_cue' && active.has(id) && HUD_MODULES[id]?.keys) {
             for (const k of HUD_MODULES[id].keys) {
                 if (!keys.includes(k)) keys.push(k);
             }
         }
     }
 
-    return { enabled: true, bundle, modules, customFields: fields, order, keys };
+    return { enabled: true, bundle, modules, customFields: fields, order, keys, cueEnabled };
 }
 
 /** Removes <think>/<thought>/<reasoning> blocks so HUD parsing ignores reasoning drafts. */
@@ -627,30 +638,25 @@ export function maskHudTextForDisplay(text, { streaming = false } = {}) {
 }
 
 /**
- * Extracts non-empty lines from the LAST <hud> block in raw message text (outside thinking tags).
- * Supports both closed `<hud>...</hud>` and unclosed `<hud>...$` at EOF (even when `streaming: false`)
- * so truncated or unclosed trailing HUD blocks are still masked.
- * Returns `null` when no <hud> block exists so DOM masking never guesses on normal prose.
+ * Extracts non-empty lines from the LAST <hud> and/or <cad_cue> block in raw message text (outside thinking tags).
+ * Supports both closed and unclosed blocks at EOF (normal or HTML-escaped) so DOMPurify-unwrapped lines are masked.
+ * Returns `null` when neither block exists so DOM masking never guesses on normal prose.
  */
 export function extractHudMaskLines(rawText, { streaming = false } = {}) {
     const visible = stripThinkingBlocks(rawText);
-    const re = /<hud\b[^>]*>([\s\S]*?)(?:<\/hud>|$)/gi;
+    const hudRe = /(?:<|&lt;)hud\b[^>\&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
+    const cueRe = /(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
 
-    let last = null;
+    let lastHud = null;
     let match;
-    while ((match = re.exec(visible)) !== null) {
-        last = match[1];
+    while ((match = hudRe.exec(visible)) !== null) {
+        lastHud = match[1];
     }
-    if (last === null) return null;
-
-    const cleaned = last
-        .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
-        .replace(/\n?\s*(?:```|~~~)\s*$/i, '');
-
-    const baseLines = cleaned
-        .split(/\r?\n/)
-        .map(line => line.trim())
-        .filter(line => line.length > 0 && !/^(?:```|~~~)[a-z0-9_-]*$/i.test(line));
+    let lastCue = null;
+    while ((match = cueRe.exec(visible)) !== null) {
+        lastCue = match[1];
+    }
+    if (lastHud === null && lastCue === null) return null;
 
     const out = [];
     const seen = new Set();
@@ -661,14 +667,29 @@ export function extractHudMaskLines(rawText, { streaming = false } = {}) {
         out.push(trimmed);
     };
 
-    for (const line of baseLines) {
-        pushUnique(line);
-        if (line.includes('|')) {
-            for (const part of line.split('|')) {
-                pushUnique(part);
+    const collectBlock = rawBlock => {
+        if (rawBlock === null) return;
+        const cleaned = rawBlock
+            .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
+            .replace(/\n?\s*(?:```|~~~)\s*$/i, '');
+
+        const baseLines = cleaned
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(line => line.length > 0 && !/^(?:```|~~~)[a-z0-9_-]*$/i.test(line));
+
+        for (const line of baseLines) {
+            pushUnique(line);
+            if (line.includes('|')) {
+                for (const part of line.split('|')) {
+                    pushUnique(part);
+                }
             }
         }
-    }
+    };
+
+    collectBlock(lastHud);
+    collectBlock(lastCue);
 
     return out;
 }
@@ -729,8 +750,9 @@ export function isDomTextPartOfHud(domText, rawHudLines, { streaming = false } =
 }
 
 /**
- * Cache-Safe API Strip: strips <hud>...</hud> from ALL chat history messages in the API payload
- * (including the latest assistant message) so Zone B prefix stays byte-identical across turns.
+ * Cache-Safe API Strip: strips <hud>...</hud> and <cad_cue>...</cad_cue> from ALL chat history
+ * messages in the API payload (keeping [Scene Cue: ...] intact for the model) so Zone B prefix
+ * stays byte-identical across turns and avoids Choice Bleed.
  * Must run BEFORE Zone A / Zone C sentinel replacement.
  */
 export function stripHudFromPromptMessages(messages) {
@@ -739,7 +761,7 @@ export function stripHudFromPromptMessages(messages) {
 
     for (const msg of messages) {
         if (typeof msg?.content !== 'string') continue;
-        if (!/<hud>/i.test(msg.content)) continue;
+        if (!/(?:<|&lt;)(?:hud|cad_cue)\b/i.test(msg.content)) continue;
         const cleaned = msg.content.replace(HUD_FINAL_HIDE_RE, '').trimEnd();
         if (cleaned !== msg.content) {
             msg.content = cleaned;
@@ -748,6 +770,136 @@ export function stripHudFromPromptMessages(messages) {
     }
 
     return { strippedCount };
+}
+
+function decodeBasicHtmlEntities(str) {
+    return String(str ?? '')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&amp;/gi, '&');
+}
+
+/**
+ * Tolerant, isolated parser for the LAST <cad_cue>...</cad_cue> block in a single message.
+ * Handles normal, fenced, and HTML-escaped blocks; splits on first two `|` and strips extra pipes
+ * gracefully; tolerates missing Subtext (`A|Move`) or missing Wildcard (`W`).
+ * When `requireClosed: true` (during streaming), returns empty items until closing `</cad_cue>` arrives.
+ */
+export function parseSceneCuesFromText(rawText, { requireClosed = false } = {}) {
+    const empty = { actions: [], wildcard: null, closed: false, hasTag: false, count: 0 };
+    try {
+        if (typeof rawText !== 'string' || !rawText) return empty;
+        const visible = stripThinkingBlocks(rawText);
+        const re = /(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)([\s\S]*?)((?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
+
+        let lastBody = null;
+        let lastClose = '';
+        let match;
+        while ((match = re.exec(visible)) !== null) {
+            lastBody = match[1];
+            lastClose = match[2] || '';
+        }
+        if (lastBody === null) return empty;
+
+        const closed = Boolean(lastClose);
+        if (requireClosed && !closed) {
+            return { actions: [], wildcard: null, closed: false, hasTag: true, count: 0 };
+        }
+
+        const decoded = decodeBasicHtmlEntities(lastBody)
+            .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
+            .replace(/\n?\s*(?:```|~~~)\s*$/i, '')
+            .trim();
+
+        const actions = [];
+        let wildcard = null;
+
+        for (const rawLine of decoded.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line || /^(?:```|~~~)[a-z0-9_-]*$/i.test(line)) continue;
+            const firstPipe = line.indexOf('|');
+            if (firstPipe === -1) continue;
+
+            const type = line.slice(0, firstPipe).trim().toUpperCase();
+            if (type !== 'A' && type !== 'W') continue;
+
+            const rest = line.slice(firstPipe + 1);
+            const secondPipe = rest.indexOf('|');
+            const move = (secondPipe === -1 ? rest : rest.slice(0, secondPipe)).trim();
+            if (!move) continue;
+
+            const subtext = secondPipe === -1
+                ? ''
+                : rest.slice(secondPipe + 1).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+
+            if (type === 'A') {
+                actions.push({ type: 'A', move, subtext });
+            } else if (type === 'W' && !wildcard) {
+                wildcard = { type: 'W', move, subtext };
+            }
+        }
+
+        const count = actions.length + (wildcard ? 1 : 0);
+        return { actions, wildcard, closed, hasTag: true, count };
+    } catch {
+        return empty;
+    }
+}
+
+/**
+ * Extracts Scene Cues from the LATEST assistant message in `chat` only (never folds historical cues).
+ */
+export function extractLatestSceneCues(chat, { isGenerating = false } = {}) {
+    const empty = { actions: [], wildcard: null, closed: false, hasTag: false, count: 0, messageIndex: -1 };
+    if (!Array.isArray(chat) || !chat.length) return empty;
+
+    for (let i = chat.length - 1; i >= 0; i--) {
+        const msg = chat[i];
+        if (!msg || msg.is_user || msg.is_system) continue;
+        const parsed = parseSceneCuesFromText(msg.mes, { requireClosed: isGenerating });
+        return { ...parsed, messageIndex: i };
+    }
+    return empty;
+}
+
+/**
+ * Formats a Scene Cue item for `#send_textarea`:
+ * - Action (`A`): `Move + " "` (omits Subtext so player writes in their own voice).
+ * - Wildcard (`W`): `[Scene Cue: Event]\n` so player can send immediately or add reaction underneath.
+ */
+export function formatSceneCueInputText(cue) {
+    if (!cue || typeof cue !== 'object') return '';
+    const move = String(cue.move ?? '').trim();
+    if (!move) return '';
+    if (String(cue.type ?? '').toUpperCase() === 'W') {
+        return `[Scene Cue: ${move}]\n`;
+    }
+    return `${move} `;
+}
+
+/**
+ * Smart non-destructive `#send_textarea` insert/replace/append helper:
+ * 1. Empty textarea -> insert directly.
+ * 2. Matches exact unedited previous cue insertion -> swap/replace cleanly without duplicates.
+ * 3. Contains user-typed draft -> append on a new line (`\n`) without overwriting.
+ */
+export function computeSmartCueTextareaValue({ currentValue = '', lastInserted = '', cue } = {}) {
+    const cur = String(currentValue ?? '');
+    const prev = String(lastInserted ?? '');
+    const insertion = formatSceneCueInputText(cue);
+    if (!insertion) {
+        return { value: cur, inserted: '', mode: 'noop' };
+    }
+    if (!cur.trim()) {
+        return { value: insertion, inserted: insertion, mode: 'insert' };
+    }
+    if (prev && cur === prev) {
+        return { value: insertion, inserted: insertion, mode: 'replace' };
+    }
+    const sep = cur.endsWith('\n') ? '' : '\n';
+    return { value: `${cur}${sep}${insertion}`, inserted: insertion, mode: 'append' };
 }
 
 /**
