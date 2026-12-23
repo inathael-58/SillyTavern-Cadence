@@ -301,7 +301,7 @@ export function mountSettings() {
                     </label>
 
                     <div class="cad-section-title" id="cad_preset_section">พรีเซต Universal (${esc(UNIVERSAL_PRESET_NAME)})</div>
-                    <small class="cad-hint">ใช้ไฟล์เดียวกับทุกค่ายโมเดล — Extension จะสลับ Adapter และค่า Sampling ให้เอง (มี Preset Regex ซ่อน &lt;hud&gt; ในตัว)</small>
+                    <small class="cad-hint">ใช้ไฟล์เดียวกับทุกค่ายโมเดล — Extension จะสลับ Adapter และค่า Sampling ให้เอง (มี Preset Regex ของ &lt;hud&gt; / &lt;cad_cue&gt; ในตัว)</small>
                     <small class="cad-hint" id="cad_preset_stale_line" hidden></small>
                     <div class="cad-actions-row">
                         <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_export_preset_btn">
@@ -713,9 +713,12 @@ export function refreshSettingsDrawer() {
     if (presetStaleLine) {
         if (presetStatus.known && presetStatus.hasCadencePreset && presetStatus.isOutdated) {
             const targetName = presetStatus.requiredPresetName || UNIVERSAL_PRESET_NAME;
-            presetStaleLine.textContent = presetStatus.hasHudDisplayRegex
-                ? `พรีเซตปัจจุบัน (v${presetStatus.currentPresetVersion}) เก่ากว่า ${targetName} — กด "ส่งออก" แล้ว Import ใหม่`
-                : `พรีเซตปัจจุบันเก่ากว่า ${targetName} (ยังไม่มี Preset Regex ซ่อน <hud>) — กด "ส่งออก" แล้ว Import ใหม่`;
+            const verLabel = presetStatus.currentPresetVersion ? ` (v${presetStatus.currentPresetVersion})` : '';
+            presetStaleLine.textContent = presetStatus.hasAllRequiredRegexes
+                ? `พรีเซตปัจจุบัน${verLabel} เก่ากว่า ${targetName} — กด "ส่งออก" แล้ว Import ใหม่`
+                : (presetStatus.hasHudDisplayRegex
+                    ? `พรีเซตปัจจุบัน${verLabel} เก่ากว่า ${targetName} (ยังไม่มี Preset Regex ของ <cad_cue>) — กด "ส่งออก" แล้ว Import ใหม่`
+                    : `พรีเซตปัจจุบันเก่ากว่า ${targetName} (ยังไม่มี Preset Regex ซ่อน <hud> / <cad_cue>) — กด "ส่งออก" แล้ว Import ใหม่`);
             presetStaleLine.classList.add('cad-version-stale');
             presetStaleLine.hidden = false;
         } else {
@@ -881,7 +884,135 @@ function renderBarRow(label, metric, deltaOverride) {
     `;
 }
 
-function renderHudCardsHtml(hud, hudState) {
+let cueFoldState = { msgKey: '', expanded: false };
+
+function buildCueMsgKey(sceneCues) {
+    const firstAction = sceneCues?.actions?.[0]?.move || '';
+    const wcMove = sceneCues?.wildcard?.move || '';
+    return `${sceneCues?.messageIndex ?? -1}:${sceneCues?.count ?? 0}:${firstAction}:${wcMove}`;
+}
+
+function resolveCueExpanded(sceneCues, settings) {
+    const msgKey = buildCueMsgKey(sceneCues);
+    if (cueFoldState.msgKey !== msgKey) {
+        cueFoldState = { msgKey, expanded: Boolean(settings?.cueDefaultExpanded) };
+    }
+    return cueFoldState.expanded;
+}
+
+function renderSceneCueCardHtml(sceneCues, settings, { themeId, ornHtml } = {}) {
+    try {
+        if (!sceneCues || !sceneCues.count) return '';
+        const actions = Array.isArray(sceneCues.actions) ? sceneCues.actions : [];
+        const wc = sceneCues.wildcard || null;
+        if (!actions.length && !wc) return '';
+
+        const expanded = resolveCueExpanded(sceneCues, settings);
+        const countLabel = wc ? `${actions.length}+1` : `${actions.length}`;
+
+        const actionsHtml = actions.map((item, idx) => `
+            <button type="button" class="cad-cue-card cad-cue-action" data-cad-cue-type="A" data-cad-cue-idx="${idx}">
+                <span class="cad-cue-text">
+                    <span class="cad-cue-move">${esc(item.move)}</span>
+                    ${item.subtext ? `<span class="cad-cue-sub"><span class="cad-cue-arrow" aria-hidden="true">↳</span> ${esc(item.subtext)}</span>` : ''}
+                </span>
+                <i class="fa-solid fa-pen-to-square cad-cue-icon" aria-hidden="true"></i>
+            </button>
+        `).join('');
+
+        const dividerHtml = (actions.length && wc)
+            ? '<div class="cad-cue-divider" aria-hidden="true"><span>พลิกฉาก</span></div>'
+            : '';
+
+        const wildcardHtml = wc ? `
+            <button type="button" class="cad-cue-card cad-cue-wildcard" data-cad-cue-type="W">
+                <span class="cad-cue-wc-badge"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>พลิกฉาก</span></span>
+                <span class="cad-cue-move">${esc(wc.move)}</span>
+                ${wc.subtext ? `<span class="cad-cue-sub"><span class="cad-cue-arrow" aria-hidden="true">↳</span> ${esc(wc.subtext)}</span>` : ''}
+            </button>
+        ` : '';
+
+        return `
+            <div class="cad-card cad-hud-card cad-hud-cue ${expanded ? 'is-expanded' : ''}" data-cad-cue-root>
+                ${ornHtml || ''}
+                <button type="button" class="cad-cue-toggle" data-cad-cue-toggle aria-expanded="${expanded ? 'true' : 'false'}">
+                    <span class="cad-cue-toggle-left">
+                        <i class="fa-solid fa-compass" aria-hidden="true"></i>
+                        <span class="cad-cue-title">ทางเลือกฉาก</span>
+                        <span class="cad-cue-count">${esc(countLabel)}</span>
+                    </span>
+                    <i class="fa-solid fa-chevron-down cad-cue-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="cad-cue-body" ${expanded ? '' : 'hidden'}>
+                    ${actionsHtml}
+                    ${dividerHtml}
+                    ${wildcardHtml}
+                </div>
+            </div>
+        `;
+    } catch {
+        return '';
+    }
+}
+
+function bindHudCueInteractions(container, sceneCues, { closeSheet = false } = {}) {
+    if (!container) return;
+    const root = container.querySelector('[data-cad-cue-root]');
+    if (!root) return;
+
+    // Passive touchstart enables iOS WebKit :active press feedback without interfering with scroll
+    root.addEventListener('touchstart', () => {}, { passive: true });
+
+    const toggleBtn = root.querySelector('[data-cad-cue-toggle]');
+    const cueBody = root.querySelector('.cad-cue-body');
+    toggleBtn?.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = !root.classList.contains('is-expanded');
+        root.classList.toggle('is-expanded', next);
+        toggleBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+        if (cueBody) cueBody.hidden = !next;
+        cueFoldState = {
+            msgKey: buildCueMsgKey(sceneCues),
+            expanded: next,
+        };
+    });
+
+    root.querySelectorAll('.cad-cue-card').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            const type = btn.getAttribute('data-cad-cue-type');
+            let cue = null;
+            if (type === 'W') {
+                cue = sceneCues?.wildcard || null;
+            } else {
+                const idx = Number(btn.getAttribute('data-cad-cue-idx'));
+                cue = Number.isInteger(idx) ? (sceneCues?.actions?.[idx] || null) : null;
+            }
+            if (!cue) return;
+
+            root.querySelectorAll('.cad-cue-card.is-selected').forEach(el => el.classList.remove('is-selected'));
+            btn.classList.add('is-selected');
+
+            // Close #cad_hud BEFORE focusing #send_textarea so iOS keyboard doesn't resize an open 100dvh sheet;
+            // when staying inside #cad_overlay preview, skip focusing so keyboard doesn't pop over the overlay.
+            if (closeSheet) {
+                closeHudSheet();
+            }
+            const result = H?.applySceneCue?.(cue, { focusInput: closeSheet });
+            if (!result?.ok) return;
+
+            globalThis.toastr?.info(
+                result.sent ? 'ส่งข้อความแล้ว' : 'ใส่ลงช่องพิมพ์แล้ว',
+                'Cadence',
+                { timeOut: 1600 },
+            );
+        });
+    });
+}
+
+function renderHudCardsHtml(hud, hudState, sceneCues = null, settings = null) {
     const cards = [];
     const themeId = hud?.theme || DEFAULT_HUD_THEME;
     const ornHtml = getHudThemeOrnamentHtml(themeId);
@@ -910,12 +1041,16 @@ function renderHudCardsHtml(hud, hudState) {
         `;
     }
 
-    if (!hudState.hasData) {
+    const hasCueData = Boolean(hud.schema.cueEnabled && sceneCues?.count > 0);
+    if (!hudState.hasData && !hasCueData) {
+        const keyHint = hud.schema.keys.length
+            ? ` (คีย์ที่เปิด: ${esc(hud.schema.keys.join(', '))})`
+            : '';
         return `
             <div class="cad-empty">
                 <i class="fa-solid fa-hourglass-half"></i>
                 <p><b>พร้อมรับข้อมูล HUD (${esc(optionLabel('hudBundle', hud.schema.bundle))})</b></p>
-                <p class="cad-hint">ยังไม่มีแท็ก &lt;hud&gt; ในแชทนี้ — ส่งข้อความถัดไปแล้ว Cadence จะดึงสถานะมาแสดงตรงนี้อัตโนมัติ (คีย์ที่เปิด: ${esc(hud.schema.keys.join(', '))})</p>
+                <p class="cad-hint">ยังไม่มีข้อมูลในแชทนี้ — ส่งข้อความถัดไปแล้ว Cadence จะดึงสถานะมาแสดงตรงนี้อัตโนมัติ${keyHint}</p>
             </div>
         `;
     }
@@ -924,7 +1059,7 @@ function renderHudCardsHtml(hud, hudState) {
 
     const renderers = {
         scene: () => {
-            if (!hud.schema.modules.includes('scene')) return '';
+            if (!hudState.hasData || !hud.schema.modules.includes('scene')) return '';
             const castActive = scene.cast.active
                 .map(n => `<span class="cad-chip cad-chip-cast-active"><span class="cad-cast-dot" aria-hidden="true"></span>${esc(n)}</span>`)
                 .join('');
@@ -951,7 +1086,7 @@ function renderHudCardsHtml(hud, hudState) {
             `;
         },
         vibe: () => {
-            if (!hud.schema.modules.includes('vibe')) return '';
+            if (!hudState.hasData || !hud.schema.modules.includes('vibe')) return '';
             const hasVibe = vibe.outfit || vibe.mood || vibe.dist || vibe.note;
             if (!hasVibe) return '';
             const hasPair = Boolean(vibe.mood || vibe.dist);
@@ -975,7 +1110,7 @@ function renderHudCardsHtml(hud, hudState) {
             `;
         },
         rpg: () => {
-            if (!hud.schema.modules.includes('rpg')) return '';
+            if (!hudState.hasData || !hud.schema.modules.includes('rpg')) return '';
             const showMp = Boolean(rpg.mp && (rpg.mp.max > 0 || rpg.mp.current > 0));
             const hasRpg = rpg.hp || showMp || rpg.st.length || rpg.hand || rpg.inv.length || rpg.gold;
             if (!hasRpg) return '';
@@ -1012,7 +1147,7 @@ function renderHudCardsHtml(hud, hudState) {
             `;
         },
         custom: () => {
-            if (!hud.schema.customFields.length) return '';
+            if (!hudState.hasData || !hud.schema.customFields.length) return '';
             const customRows = [];
             for (const f of hud.schema.customFields) {
                 const val = custom[f.key];
@@ -1039,6 +1174,10 @@ function renderHudCardsHtml(hud, hudState) {
                 </div>
             `;
         },
+        cad_cue: () => {
+            if (!hud.schema.cueEnabled) return '';
+            return renderSceneCueCardHtml(sceneCues, settings, { themeId, ornHtml });
+        },
     };
 
     const order = Array.isArray(hud.schema.order) && hud.schema.order.length ? hud.schema.order : DEFAULT_HUD_ORDER;
@@ -1048,11 +1187,14 @@ function renderHudCardsHtml(hud, hudState) {
     }
 
     const footerArtHtml = getHudSheetFooterHtml(themeId);
+    const metaLeft = hudState.hasData
+        ? `ข้อความ #${hudState.lastMessageIndex + 1} · อัปเดต ${hudState.updatesCount} รอบ`
+        : (hasCueData ? `ทางเลือกจากข้อความ #${sceneCues.messageIndex + 1}` : '');
     cards.push(`
         <div class="cad-hud-footer-wrap">
             ${footerArtHtml}
             <div class="cad-hud-meta">
-                <span>ข้อความ #${hudState.lastMessageIndex + 1} · อัปเดต ${hudState.updatesCount} รอบ</span>
+                <span>${esc(metaLeft)}</span>
                 <span>ตรงไทม์ไลน์</span>
             </div>
         </div>
@@ -1218,7 +1360,7 @@ function safeRenderHudSheet() {
     try {
         const el = document.getElementById(HUD_SHEET_ID);
         if (!el) return;
-        const { bot, beatMode, hud, hudState } = H.getCurrentResolved();
+        const { s, bot, beatMode, hud, hudState, sceneCues } = H.getCurrentResolved();
         const themeId = hud.theme || DEFAULT_HUD_THEME;
         const sheet = el.querySelector('.cad-hud-sheet');
         const crownHtml = getHudSheetCrownHtml(themeId);
@@ -1242,7 +1384,10 @@ function safeRenderHudSheet() {
 
         renderBeatBarInto(el.querySelector('#cad_hud_beat_bar'), beatMode);
         const body = el.querySelector('#cad_hud_body');
-        if (body) body.innerHTML = renderHudCardsHtml(hud, hudState);
+        if (body) {
+            body.innerHTML = renderHudCardsHtml(hud, hudState, sceneCues, s);
+            bindHudCueInteractions(body, sceneCues, { closeSheet: true });
+        }
     } catch (err) {
         H.diagnostics?.reportError('แสดงผล HUD ไม่สำเร็จ', err);
         const body = document.getElementById('cad_hud_body');
@@ -3074,6 +3219,7 @@ const HUD_MODULE_META = Object.freeze({
     scene: Object.freeze({ title: 'ฉาก (Scene)', sub: 'loc · time · cast · pos' }),
     vibe: Object.freeze({ title: 'โรแมนซ์ / บรรยากาศ (Vibe)', sub: 'outfit · mood · dist · note' }),
     rpg: Object.freeze({ title: 'สเตตัส / ไอเทม (RPG)', sub: 'hp · mp · st · hand · inv · gold' }),
+    cad_cue: Object.freeze({ title: 'ทางเลือกฉาก (Scene Cue)', sub: '2 Action + 1 Wildcard (<cad_cue>)' }),
 });
 
 function formatHudSummaryLabel(bundle, schema) {
@@ -3088,6 +3234,7 @@ function formatHudSummaryLabel(bundle, schema) {
         else if (id === 'vibe' && schema.modules.includes('vibe')) parts.push('โรแมนซ์');
         else if (id === 'rpg' && schema.modules.includes('rpg')) parts.push('RPG');
         else if (id === 'custom' && schema.customFields.length) parts.push(`กำหนดเอง(${schema.customFields.length})`);
+        else if (id === 'cad_cue' && schema.cueEnabled) parts.push('ทางเลือกฉาก');
     }
     return parts.length ? parts.join(' + ') : 'กำหนดเอง';
 }
@@ -3189,7 +3336,7 @@ function bindHudModuleReorder(listEl, onCommitOrder) {
 }
 
 function renderHudTab(body, data) {
-    const { s, bot, botEntry, chatMeta, resolved, hud, hudState } = data;
+    const { s, bot, botEntry, chatMeta, resolved, hud, hudState, sceneCues } = data;
     const layerBundle = getLayerToggleValue('hudBundle', data);
     const isInheriting = activeScope !== 'global' && layerBundle === INHERIT;
 
@@ -3388,11 +3535,48 @@ function renderHudTab(body, data) {
                 </div>
             ` : ''}
 
+            <div class="cad-card">
+                <div class="cad-card-title"><i class="fa-solid fa-compass" aria-hidden="true"></i> ตั้งค่าทางเลือกฉาก (Scene Cue)</div>
+                <div class="cad-stack">
+                    <div class="cad-row">
+                        <label class="cad-label" for="cad_cue_fold_mode">การพับการ์ด</label>
+                        <select id="cad_cue_fold_mode" class="text_pole cad-select">
+                            <option value="collapsed" ${!s.cueDefaultExpanded ? 'selected' : ''}>พับไว้ก่อน (Default)</option>
+                            <option value="expanded" ${s.cueDefaultExpanded ? 'selected' : ''}>กางอัตโนมัติ</option>
+                        </select>
+                    </div>
+                    <div class="cad-row">
+                        <label class="cad-label" for="cad_cue_tap_mode">เมื่อแตะการ์ด</label>
+                        <select id="cad_cue_tap_mode" class="text_pole cad-select">
+                            <option value="insert" ${s.cueTapMode !== 'send' ? 'selected' : ''}>วางลงช่องพิมพ์ (Default)</option>
+                            <option value="send" ${s.cueTapMode === 'send' ? 'selected' : ''}>ส่งทันที</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <div class="cad-hud-preview-stage" data-hud-theme="${esc(effectiveTheme)}">
-                ${renderHudCardsHtml(hud, hudState)}
+                ${renderHudCardsHtml(hud, hudState, sceneCues, s)}
             </div>
         </div>
     `;
+
+    bindHudCueInteractions(body.querySelector('.cad-hud-preview-stage'), sceneCues, { closeSheet: false });
+
+    body.querySelector('#cad_cue_fold_mode')?.addEventListener('change', e => {
+        const settings = H.getSettings();
+        settings.cueDefaultExpanded = e.target.value === 'expanded';
+        cueFoldState = { msgKey: '', expanded: settings.cueDefaultExpanded };
+        H.saveSettings();
+        refreshUI();
+    });
+
+    body.querySelector('#cad_cue_tap_mode')?.addEventListener('change', e => {
+        const settings = H.getSettings();
+        settings.cueTapMode = e.target.value === 'send' ? 'send' : 'insert';
+        H.saveSettings();
+        refreshUI();
+    });
 
     body.querySelector('#cad_hud_theme_inherit_btn')?.addEventListener('click', e => {
         e.preventDefault();
@@ -3438,6 +3622,7 @@ function renderHudTab(body, data) {
                     vibe: Boolean(flags.vibe),
                     rpg: Boolean(flags.rpg),
                     custom: Boolean(flags.custom),
+                    cad_cue: Boolean(flags.cad_cue),
                 },
                 order: cleanOrder,
                 fields,
@@ -3454,15 +3639,16 @@ function renderHudTab(body, data) {
         btn.addEventListener('click', e => {
             e.preventDefault();
             const preset = btn.getAttribute('data-cad-hud-preset');
+            const keepCue = Boolean(scopeFlags.cad_cue);
             const presetFlags = preset === 'off'
-                ? { scene: false, vibe: false, rpg: false, custom: false }
+                ? { scene: false, vibe: false, rpg: false, custom: false, cad_cue: false }
                 : preset === 'scene'
-                    ? { scene: true, vibe: false, rpg: false, custom: false }
+                    ? { scene: true, vibe: false, rpg: false, custom: false, cad_cue: keepCue }
                     : preset === 'romance'
-                        ? { scene: true, vibe: true, rpg: false, custom: false }
+                        ? { scene: true, vibe: true, rpg: false, custom: false, cad_cue: keepCue }
                         : preset === 'rpg'
-                            ? { scene: true, vibe: false, rpg: true, custom: false }
-                            : { scene: true, vibe: true, rpg: true, custom: scopeFlags.custom };
+                            ? { scene: true, vibe: false, rpg: true, custom: false, cad_cue: keepCue }
+                            : { scene: true, vibe: true, rpg: true, custom: scopeFlags.custom, cad_cue: keepCue };
             commitModulesAndOrder({ flags: presetFlags });
         });
     });

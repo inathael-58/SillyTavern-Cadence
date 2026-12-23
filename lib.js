@@ -38,6 +38,8 @@ import {
     UNIVERSAL_PRESET_NAME,
     UNIVERSAL_PRESET_FILENAME,
     HUD_DISPLAY_REGEX_ID,
+    REQUIRED_PRESET_REGEX_IDS,
+    SCENE_CUE_PROMPT,
 } from './prompts.js';
 import {
     DEFAULT_HUD_ORDER,
@@ -61,7 +63,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.13';
+export const VERSION = '0.5.14';
 export const INHERIT = 'inherit';
 
 /**
@@ -382,7 +384,7 @@ export const DEFAULT_OPPOSITION = Object.freeze({
 });
 
 export const DEFAULT_HUD_CUSTOM = Object.freeze({
-    modules: { scene: true, vibe: false, rpg: false, custom: false },
+    modules: { scene: true, vibe: false, rpg: false, custom: false, cad_cue: false },
     order: [...DEFAULT_HUD_ORDER],
     fields: [],
 });
@@ -397,6 +399,8 @@ export const DEFAULTS = Object.freeze({
     freshSwipe: true,
     autoPacer: true,
     autoChoreography: true,
+    cueDefaultExpanded: false,   // false = collapsed by default (anti-spoiler), true = auto-expand
+    cueTapMode: 'insert',        // 'insert' = insert into #send_textarea (default), 'send' = send immediately
     launcher: true,
     launcherSize: 44,            // integer 28..64 (px)
     launcherShape: 'circle',     // 'circle' | 'squircle' | 'pill' | 'drop' | 'edge-tab' | 'rail'
@@ -417,7 +421,7 @@ export const DEFAULTS = Object.freeze({
     scanCharLimit: 24000,
     global: { ...DEFAULT_GLOBAL_TOGGLES },
     modelSampling: {}, // optional per-family overrides: { gemini: { temperature, top_p, min_p, max_tokens, reasoning_effort }, ... }
-    hudCustom: { modules: { scene: true, vibe: false, rpg: false }, fields: [] },
+    hudCustom: { modules: { scene: true, vibe: false, rpg: false, cad_cue: false }, fields: [] },
     bots: {}, // keyed by botKey (avatar or group id): { toggles, grounding, opposition, hudCustom, hudForceEnable }
 });
 
@@ -681,6 +685,8 @@ export function sanitizeSettings(raw) {
         freshSwipe: src.freshSwipe !== false,
         autoPacer: src.autoPacer !== false,
         autoChoreography: src.autoChoreography !== false,
+        cueDefaultExpanded: Boolean(src.cueDefaultExpanded),
+        cueTapMode: src.cueTapMode === 'send' ? 'send' : 'insert',
         launcher: src.launcher !== false,
         launcherSize: Number.isFinite(rawSize) ? Math.min(64, Math.max(28, Math.round(rawSize))) : DEFAULTS.launcherSize,
         launcherShape: sanitizeLauncherShape(src.launcherShape),
@@ -955,6 +961,7 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
     if (hudSchema?.enabled) {
         const hudRule = buildHudZoneAInstruction(hudSchema);
         if (hudRule) blocks.push(hudRule);
+        if (hudSchema.cueEnabled) blocks.push(SCENE_CUE_PROMPT);
     }
 
     return blocks.filter(Boolean).join('\n\n');
@@ -1387,7 +1394,7 @@ export function extractCadencePresetVersion(presetName) {
 /**
  * Checks whether an active Cadence preset is outdated and should be re-imported.
  * Strictly ignores non-Cadence presets (Full Standby Mode) and unknown states.
- * Checks both the embedded Display-Only `<hud>` regex ID (catches renamed outdated imports)
+ * Checks both all required embedded Preset Regex IDs (catches renamed outdated imports)
  * and any `Cadence vX.Y` version older than `requiredPresetName`.
  */
 export function inspectCadencePresetUpdate(
@@ -1398,6 +1405,7 @@ export function inspectCadencePresetUpdate(
         requiredPresetName = UNIVERSAL_PRESET_NAME,
         requiredPresetFile = UNIVERSAL_PRESET_FILENAME,
         requiredRegexId = HUD_DISPLAY_REGEX_ID,
+        requiredRegexIds = REQUIRED_PRESET_REGEX_IDS,
     } = {},
 ) {
     const base = presetStatus || inspectActivePresetForCadence(oaiSettings);
@@ -1411,14 +1419,20 @@ export function inspectCadencePresetUpdate(
     const scripts = Array.isArray(oaiSettings?.extensions?.regex_scripts)
         ? oaiSettings.extensions.regex_scripts
         : [];
-    const hasHudDisplayRegex = Boolean(
-        requiredRegexId && scripts.some(r => r && r.id === requiredRegexId),
-    );
+    const presentIds = new Set(scripts.filter(r => r && typeof r.id === 'string').map(r => r.id));
+    const idsToCheck = Array.isArray(requiredRegexIds) && requiredRegexIds.length
+        ? requiredRegexIds
+        : (requiredRegexId ? [requiredRegexId] : []);
+    const hasHudDisplayRegex = Boolean(requiredRegexId && presentIds.has(requiredRegexId));
+    const missingRegexIds = idsToCheck.filter(id => !presentIds.has(id));
+    const hasAllRequiredRegexes = missingRegexIds.length === 0;
 
     if (!base.known || !base.hasCadencePreset) {
         return {
             presetName: resolvedName,
             hasHudDisplayRegex,
+            hasAllRequiredRegexes,
+            missingRegexIds,
             isOutdated: false,
             outdatedReason: '',
             outdatedKey: '',
@@ -1435,20 +1449,24 @@ export function inspectCadencePresetUpdate(
         && comparePresetVersion(currentPresetVersion, requiredVersion) < 0,
     );
     const missingHudRegex = !hasHudDisplayRegex;
-    const isOutdated = missingHudRegex || isOlderVersion;
+    const missingAnyRegex = !hasAllRequiredRegexes;
+    const isOutdated = missingAnyRegex || isOlderVersion;
 
     let outdatedReason = '';
-    if (missingHudRegex && isOlderVersion) outdatedReason = 'both';
+    if (missingAnyRegex && isOlderVersion) outdatedReason = 'both';
     else if (missingHudRegex) outdatedReason = 'missing_hud_regex';
+    else if (missingAnyRegex) outdatedReason = 'missing_cue_regex';
     else if (isOlderVersion) outdatedReason = 'older_version';
 
     const outdatedKey = isOutdated
-        ? `${requiredPresetName}:${currentPresetVersion || (missingHudRegex ? 'no_hud_regex' : 'outdated')}:${outdatedReason}`
+        ? `${requiredPresetName}:${currentPresetVersion || (missingHudRegex ? 'no_hud_regex' : missingAnyRegex ? 'no_cue_regex' : 'outdated')}:${outdatedReason}`
         : '';
 
     return {
         presetName: resolvedName,
         hasHudDisplayRegex,
+        hasAllRequiredRegexes,
+        missingRegexIds,
         isOutdated,
         outdatedReason,
         outdatedKey,

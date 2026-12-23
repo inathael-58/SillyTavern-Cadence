@@ -23,15 +23,16 @@ function parseSlashRegex(str) {
     return new RegExp(m[1], m[2]);
 }
 
-test('v0.5.13 preset v0.3 parity across JSON file and buildProviderPreset() for all model families', () => {
-    assert.equal(UNIVERSAL_PRESET_NAME, 'Cadence v0.3');
-    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.3.json');
-    assert.equal(PROVIDER_SAMPLING.core.label, 'Cadence v0.3 (Universal)');
+test('v0.5.13 preset parity across JSON file and buildProviderPreset() for all model families', () => {
+    assert.equal(UNIVERSAL_PRESET_NAME, 'Cadence v0.4');
+    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.4.json');
+    assert.equal(PROVIDER_SAMPLING.core.label, 'Cadence v0.4 (Universal)');
     assert.equal(fs.existsSync(new URL('../presets/Cadence v0.2.json', import.meta.url)), false, 'Old Cadence v0.2.json must be removed');
+    assert.equal(fs.existsSync(new URL('../presets/Cadence v0.3.json', import.meta.url)), false, 'Old Cadence v0.3.json must be removed');
 
-    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.3.json', import.meta.url), 'utf8'));
+    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.4.json', import.meta.url), 'utf8'));
     const fileScripts = presetFile?.extensions?.regex_scripts;
-    assert.ok(Array.isArray(fileScripts) && fileScripts.length === 1, 'Cadence v0.3.json must embed 1 regex script');
+    assert.ok(Array.isArray(fileScripts) && fileScripts.length === 4, 'Cadence v0.4.json must embed 4 regex scripts');
 
     const expected = {
         id: 'cadence-hide-hud-display',
@@ -53,8 +54,8 @@ test('v0.5.13 preset v0.3 parity across JSON file and buildProviderPreset() for 
     for (const family of ['core', ...MODEL_FAMILIES]) {
         const built = buildProviderPreset(family);
         const builtScripts = built?.extensions?.regex_scripts;
-        assert.ok(Array.isArray(builtScripts) && builtScripts.length === 1, `${family} preset must embed regex_scripts`);
-        assert.deepEqual(builtScripts[0], expected, `${family} preset regex must match Cadence v0.3.json exactly`);
+        assert.ok(Array.isArray(builtScripts) && builtScripts.length === 4, `${family} preset must embed regex_scripts`);
+        assert.deepEqual(builtScripts[0], expected, `${family} preset HUD regex must match Cadence v0.4.json exactly`);
         // Ensure cloned mutable arrays (cannot mutate frozen template)
         builtScripts[0].placement.push(9);
         assert.deepEqual(HUD_DISPLAY_REGEX_SCRIPT.placement, [2]);
@@ -62,7 +63,7 @@ test('v0.5.13 preset v0.3 parity across JSON file and buildProviderPreset() for 
 });
 
 test('v0.5.13 embedded Display-Only findRegex strips normal, fenced, HTML-escaped, and unclosed EOF <hud> without touching Thai prose', () => {
-    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.3.json', import.meta.url), 'utf8'));
+    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.4.json', import.meta.url), 'utf8'));
     const builtPreset = buildProviderPreset('core');
 
     const fileRaw = presetFile.extensions.regex_scripts[0].findRegex;
@@ -119,6 +120,7 @@ test('v0.5.13 embedded Display-Only findRegex strips normal, fenced, HTML-escape
 test('v0.5.13 outdated-preset detector flags older/missing-regex Cadence presets and ignores non-Cadence presets', () => {
     assert.equal(extractCadencePresetVersion('Cadence v0.2'), '0.2');
     assert.equal(extractCadencePresetVersion('Cadence v0.3 (Universal)'), '0.3');
+    assert.equal(extractCadencePresetVersion('Cadence v0.4 (Universal)'), '0.4');
     assert.equal(extractCadencePresetVersion('My Custom Preset'), '');
 
     const makeCadencePreset = ({ name = '', withRegex = true, disabled = false } = {}) => {
@@ -153,9 +155,9 @@ test('v0.5.13 outdated-preset detector flags older/missing-regex Cadence presets
     assert.equal(rV02.outdatedReason, 'both');
     assert.equal(rV02.hasHudDisplayRegex, false);
     assert.equal(rV02.currentPresetVersion, '0.2');
-    assert.ok(rV02.outdatedKey.includes('Cadence v0.3'));
+    assert.ok(rV02.outdatedKey.includes('Cadence v0.4'));
 
-    // Cadence v0.2 WITH regex manually copied -> still outdated (older_version)
+    // Cadence v0.2 WITH all v0.4 regexes manually copied -> still outdated (older_version)
     const v02WithRegex = makeCadencePreset({ name: 'Cadence v0.2', withRegex: true });
     const rV02Re = inspectCadencePresetUpdate(v02WithRegex);
     assert.equal(rV02Re.isOutdated, true);
@@ -169,21 +171,22 @@ test('v0.5.13 outdated-preset detector flags older/missing-regex Cadence presets
     assert.equal(rRenamed.outdatedReason, 'missing_hud_regex');
     assert.equal(rRenamed.hasHudDisplayRegex, false);
 
-    // Cadence v0.3 with regex -> up to date
-    const v03 = makeCadencePreset({ name: 'Cadence v0.3', withRegex: true });
-    const rV03 = inspectCadencePresetUpdate(v03);
-    assert.equal(rV03.isOutdated, false);
-    assert.equal(rV03.hasHudDisplayRegex, true);
-    assert.equal(rV03.outdatedReason, '');
-    assert.equal(rV03.outdatedKey, '');
-
-    // Cadence v0.3 with regex present but manually disabled -> do NOT nag to re-import
-    const v03Disabled = makeCadencePreset({ name: 'Cadence v0.3', withRegex: true, disabled: true });
-    assert.equal(inspectCadencePresetUpdate(v03Disabled).isOutdated, false);
-
-    // Future Cadence v0.4 with regex -> up to date
+    // Cadence v0.4 with all regexes -> up to date
     const v04 = makeCadencePreset({ name: 'Cadence v0.4', withRegex: true });
-    assert.equal(inspectCadencePresetUpdate(v04).isOutdated, false);
+    const rV04 = inspectCadencePresetUpdate(v04);
+    assert.equal(rV04.isOutdated, false);
+    assert.equal(rV04.hasHudDisplayRegex, true);
+    assert.equal(rV04.hasAllRequiredRegexes, true);
+    assert.equal(rV04.outdatedReason, '');
+    assert.equal(rV04.outdatedKey, '');
+
+    // Cadence v0.4 with regex present but manually disabled -> do NOT nag to re-import
+    const v04Disabled = makeCadencePreset({ name: 'Cadence v0.4', withRegex: true, disabled: true });
+    assert.equal(inspectCadencePresetUpdate(v04Disabled).isOutdated, false);
+
+    // Future Cadence v0.5 with regex -> up to date
+    const v05 = makeCadencePreset({ name: 'Cadence v0.5', withRegex: true });
+    assert.equal(inspectCadencePresetUpdate(v05).isOutdated, false);
 
     // Dedupe stability: same outdated preset yields identical outdatedKey
     assert.equal(
@@ -250,8 +253,8 @@ test('v0.5.13 ensureChatSurfaceParticipant runs at most once even when activate(
     assert.match(uiSrc, /cad-version-stale/);
     assert.match(uiSrc, /export function openSettingsToPresetExport\(\)/);
 
-    // Docs updated to v0.3 + strengthened preset versioning rule
-    assert.ok(readmeSrc.includes('Cadence v0.3.json'));
+    // Docs updated to v0.4 + strengthened preset versioning rule
+    assert.ok(readmeSrc.includes('Cadence v0.4.json'));
     assert.ok(readmeSrc.includes(HUD_DISPLAY_REGEX_ID));
     assert.doesNotMatch(readmeSrc, /Cadence v0\.2/);
     assert.match(agentsSrc, /re-import the preset/);
@@ -260,7 +263,7 @@ test('v0.5.13 ensureChatSurfaceParticipant runs at most once even when activate(
     // Version parity
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.5.13');
+    assert.equal(VERSION, '0.5.14');
     assert.equal(manifest.version, VERSION);
     assert.equal(pkg.version, VERSION);
 });

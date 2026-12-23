@@ -25,10 +25,10 @@ test('v0.4.7 multi-toggle bundle mapping converts between 4 flags and hudBundle 
     assert.equal(moduleFlagsToBundle({ scene: false, vibe: true, rpg: false, custom: false }), 'custom');
     assert.equal(moduleFlagsToBundle({ scene: true, vibe: false, rpg: false, custom: true }), 'custom');
 
-    assert.deepEqual(bundleToModuleFlags('off'), { scene: false, vibe: false, rpg: false, custom: false });
-    assert.deepEqual(bundleToModuleFlags('scene'), { scene: true, vibe: false, rpg: false, custom: false });
-    assert.deepEqual(bundleToModuleFlags('romance'), { scene: true, vibe: true, rpg: false, custom: false });
-    assert.deepEqual(bundleToModuleFlags('rpg'), { scene: true, vibe: false, rpg: true, custom: false });
+    assert.deepEqual(bundleToModuleFlags('off'), { scene: false, vibe: false, rpg: false, custom: false, cad_cue: false });
+    assert.deepEqual(bundleToModuleFlags('scene'), { scene: true, vibe: false, rpg: false, custom: false, cad_cue: false });
+    assert.deepEqual(bundleToModuleFlags('romance'), { scene: true, vibe: true, rpg: false, custom: false, cad_cue: false });
+    assert.deepEqual(bundleToModuleFlags('rpg'), { scene: true, vibe: false, rpg: true, custom: false, cad_cue: false });
 
     // Legacy custom config without explicit `custom` boolean enables custom when fields exist
     assert.deepEqual(
@@ -36,7 +36,7 @@ test('v0.4.7 multi-toggle bundle mapping converts between 4 flags and hudBundle 
             modules: { scene: true, vibe: true, rpg: false },
             fields: [{ key: 'trust', label: 'ความไว้ใจ', type: 'bar' }],
         }),
-        { scene: true, vibe: true, rpg: false, custom: true },
+        { scene: true, vibe: true, rpg: false, custom: true, cad_cue: false },
     );
     // Explicit `custom: false` disables custom even when saved fields exist
     assert.deepEqual(
@@ -44,13 +44,13 @@ test('v0.4.7 multi-toggle bundle mapping converts between 4 flags and hudBundle 
             modules: { scene: true, vibe: false, rpg: true, custom: false },
             fields: [{ key: 'trust', label: 'ความไว้ใจ', type: 'bar' }],
         }),
-        { scene: true, vibe: false, rpg: true, custom: false },
+        { scene: true, vibe: false, rpg: true, custom: false, cad_cue: false },
     );
 });
 
 test('v0.4.7 HUD module ordering flows through schema, Zone A, and Zone C with zero U+2014', () => {
-    assert.deepEqual(sanitizeHudOrder(['rpg', 'vibe']), ['rpg', 'vibe', 'scene', 'custom']);
-    assert.deepEqual(sanitizeHudOrder(['rpg', 'rpg', 'invalid', 'custom']), ['rpg', 'custom', 'scene', 'vibe']);
+    assert.deepEqual(sanitizeHudOrder(['rpg', 'vibe']), ['rpg', 'vibe', 'scene', 'custom', 'cad_cue']);
+    assert.deepEqual(sanitizeHudOrder(['rpg', 'rpg', 'invalid', 'custom']), ['rpg', 'custom', 'scene', 'vibe', 'cad_cue']);
     assert.deepEqual(sanitizeHudOrder(null), [...DEFAULT_HUD_ORDER]);
 
     const schema = resolveHudSchema({
@@ -61,7 +61,7 @@ test('v0.4.7 HUD module ordering flows through schema, Zone A, and Zone C with z
     });
     assert.equal(schema.enabled, true);
     assert.deepEqual(schema.modules, ['rpg', 'vibe', 'scene']);
-    assert.deepEqual(schema.order, ['rpg', 'custom', 'vibe', 'scene']);
+    assert.deepEqual(schema.order, ['rpg', 'custom', 'vibe', 'scene', 'cad_cue']);
     assert.ok(schema.keys.indexOf('hp') < schema.keys.indexOf('affection'));
     assert.ok(schema.keys.indexOf('affection') < schema.keys.indexOf('outfit'));
     assert.ok(schema.keys.indexOf('outfit') < schema.keys.indexOf('loc'));
@@ -109,7 +109,7 @@ test('v0.4.7 resolveEffectiveHud preserves order across global, bot, and chat ti
         chatMeta: { hudCustom: { modules: { scene: true, vibe: true, rpg: false }, order: ['vibe', 'custom', 'scene', 'rpg'], fields: [] } },
     });
     assert.deepEqual(fromChat.schema.modules, ['vibe', 'scene']);
-    assert.deepEqual(fromChat.schema.order, ['vibe', 'custom', 'scene', 'rpg']);
+    assert.deepEqual(fromChat.schema.order, ['vibe', 'custom', 'scene', 'rpg', 'cad_cue']);
 });
 
 test('v0.4.7 UI static contract for multi-toggle, Pointer Events drag reorder, and World Grounding clear', () => {
