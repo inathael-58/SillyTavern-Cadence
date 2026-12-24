@@ -289,7 +289,7 @@ export const LENGTH_PROMPTS = Object.freeze({
     flow: {
         zoneA: `# Turn Length: Natural Flow
 - Match reply size to the dramatic weight of the moment with a comfortable floor of 5-7 substantive narrative paragraphs (3-5 sentences each, excluding standalone dialogue/thought lines and hidden tags), brief only during rapid back-and-forth banter.`,
-        zoneCReminder: 'Hold full scene weight; do not shrink to match a brief user message; hand off cleanly when it is {{user}}\'s turn without writing for {{user}}.',
+        zoneCReminder: 'Hold full scene weight; do not shrink to match a brief user message; stop naturally on a concrete action, spoken statement, or live beat (do not default to a closing question), never writing for {{user}}.',
     },
     compact: {
         zoneA: `# Turn Length: Compact Thai Prose
@@ -299,12 +299,12 @@ export const LENGTH_PROMPTS = Object.freeze({
     novel: {
         zoneA: `# Turn Length: Standard Thai Novel
 - Aim for 6-8 substantive narrative paragraphs (3-5 rich sentences each, excluding standalone dialogue/thought lines and hidden tags), delivering 4-5 concrete beats of sensory grounding, staging, subtext, and reaction. Never pad with filler; unfold the moment vertically.`,
-        zoneCReminder: 'Length target: 6-8 substantive narrative paragraphs (3-5 sentences each, excluding short dialogue lines and tags). Do NOT shrink to match a brief user line or shorter earlier turns. Unfold micro-beats vertically; hand off cleanly when {{user}} should speak or act, never writing for {{user}}.',
+        zoneCReminder: 'Length target: 6-8 substantive narrative paragraphs (3-5 sentences each, excluding short dialogue lines and tags). Do NOT shrink to match a brief user line or shorter earlier turns. Unfold micro-beats vertically; stop naturally on a concrete action, spoken statement, or live beat (do not default to a closing question), never writing for {{user}}.',
     },
     full: {
         zoneA: `# Turn Length: Rich Long-Form Thai Novel
 - Aim for 9-12 substantive narrative paragraphs (4-6 rich sentences each, excluding standalone dialogue/thought lines and hidden tags), delivering 5-7 concrete beats of atmosphere, micro-reactions, physical staging, and NPC interplay without time-skipping or hijacking {{user}}.`,
-        zoneCReminder: 'Length target: 9-12 substantive narrative paragraphs (4-6 sentences each, excluding short dialogue lines and tags). Do NOT shrink to match a brief user line or shorter earlier turns. Unfold every beat vertically in full depth; hand off cleanly when {{user}} should speak or act, never writing for {{user}}.',
+        zoneCReminder: 'Length target: 9-12 substantive narrative paragraphs (4-6 sentences each, excluding short dialogue lines and tags). Do NOT shrink to match a brief user line or shorter earlier turns. Unfold every beat vertically in full depth; stop naturally on a concrete action, spoken statement, or live beat (do not default to a closing question), never writing for {{user}}.',
     },
 });
 
@@ -512,21 +512,70 @@ export function buildWorldGroundingBlock(grounding, opposition) {
     return sections.join('\n\n');
 }
 
+export const COURT_REGISTER_BASE = `[Hierarchy & Register Protocol]
+- Lock spoken dialogue to the status gap between speaker, listener, and referent. Do not drift Thai pronouns (e.g., ท่าน -> เจ้า -> คุณ) or soften formality mid-scene under strong emotion, unless a listed private shift applies or the character intentionally breaks protocol (which MUST trigger an in-character reaction).
+- Separate spoken lines from inner voice/narration: inner thoughts may stay blunt, sarcastic, or casual; spoken words remain status-bound.
+- No self-elevation and no over-royalty: never apply royal verbs/honorifics to oneself, and reserve true royal terms strictly for actual royalty (use formal courteous speech for nobles and officials).
+- Preserve the card's established title style (Thai titles, English honorifics like My Lord / Your Majesty, or transliterations). Never translate away or invent code-switched titles that conflict with the card or greeting.`;
+
+export const COURT_REGISTER_FAMILIES = Object.freeze({
+    auto: '- Match court/period register strictly to World Grounding and lore; do not blend honorifics or particles from other cultural eras.',
+    western: '- Register flavor: European court. Follow the card\'s title convention (Thai titles OR English honorifics). If English honorifics are used, enforce rank and person strictly (Your Majesty/Highness/Grace when addressing directly; His/Her when referring in 3rd person; My Lord/Lady for nobles) while keeping surrounding Thai prose formal and status-bound. Never blend Chinese-court terms (พ่ะย่ะค่ะ/เพคะ/หม่อมฉัน) or apply royal verbs (ทรง) to non-royals or oneself.',
+    chinese: '- Register flavor: Imperial Chinese court (ฝ่าบาท/กระหม่อม/หม่อมฉัน/พ่ะย่ะค่ะ/เพคะ/ใต้เท้า matched strictly to rank). Avoid modern pronouns (คุณ/ผม/ฉัน) and Western titles.',
+    japanese: '- Register flavor: Classical/Heian Japanese court (rank-based titles and restrained indirect speech; preserve card honorifics if used). Avoid Chinese-court particles (พ่ะย่ะค่ะ/เพคะ) and modern slang.',
+    thai: '- Register flavor: Period Thai court matching exact rachasap tier; never apply royal verbs (ทรง/เสด็จ) to non-royals or oneself, and avoid modern casual particles.',
+});
+
+export function sanitizeSpeechMatrix(raw) {
+    if (typeof raw !== 'string') return '';
+    return raw
+        .replace(/[\u2013\u2014]/g, '-')
+        .replace(/;/g, '')
+        .replace(/ผู้เล่น|\bthe player\b/gi, '{{user}}')
+        .split(/\r\n?|\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+        .slice(0, 6)
+        .join('\n')
+        .slice(0, 450)
+        .replace(/[\uD800-\uDBFF]$/, '')
+        .trimEnd();
+}
+
+export function buildCourtRegisterBlock(courtRegister, speechMatrix) {
+    if (typeof courtRegister !== 'string' || !Object.hasOwn(COURT_REGISTER_FAMILIES, courtRegister)) return '';
+    const matrix = sanitizeSpeechMatrix(speechMatrix);
+    const protocol = `${COURT_REGISTER_BASE}\n${COURT_REGISTER_FAMILIES[courtRegister]}`;
+    return matrix ? `${protocol}\n\n[Speech Matrix]\n${matrix}` : protocol;
+}
+
 export const SCENE_CUE_PROMPT = `[Scene Cue Options]
-At the very end of every reply (after any <hud> block), append one <cad_cue> block with exactly 3 lines in the story's language: 2 Action lines (A) and 1 Wildcard line (W).
+At the very end of every reply (after any <hud> block), append one <cad_cue> block with exactly 4 lines in the story's language: 3 Action lines (A) and 1 Wildcard line (W).
 
 Format: TYPE|Move|Subtext
 - No markdown, code fences, HTML, quotes, or extra "|" inside fields.
-- A (Action): 2 distinct directional moves for {{user}} with different pacing/leverage (e.g., hold/silence, pushback/friction, decisive shift). Write as concise stage direction/intent (max 15 words), never scripted dialogue. Subtext states hidden intent, emotional stake, or consequence.
-- W (Wildcard): 1 external hook to break stagnation or pivot/exit the scene; never dictate {{user}}'s reaction. Must be diegetic (drawn from current setting, props, NPCs, or World Grounding) within the story's realism ceiling. Rotate across micro-discovery, subtle environmental shift, plausible third-party pressure, or natural scene exit. Avoid unforeshadowed clichés (random door knocks, phone buzzes, sudden rain, sudden ambushes).
-- If the user's message contains [Scene Cue: ...], weave that external beat naturally into the scene without attributing it to {{user}}'s own action or speech.
+- A (Action): Give {{user}} 3 distinct tactical or emotional axes: press/escalate/probe, hold/deflect/conceal, and pivot/take an unexpected angle or show vulnerability. Never offer two shades of the same move or a simple agree-vs-refuse binary. Write concise stage direction or intent (max 15 words per move), never scripted dialogue. Subtext states hidden intent, emotional stake, or consequence.
+- W (Wildcard): Give one consequential diegetic disruption that immediately changes the stakes, privacy, power balance, or timeline. Characters must respond concretely and cannot continue the previous loop. Never dictate {{user}}'s reaction. Ground it in the setting, cast, or World Grounding and respect the story's realism ceiling.
+- Rotate Wildcards across a consequential third-party intrusion or summons, exposed evidence or sudden discovery, and a hard deadline, duty call, or setting rupture that forces immediate movement. No ignorable micro-flavor: melting ice, drifting dust, passing breezes, ticking clocks, or footsteps that fade without consequence.
+- If the user's message contains [Scene Cue: ...], make that external event a mandatory scene-shifting beat. Interrupt the prior loop and force immediate concrete character reactions. Never attribute it to {{user}}'s action or speech.
 
 Example structure (match format exactly, write in story language):
 <cad_cue>
-A|Slide the untouched teacup toward them instead of answering|Let silence pressure them into speaking first
-A|Repeat the contradiction in their last sentence calmly|Regain control of the pace; risks making them defensive
-W|Ice melts in the glass until water beads over the table edge|Break the stalemate and open a quiet pivot
+A|Point out the contradiction in the envoy's account|Force a public concession at the risk of open hostility
+A|Conceal the second copy beneath the ledger|Keep the envoy talking without revealing your leverage
+A|Offer to testify alongside the envoy|Turn mutual suspicion into a shared public risk
+W|The bailiff presents an emergency summons and seals the room|All witnesses must surrender their letters before anyone can leave
 </cad_cue>`;
+
+export function hasSceneCueInput(text) {
+    return /\[Scene Cue:\s*([^\n\]]+?)\]/i.test(String(text ?? ''));
+}
+
+export function buildSceneBreakDirective(text) {
+    if (!hasSceneCueInput(text)) return '';
+    return `[Scene Break Active]
+The user triggered an external scene-breaking event via [Scene Cue: ...]. Commit fully to this disruption right now: interrupt the prior conversation loop, force immediate concrete reactions from the characters, and visibly shift the scene's stakes, privacy, or direction rather than brushing past it in one passing sentence. Never attribute this external event to {{user}}'s own action or speech.`;
+}
 
 export const UNIVERSAL_PRESET_NAME = 'Cadence v0.4';
 export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.4.json';

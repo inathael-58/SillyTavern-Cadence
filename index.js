@@ -42,6 +42,8 @@ import {
     buildAdultHandshakeMessages,
     isDotContinueInput,
     buildDotContinueDirective,
+    hasSceneCueInput,
+    buildSceneBreakDirective,
     buildFreshSwipeDirective,
 } from './prompts.js';
 import {
@@ -1331,6 +1333,7 @@ function onChatCompletionPromptReady(data) {
         const zoneA = composeZoneA(resolved, {
             grounding: world.grounding,
             opposition: world.opposition,
+            speechMatrix: world.speechMatrix,
             thinkingHygiene: s.thinkingHygiene,
             hudSchema: hud.schema,
         });
@@ -1460,6 +1463,10 @@ function onChatCompletionPromptReady(data) {
                 swipeIndex: swipeCtx.swipeIndex,
                 prevSwipeProse: swipeCtx.prevSwipeProse,
             }));
+        }
+
+        if (!isImpersonate && hasSceneCueInput(lastUserMessage)) {
+            extraBlocks.push(buildSceneBreakDirective(lastUserMessage));
         }
 
         const zoneC = composeZoneC(resolved, {

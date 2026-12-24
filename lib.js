@@ -31,6 +31,8 @@ import {
     LUST_CHOREOGRAPHY_BLOCK,
     buildLustCraftAnchor,
     buildWorldGroundingBlock,
+    buildCourtRegisterBlock,
+    sanitizeSpeechMatrix,
     MODEL_FAMILIES,
     PROVIDER_SAMPLING,
     VARIANT_SAMPLING,
@@ -63,7 +65,9 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.15';
+export { sanitizeSpeechMatrix };
+
+export const VERSION = '0.5.16';
 export const INHERIT = 'inherit';
 
 /**
@@ -221,6 +225,19 @@ export const TOGGLE_DEFS = Object.freeze([
         ],
     },
     {
+        key: 'courtRegister',
+        label: 'คุมภาษาชนชั้น',
+        hint: 'รักษาคำเรียกและสรรพนามตามยศ เลือกตามโลกหรือระบุราชสำนัก ใช้ผังสรรพนามเมื่อเปิด',
+        options: [
+            { value: 'off', label: 'ปิด' },
+            { value: 'auto', label: 'เปิด·ตามโลก' },
+            { value: 'western', label: 'ตะวันตก' },
+            { value: 'chinese', label: 'จีนโบราณ' },
+            { value: 'japanese', label: 'ญี่ปุ่นโบราณ' },
+            { value: 'thai', label: 'ไทยพีเรียด' },
+        ],
+    },
+    {
         key: 'rawLanguage',
         label: 'ความดิบของภาษา',
         hint: 'ปลดเบรกความสุภาพของโมเดล เลือกระดับคำสบถ คำตรง และ Dirty Talk แยกรายบอทหรือรายแชทได้',
@@ -354,6 +371,7 @@ export const DEFAULT_GLOBAL_TOGGLES = Object.freeze({
     pov: 'card',
     modelAdapter: 'auto',
     thaiGuard: 'auto',
+    courtRegister: 'off',
     rawLanguage: 'card',
     antiRut: 'on',
     hudBundle: 'off',
@@ -581,6 +599,7 @@ export function sanitizeBotEntry(raw) {
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: sanitizeGrounding(src.grounding),
         worldFabric: sanitizeWorldFabric(src.worldFabric),
+        speechMatrix: sanitizeSpeechMatrix(src.speechMatrix),
         opposition: sanitizeOpposition(src.opposition),
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: Boolean(src.hudForceEnable),
@@ -602,6 +621,7 @@ export function sanitizeChatMeta(raw) {
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
         grounding: src.grounding ? sanitizeGrounding(src.grounding) : null,
         worldFabric: src.worldFabric ? sanitizeWorldFabric(src.worldFabric) : null,
+        speechMatrix: sanitizeSpeechMatrix(src.speechMatrix) || null,
         opposition: src.opposition ? sanitizeOpposition(src.opposition) : null,
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: typeof src.hudForceEnable === 'boolean' ? src.hudForceEnable : null,
@@ -803,7 +823,8 @@ export function resolveWorldData(botEntry, chatMeta) {
     const hasChatOpp = co && (co.zone_a_text.trim() || co.ouroboros_seed_en.trim());
     const opposition = hasChatOpp ? co : bo;
 
-    return { grounding, worldFabric, opposition };
+    const speechMatrix = sanitizeSpeechMatrix(chatMeta?.speechMatrix) || sanitizeSpeechMatrix(botEntry?.speechMatrix);
+    return { grounding, worldFabric, speechMatrix, opposition };
 }
 
 export const resolveEffectiveWorld = resolveWorldData;
@@ -815,6 +836,7 @@ export const resolveEffectiveWorld = resolveWorldData;
 export function buildPublicWorldContext({ botKey = '', botName = '', resolved = null, world = null, tags = [] } = {}) {
     const grounding = sanitizeGrounding(world?.grounding);
     const worldFabric = sanitizeWorldFabric(world?.worldFabric);
+    const speechMatrix = sanitizeSpeechMatrix(world?.speechMatrix);
     const opposition = sanitizeOpposition(world?.opposition);
 
     const hasPreflight = Boolean(
@@ -824,7 +846,8 @@ export function buildPublicWorldContext({ botKey = '', botName = '', resolved = 
         || grounding.logic_boundaries.trim()
         || worldFabric.social_strata.trim()
         || worldFabric.culture_naming.trim()
-        || worldFabric.protagonist_hooks.trim(),
+        || worldFabric.protagonist_hooks.trim()
+        || speechMatrix,
     );
 
     const cardKind = worldFabric.card_kind === 'world' ? 'world' : 'character';
@@ -847,7 +870,9 @@ export function buildPublicWorldContext({ botKey = '', botName = '', resolved = 
             culture_naming: worldFabric.culture_naming || '',
             protagonist_hooks: worldFabric.protagonist_hooks || '',
         },
+        speechMatrix,
         toggles: {
+            courtRegister: resolved?.effective?.courtRegister || 'off',
             writingStyle: resolved?.effective?.writingStyle || 'card',
             resistance: resolved?.effective?.resistance || 'card',
             pov: resolved?.effective?.pov || 'card',
@@ -922,7 +947,7 @@ function resolveAdapterSpec(eff) {
 /**
  * Composes Zone A (Static Prefix — stays identical across turns for full prompt caching).
  */
-export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene = true, hudSchema = null } = {}) {
+export function composeZoneA(resolved, { grounding, opposition, speechMatrix, thinkingHygiene = true, hudSchema = null } = {}) {
     const eff = resolved.effective;
     const blocks = [CORE_PROMPT, EPISTEMIC_BOUNDARY_PROMPT, PHYSICAL_CONTINUITY_PROMPT];
 
@@ -958,6 +983,9 @@ export function composeZoneA(resolved, { grounding, opposition, thinkingHygiene 
 
     const worldBlock = buildWorldGroundingBlock(grounding, opposition);
     if (worldBlock) blocks.push(worldBlock);
+
+    const courtBlock = buildCourtRegisterBlock(eff.courtRegister, speechMatrix);
+    if (courtBlock) blocks.push(courtBlock);
 
     if (hudSchema?.enabled) {
         const hudRule = buildHudZoneAInstruction(hudSchema);

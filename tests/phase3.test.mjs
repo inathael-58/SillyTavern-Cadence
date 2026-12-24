@@ -15,7 +15,7 @@ import {
 
 // ───────────────────────── Anti-Rut 6 Rules + Nudge Budget ─────────────────────────
 
-test('Anti-Rut rule 1: stalled_opening fires on 2 consecutive stall openings and ignores dialogue openings', () => {
+test('Anti-Rut rule 2: stalled_opening fires on 2 consecutive stall openings and ignores dialogue openings', () => {
     const chat = [
         { is_user: false, mes: 'เขาชะงักไปครู่หนึ่งก่อนจะหันมามอง\n\n"ว่าไง"' },
         { is_user: true, mes: 'ไม่มีอะไร' },
@@ -31,7 +31,7 @@ test('Anti-Rut rule 1: stalled_opening fires on 2 consecutive stall openings and
     assert.ok(!detectStructuralRuts(cleanChat).triggered.includes('stalled_opening'));
 });
 
-test('Anti-Rut rule 2 & 3: question_ending and waiting_ending fire on 2 consecutive Thai endings', () => {
+test('Anti-Rut rule 1 & 3: question_ending and waiting_ending fire on 2 consecutive Thai endings', () => {
     const chat = [
         { is_user: false, mes: '"เจ้าคิดจะไปคนเดียวจริงๆ เหรอ" เขาเงียบไป รอฟังคำตอบอย่างใจเย็น' },
         { is_user: false, mes: '"หรือว่าเจ้ามีแผนอื่นอยู่แล้วล่ะ?" เธอส่งสายตารออยู่เงียบๆ' },
@@ -80,20 +80,21 @@ test('Anti-Rut honors cooldowns, max 1 nudge/turn, Slop Guard Nudge Budget, AYC 
         { is_user: false, mes: 'เธอถอนหายใจ "จริงไหม"' },
     ];
 
-    // Normal fire (picks highest priority: stalled_opening, sets cooldown)
+    // Normal fire picks the question rule first and sets a one-turn cooldown.
     const r1 = evaluateAntiRut({ chat, enabled: true, turnNumber: 10 });
     assert.equal(r1.status, 'fired');
-    assert.equal(r1.ruleId, 'stalled_opening');
+    assert.equal(r1.ruleId, 'question_ending');
     assert.ok(r1.nudge.startsWith('[Anti-Rut]'));
-    assert.equal(r1.nextCooldowns.stalled_opening, 13);
+    assert.equal(r1.nextCooldowns.question_ending, 11);
 
-    // Next turn: stalled_opening is on cooldown -> fires second triggered rule (question_ending)
-    const r2 = evaluateAntiRut({ chat, enabled: true, cooldowns: r1.nextCooldowns, turnNumber: 11 });
+    // A reevaluation on the same turn can pick the lower-priority stalled_opening rule.
+    const r2 = evaluateAntiRut({ chat, enabled: true, cooldowns: r1.nextCooldowns, turnNumber: 10 });
     assert.equal(r2.status, 'fired');
-    assert.equal(r2.ruleId, 'question_ending');
+    assert.equal(r2.ruleId, 'stalled_opening');
+    assert.equal(r2.nextCooldowns.stalled_opening, 13);
 
     // Both on cooldown -> status === 'cooldown'
-    const r3 = evaluateAntiRut({ chat, enabled: true, cooldowns: r2.nextCooldowns, turnNumber: 12 });
+    const r3 = evaluateAntiRut({ chat, enabled: true, cooldowns: r2.nextCooldowns, turnNumber: 10 });
     assert.equal(r3.status, 'cooldown');
     assert.equal(r3.nudge, '');
 

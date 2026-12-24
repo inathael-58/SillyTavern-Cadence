@@ -9,16 +9,16 @@ import { stripThinkingBlocks, HUD_FINAL_HIDE_RE } from './hud.js';
 
 export const ANTIRUT_RULES = Object.freeze([
     {
+        id: 'question_ending',
+        label: 'จบด้วยคำถาม',
+        cooldown: 1,
+        nudge: '[Anti-Rut] Land the ending on a concrete gesture, spoken statement, or unforced silence. Do not close with a question or interrogative prompt.',
+    },
+    {
         id: 'stalled_opening',
         label: 'ชะงักก่อนพูด',
         cooldown: 3,
         nudge: '[Anti-Rut] Open this turn cold with dialogue, mid-action, or an environmental shift; skip pausing, sighing, or staring before speaking.',
-    },
-    {
-        id: 'question_ending',
-        label: 'จบด้วยคำถาม',
-        cooldown: 2,
-        nudge: '[Anti-Rut] Land the ending on a concrete gesture, spoken statement, or unforced silence; do not close with a question.',
     },
     {
         id: 'waiting_ending',
@@ -52,10 +52,10 @@ export const LUST_ALLOWED_RUT_RULES = new Set(['uniform_structure']);
 const OPENING_STALL_RE = /(ชะงัก|นิ่ง|เงียบ|ถอนหายใจ|สบตา|จ้อง|หลุบตา|ขมวดคิ้ว)/;
 const DIALOGUE_OPEN_RE = /^\s*["“「『]/;
 const DIALOGUE_SPAN_RE = /["“][^"”\n]{2,}["”]|「[^」\n]{2,}」|『[^』\n]{2,}』/g;
-const QUESTION_END_RE = /(?:\?|ไหม|มั้ย|เหรอ|หรือเปล่า|ใช่ไหม|งั้นเหรอ|รึเปล่า|ล่ะ)\s*["”」』)….\s]*$/;
+const QUESTION_END_RE = /(?:[?？]|ไหม|มั้ย|เหรอ|หรือเปล่า|รึเปล่า|ล่ะ|หรือไม่|หรือยัง|หรือไร|หรือกระไร|หรือ|เช่นไร|อย่างไร|ยังไง|สิ่งใด|อะไร|ผู้ใด|ใคร|เหตุใด|ทำไม|เมื่อใด|เมื่อไหร่|ที่ไหน|ไหน|เล่า)(?:\s*(?:ครับ|ค่ะ|คะ|นะ|น่ะ|สิ|ขอรับ|เจ้าค่ะ|เพคะ|พ่ะย่ะค่ะ|พระเจ้าค่ะ)){0,2}[\s"”」』’)…!.?？]*$/;
 const WAITING_END_RE = /(รอฟัง|รอคำตอบ|รอคอย|ส่งสายตารอ|เฝ้ารอคำตอบ|รอการตอบรับ|รอให้[^\n]{0,20}(?:พูด|ตอบ))/;
 
-/** Strips <think> blocks and <hud> blocks to analyze only visible story prose. */
+/** Strips <think>, <hud>, and <cad_cue> blocks to analyze only visible story prose. */
 export function cleanProseForRut(raw) {
     return stripThinkingBlocks(raw)
         .replace(HUD_FINAL_HIDE_RE, '')
@@ -107,18 +107,15 @@ export function recentBotTurns(chat, limit = 3) {
     return turns;
 }
 
-function endsWithQuestion(prose) {
-    const tail = String(prose || '').slice(-160).trim();
-    if (!tail) return false;
-    if (QUESTION_END_RE.test(tail)) return true;
-    // Also catch Thai fiction pattern: closing dialogue is a question followed by a brief action tag
-    const quotes = tail.match(DIALOGUE_SPAN_RE);
-    if (quotes && quotes.length) {
-        const lastQuote = quotes[quotes.length - 1];
-        const inner = lastQuote.slice(1, -1).trim();
-        if (QUESTION_END_RE.test(inner)) return true;
-    }
-    return false;
+function endsWithQuestion({ prose, paragraphs }) {
+    if (QUESTION_END_RE.test(paragraphs.at(-1) || '')) return true;
+
+    // Locate complete quotes before testing the distance from the end. Slicing
+    // first can turn an earlier closing mark into an opening one.
+    const lastQuote = Array.from(prose.matchAll(DIALOGUE_SPAN_RE)).at(-1);
+    return Boolean(lastQuote
+        && lastQuote.index >= prose.length - 380
+        && QUESTION_END_RE.test(lastQuote[0].slice(1, -1)));
 }
 
 /** Evaluates all 6 Thai-tuned structural rut rules against recent bot turns. */
@@ -129,16 +126,16 @@ export function detectStructuralRuts(chat) {
 
     const last2 = turns.slice(-2);
 
-    // 1. ชะงักก่อนพูด (first 80 chars not dialogue + stall verb, 2 consecutive turns)
+    // 1. จบด้วยคำถาม (ends with ? or Thai question particle, 2 consecutive turns)
+    const question2 = last2.every(endsWithQuestion);
+    if (question2) triggered.push('question_ending');
+
+    // 2. ชะงักก่อนพูด (first 80 chars not dialogue + stall verb, 2 consecutive turns)
     const stalled2 = last2.every(t => {
         const head = t.prose.slice(0, 80);
         return !DIALOGUE_OPEN_RE.test(head) && OPENING_STALL_RE.test(head);
     });
     if (stalled2) triggered.push('stalled_opening');
-
-    // 2. จบด้วยคำถาม (ends with ? or Thai question particle, 2 consecutive turns)
-    const question2 = last2.every(t => endsWithQuestion(t.prose));
-    if (question2) triggered.push('question_ending');
 
     // 3. ท่าจบยืนรอผู้ใช้ (last 140 chars match waiting phrases, 2 consecutive turns)
     const waiting2 = last2.every(t => WAITING_END_RE.test(t.prose.slice(-140)));
