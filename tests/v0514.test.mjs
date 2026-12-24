@@ -357,11 +357,11 @@ test('v0.5.14 settings defaults, UI/CSS mobile & One Visual System guardrails, a
     assert.match(uiSrc, /fa-solid fa-shuffle/);
     assert.match(uiSrc, /addEventListener\('touchstart',\s*\(\)\s*=>\s*\{\},\s*\{\s*passive:\s*true\s*\}\)/);
 
-    // style.css mobile single-column, line-clamp, active feedback, user message styling, and all 4 crafted themes + reduced-motion
+    // style.css mobile single-column, unclipped wrapping, active feedback, user message styling, and all 4 crafted themes + reduced-motion
     assert.match(cssSrc, /\.cad-scene-cue\s*\{[\s\S]*?overflow-wrap:\s*break-word;[\s\S]*?min-width:\s*0;/);
     assert.match(cssSrc, /\.cad-cue-card:active\s*\{\s*transform:\s*scale\(0\.97\);/);
-    assert.match(cssSrc, /\.cad-cue-move\s*\{[\s\S]*?-webkit-line-clamp:\s*3;/);
-    assert.match(cssSrc, /\.cad-cue-sub\s*\{[\s\S]*?-webkit-line-clamp:\s*2;/);
+    assert.match(cssSrc, /\.cad-cue-move\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+    assert.match(cssSrc, /\.cad-cue-sub\s*\{[^}]*overflow-wrap:\s*anywhere;/);
     for (const theme of ['oriental', 'romcom', 'fantasy', 'gothic']) {
         assert.ok(cssSrc.includes(`[data-hud-theme="${theme}"] .cad-cue-wildcard`), `style.css must adapt cad-cue for ${theme} theme`);
     }

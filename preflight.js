@@ -3,7 +3,7 @@
  * Zero DOM and zero SillyTavern imports so everything runs under `node --test`.
  */
 
-import { TOGGLE_DEFS, STANDARD_TAGS, DEFAULT_WORLD_FABRIC, isValidToggleValue } from './lib.js';
+import { TOGGLE_DEFS, STANDARD_TAGS, DEFAULT_WORLD_FABRIC, isValidToggleValue, sanitizeSpeechMatrix } from './lib.js';
 import { stripThinkingBlocks } from './hud.js';
 
 export { DEFAULT_WORLD_FABRIC };
@@ -244,8 +244,10 @@ Read the character card and lore packet carefully and return ONLY one valid JSON
     "length": "flow" | "compact" | "novel" | "full",
     "pov": "card" | "third" | "second" | "first",
     "hudBundle": "off" | "scene" | "romance" | "rpg",
-    "hudTheme": "clean" | "fantasy" | "oriental" | "romcom" | "gothic"
+    "hudTheme": "clean" | "fantasy" | "oriental" | "romcom" | "gothic",
+    "courtRegister": "off" | "auto" | "western" | "chinese" | "japanese" | "thai"
   },
+  "speech_matrix": "Spoiler-free speech matrix or an empty string",
   "reason_th": "Short 1-2 sentence Thai explanation of why these toggles fit the bot",
   "grounding": {
     "theme_tone": "Concise English theme and tone (1 short line; keep Thai proper nouns in parentheses if present on the card, e.g. Kingdom of Eldor (ราชอาณาจักรเอลดอร์))",
@@ -282,6 +284,14 @@ CRITICAL RULES:
   * "romcom": romantic comedy, slice of life, school/campus, lighthearted modern banter, cozy or light-novel vibe.
   * "gothic": gothic horror, Victorian/manor mystery, occult suspense, noir crime, dark psychological intrigue.
   * "clean": contemporary realism, sci-fi/cyberpunk, neutral or mixed settings where none of the 4 craft themes clearly fit.
+Register Detection (conservative):
+- Set toggles.courtRegister to "off" and speech_matrix to "" for modern, equal-status, office, school, or slice-of-life cards.
+- Enable a register only when the card clearly relies on royalty, nobility, court etiquette, master-servant bonds, or period social rank. Use "auto" to follow World Grounding when the family is unclear.
+- Check the greeting and dialogue examples. Preserve exact Thai titles, English honorifics (e.g., My Lord, Your/His Majesty, Her Highness), or transliterations as used on the card.
+- For an enabled register, write speech_matrix in concise English (max 5 lines, under 450 characters, no em-dashes or semicolons). Use only public, spoiler-free information, with no hidden identities, rank reveals, or secret relationships.
+  Line 1: World: <court/era tone, exact title convention, and banned cross-era Thai terms>
+  Lines 2-4: <Speaker> -> <Target>: public [<pronoun/title>] | private [<register or "same">]
+  Optional last line: Trap: <single likeliest register error for this card>
 - Keep any internal reasoning very brief (under 150 words) and output the raw JSON immediately.
 - Output raw JSON only.`;
 
@@ -304,6 +314,13 @@ export function parsePreflightResponse(raw) {
             toggles[key] = v;
         }
     }
+
+    if (isValidToggleValue('courtRegister', rawToggles.courtRegister, { allowInherit: false })) {
+        toggles.courtRegister = rawToggles.courtRegister;
+    }
+    const speech_matrix = toggles.courtRegister && toggles.courtRegister !== 'off'
+        ? sanitizeSpeechMatrix(obj.speech_matrix)
+        : '';
 
     const g = obj.grounding && typeof obj.grounding === 'object' ? obj.grounding : {};
     const grounding = {
@@ -344,6 +361,7 @@ export function parsePreflightResponse(raw) {
         reason_th: String(obj.reason_th ?? '').trim(),
         grounding,
         world_fabric,
+        speech_matrix,
         tags,
         opposition_status: oppStatus,
         opposition_note_th: String(obj.opposition_note_th ?? '').trim(),

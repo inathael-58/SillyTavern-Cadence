@@ -19,6 +19,7 @@ import {
     importConfigBundle,
     DEFAULT_WORLD_FABRIC,
     sanitizeWorldFabric,
+    sanitizeSpeechMatrix,
     sanitizeBotEntry,
     sanitizeChatMeta,
     sanitizeHudCustom,
@@ -110,6 +111,7 @@ let preflightState = {
     result: null,
     usedProfile: '',
     pickToggles: true,
+    pickRegister: null,
     pickGrounding: true,
     pickTags: true,
 };
@@ -1553,6 +1555,7 @@ export function openOverlay(tab, subView = null) {
         // Force live preset inspection every time the panel opens (TauriTavern / profile switch safe)
         H.getPresetStatus?.();
         if (activeSubView === 'preflight') {
+            preflightState.pickRegister = null;
             preflightState.error = '';
             preflightState.loadingScan = true;
             safeRenderOverlay();
@@ -1712,7 +1715,7 @@ function renderOverlay() {
     } else if (activeTab === 'rhythm') {
         renderRhythmTab(body, { s, bot, botEntry, chatMeta, resolved, world, beatMode, hud, hudState });
     } else if (activeTab === 'world') {
-        renderWorldTab(body, { s, bot, botEntry, chatMeta, world, ouroborosTiming });
+        renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ouroborosTiming });
     } else {
         renderHudTab(body, { s, bot, botEntry, chatMeta, resolved, hud, hudState });
     }
@@ -2240,6 +2243,7 @@ function renderRhythmTab(body, data) {
         const zoneA = composeZoneA(resolved, {
             grounding: world.grounding,
             opposition: world.opposition,
+            speechMatrix: world.speechMatrix,
             thinkingHygiene: s.thinkingHygiene,
             hudSchema: hud.schema,
         });
@@ -2308,6 +2312,7 @@ function renderRhythmTab(body, data) {
 
 function openPreflightSubView() {
     activeSubView = 'preflight';
+    preflightState.pickRegister = null;
     preflightState.error = '';
     preflightState.loadingScan = true;
     safeRenderOverlay();
@@ -2341,7 +2346,7 @@ function openOppositionSubView(initialDepth) {
     safeRenderOverlay();
 }
 
-function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming }) {
+function renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ouroborosTiming }) {
     if (activeScope === 'global') {
         body.innerHTML = `
             <div class="cad-empty">
@@ -2360,6 +2365,11 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
     const editFabric = activeScope === 'chat'
         ? (chatMeta?.worldFabric ? sanitizeWorldFabric(chatMeta.worldFabric) : { ...DEFAULT_WORLD_FABRIC })
         : (botEntry?.worldFabric ? sanitizeWorldFabric(botEntry.worldFabric) : { ...DEFAULT_WORLD_FABRIC });
+
+    const editSpeechMatrix = sanitizeSpeechMatrix(
+        (activeScope === 'chat' ? chatMeta : botEntry)?.speechMatrix,
+    );
+    const showSpeechMatrix = Boolean(editSpeechMatrix || world.speechMatrix || resolved.effective.courtRegister !== 'off');
 
     const hasAnyFabric = Boolean(
         editFabric.card_kind === 'world'
@@ -2524,6 +2534,17 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
                         <textarea id="cad_wf_hooks" class="text_pole cad-textarea cad-autogrow" rows="2" placeholder="${esc(activeScope === 'chat' && world.worldFabric?.protagonist_hooks ? `ตามบอท: ${world.worldFabric.protagonist_hooks}` : 'ตำแหน่งหรือบทบาทที่ {{user}} สอดแทรกเข้าโลกนี้ได้กลมกลืน')}">${esc(editFabric.protagonist_hooks)}</textarea>
                     </div>
                 </details>
+                <details class="cad-details"${showSpeechMatrix ? ' open' : ''}>
+                    <summary>ผังสรรพนาม (Speech Matrix · ${activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้'})</summary>
+                    <div class="cad-form-grid">
+                        <label class="cad-form-label" for="cad_speech_matrix">คำเรียกตามยศและระดับความสนิท</label>
+                        <textarea id="cad_speech_matrix" class="text_pole cad-textarea cad-autogrow" rows="4" placeholder="${esc(activeScope === 'chat' ? botEntry?.speechMatrix || '' : '')}">${esc(editSpeechMatrix)}</textarea>
+                        <small class="cad-hint">ใช้เมื่อเปิดคุมภาษาชนชั้น ผังของแชทนี้ใช้แทนผังของบอทนี้เมื่อมีข้อความ จำกัด 6 บรรทัดและ 450 อักษร เก็บเฉพาะข้อมูลปลอดสปอยล์</small>
+                        <div class="cad-actions-row">
+                            <button type="button" class="menu_button cad-btn" id="cad_clear_speech_matrix">ล้างช่องผังสรรพนาม</button>
+                        </div>
+                    </div>
+                </details>
                 ${wgClearHtml}
             </div>
 
@@ -2601,6 +2622,13 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
         });
     });
 
+    const speechMatrixInput = body.querySelector('#cad_speech_matrix');
+    body.querySelector('#cad_clear_speech_matrix')?.addEventListener('click', () => {
+        speechMatrixInput.value = '';
+        speechMatrixInput.dispatchEvent(new Event('input'));
+        speechMatrixInput.focus();
+    });
+
     body.querySelector('#cad_save_world_btn')?.addEventListener('click', e => {
         e.preventDefault();
         const nextGrounding = {
@@ -2615,6 +2643,7 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             culture_naming: body.querySelector('#cad_wf_culture')?.value.trim() || '',
             protagonist_hooks: body.querySelector('#cad_wf_hooks')?.value.trim() || '',
         });
+        const speechMatrix = sanitizeSpeechMatrix(speechMatrixInput?.value);
         const nextDepth = depthSel?.value || 'surface';
         const seedInput = body.querySelector('#cad_opp_seed');
         const nextOpp = {
@@ -2631,12 +2660,14 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
             const entry = H.getBotEntry(bot.key, { create: true }) || sanitizeBotEntry({});
             entry.grounding = nextGrounding;
             entry.worldFabric = nextWorldFabric;
+            entry.speechMatrix = speechMatrix;
             entry.opposition = nextOpp;
             H.saveSettings();
         } else if (activeScope === 'chat') {
             const cm = H.getChatMeta({ create: true }) || sanitizeChatMeta({});
             cm.grounding = nextGrounding;
             cm.worldFabric = nextWorldFabric;
+            cm.speechMatrix = speechMatrix || null;
             cm.opposition = nextOpp;
             H.saveChatMeta();
         }
@@ -2700,9 +2731,14 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, world, ouroborosTiming 
 
 // ───────────────────────── In-Panel Sub-View A: Pre-Flight Profiler ─────────────────────────
 
-function renderPreflightSubView(body, { s, bot }) {
+function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
     const p = preflightState.scanPacket;
     const res = preflightState.result;
+    const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+    const hasManualMatrix = Boolean(sanitizeSpeechMatrix(
+        (targetScope === 'chat' ? chatMeta : botEntry)?.speechMatrix,
+    ));
+    const detectedRegister = res?.toggles.courtRegister;
 
     const meterHtml = preflightState.loadingScan
         ? '<div class="cad-card"><small class="cad-hint"><i class="fa-solid fa-spinner fa-spin"></i> กำลังวัดขนาดการ์ดและ Lorebook (0 โทเค็น)…</small></div>'
@@ -2747,7 +2783,7 @@ function renderPreflightSubView(body, { s, bot }) {
                 <span><b>ชุด Toggle ที่แนะนำ</b></span>
             </label>
             <div class="cad-kv-list">
-                ${Object.entries(res.toggles).filter(([k]) => k !== 'hudTheme').map(([k, v]) => `<div class="cad-kv"><span class="cad-k">${esc(TOGGLE_DEFS.find(d => d.key === k)?.label || k)}</span><span class="cad-v">${esc(optionLabel(k, v))}</span></div>`).join('')}
+                ${Object.entries(res.toggles).filter(([k]) => k !== 'hudTheme' && k !== 'courtRegister').map(([k, v]) => `<div class="cad-kv"><span class="cad-k">${esc(TOGGLE_DEFS.find(d => d.key === k)?.label || k)}</span><span class="cad-v">${esc(optionLabel(k, v))}</span></div>`).join('')}
             </div>
             <div class="cad-row">
                 <label class="cad-label" for="cad_pf_hud_theme">ธีมหน้าต่าง HUD</label>
@@ -2756,6 +2792,21 @@ function renderPreflightSubView(body, { s, bot }) {
                 </select>
             </div>
             ${res.reason_th ? `<small class="cad-hint">เหตุผล: ${esc(res.reason_th)}</small>` : ''}
+
+            ${detectedRegister ? `
+                <div class="cad-section-title"></div>
+                <label class="cad-check-row">
+                    <input type="checkbox" id="cad_pf_pick_register" ${(preflightState.pickRegister ?? !hasManualMatrix) ? 'checked' : ''}>
+                    <span><b>คุมภาษาชนชั้น (${esc(optionLabel('courtRegister', detectedRegister))})</b></span>
+                </label>
+                ${hasManualMatrix ? '<small class="cad-hint">มีผังเดิมอยู่แล้ว — ติ๊กเพื่อเขียนทับ</small>' : ''}
+                ${detectedRegister !== 'off' ? `
+                    <div class="cad-form-grid">
+                        <label class="cad-form-label" for="cad_pf_speech_matrix">ผังสรรพนาม (Speech Matrix)</label>
+                        <textarea id="cad_pf_speech_matrix" class="text_pole cad-textarea cad-autogrow" rows="4">${esc(res.speech_matrix || '')}</textarea>
+                    </div>
+                ` : ''}
+            ` : ''}
 
             <div class="cad-section-title"></div>
             <label class="cad-check-row">
@@ -2890,6 +2941,7 @@ function renderPreflightSubView(body, { s, bot }) {
             preflightState.result = parsed;
             preflightState.usedProfile = profileLabel;
             preflightState.pickToggles = true;
+            preflightState.pickRegister = null;
             preflightState.pickGrounding = true;
             preflightState.pickTags = true;
         } catch (err) {
@@ -2907,12 +2959,17 @@ function renderPreflightSubView(body, { s, bot }) {
     });
 
     body.querySelector('#cad_pf_pick_toggles')?.addEventListener('change', e => { preflightState.pickToggles = e.target.checked; });
+    body.querySelector('#cad_pf_pick_register')?.addEventListener('change', e => { preflightState.pickRegister = e.target.checked; });
     body.querySelector('#cad_pf_pick_grounding')?.addEventListener('change', e => { preflightState.pickGrounding = e.target.checked; });
     body.querySelector('#cad_pf_pick_tags')?.addEventListener('change', e => { preflightState.pickTags = e.target.checked; });
     body.querySelector('#cad_pf_hud_theme')?.addEventListener('change', e => {
         if (preflightState.result?.toggles) {
             preflightState.result.toggles.hudTheme = e.target.value;
         }
+    });
+
+    body.querySelector('#cad_pf_speech_matrix')?.addEventListener('input', e => {
+        preflightState.result.speech_matrix = e.target.value;
     });
 
     body.querySelectorAll('[data-cad-pf-grounding]').forEach(el => {
@@ -2955,10 +3012,16 @@ function renderPreflightSubView(body, { s, bot }) {
             protagonist_hooks: String(r.world_fabric?.protagonist_hooks ?? '').trim(),
         });
 
-        const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+        const { courtRegister, ...otherToggles } = r.toggles;
+        const pickRegister = courtRegister && (preflightState.pickRegister ?? !hasManualMatrix);
+        const speechMatrix = courtRegister === 'off' ? '' : sanitizeSpeechMatrix(r.speech_matrix);
         if (targetScope === 'bot' && bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true });
-            if (preflightState.pickToggles) Object.assign(entry.toggles, r.toggles);
+            if (preflightState.pickToggles) Object.assign(entry.toggles, otherToggles);
+            if (pickRegister) {
+                entry.toggles.courtRegister = courtRegister;
+                entry.speechMatrix = speechMatrix;
+            }
             if (preflightState.pickGrounding) {
                 entry.grounding = nextGrounding;
                 entry.worldFabric = nextWorldFabric;
@@ -2966,7 +3029,11 @@ function renderPreflightSubView(body, { s, bot }) {
             H.saveSettings();
         } else if (targetScope === 'chat') {
             const cm = H.getChatMeta({ create: true });
-            if (preflightState.pickToggles) Object.assign(cm.toggles, r.toggles);
+            if (preflightState.pickToggles) Object.assign(cm.toggles, otherToggles);
+            if (pickRegister) {
+                cm.toggles.courtRegister = courtRegister;
+                cm.speechMatrix = speechMatrix || null;
+            }
             if (preflightState.pickGrounding) {
                 cm.grounding = nextGrounding;
                 cm.worldFabric = nextWorldFabric;
@@ -3219,7 +3286,7 @@ const HUD_MODULE_META = Object.freeze({
     scene: Object.freeze({ title: 'ฉาก (Scene)', sub: 'loc · time · cast · pos' }),
     vibe: Object.freeze({ title: 'โรแมนซ์ / บรรยากาศ (Vibe)', sub: 'outfit · mood · dist · note' }),
     rpg: Object.freeze({ title: 'สเตตัส / ไอเทม (RPG)', sub: 'hp · mp · st · hand · inv · gold' }),
-    cad_cue: Object.freeze({ title: 'ทางเลือกฉาก (Scene Cue)', sub: '2 Action + 1 Wildcard (<cad_cue>)' }),
+    cad_cue: Object.freeze({ title: 'ทางเลือกฉาก (Scene Cue)', sub: '3 Action + 1 Wildcard (<cad_cue>)' }),
 });
 
 function formatHudSummaryLabel(bundle, schema) {
