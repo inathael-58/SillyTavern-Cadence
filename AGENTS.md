@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.14** · default branch `main` · handoff written 2026-12-23.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.15** · default branch `main` · handoff written 2026-12-23.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -27,7 +27,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.14"`, `hooks.activate: "activate"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.15"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
@@ -74,6 +74,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Latest changes (newest first)
 
+- 2026-12-24 Preserve `cad_cue` in `sanitizeHudCustom()` so the Scene Cue HUD module persists and injects `[Scene Cue Options]` in Zone A when enabled; add regression tests in `tests/v0514.test.mjs` (0.5.15)
 - 2026-12-23 Add optional Scene Cue (`cad_cue`) composable HUD module (2 Action Move×Subtext + 1 Wildcard external hook, collapsed by default, smart `#send_textarea` insert/replace/append, 5 Day/Night HUD themes, `.cad-scene-cue` user message styling), bump Universal preset to `Cadence v0.4.json` with 3 new embedded Preset Regexes (`cadence-cue-hide-display`, `cadence-cue-strip-prompt`, `cadence-scene-cue-user-display`), extend Cache-Safe Zone B strip & live streaming zero-flash mask for `<cad_cue>`, and update outdated-preset detection for `v0.4` (0.5.14)
 - 2026-12-22 Embed Display-Only Preset Regex (`cadence-hide-hud-display`) in `Cadence v0.3.json` & `buildProviderPreset()`, add outdated-preset detector (`inspectCadencePresetUpdate`) + dismissible reminder toast + `#cad_preset_stale_line`, strengthen preset versioning rule, guard `ensureChatSurfaceParticipant()` against duplicate runs (`reason !== 'uninitialized'`), remove scroll listener fallback (`ensureChatScrollFallback` / `shouldAttachVirtualizedScrollFallback`) and broken `maskedElementSigs` `WeakMap` cache while keeping live streaming `<hud>` masking (0.5.13)
 - 2026-12-22 Support TauriTavern ChatSurface v1 (`hooks.activate`, synchronous `cadence/hud-mask` participant) and hardened virtualized scroll/observer fallback with `WeakMap` already-masked skip cache (0.5.12)

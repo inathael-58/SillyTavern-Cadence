@@ -63,7 +63,7 @@ import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
 
-export const VERSION = '0.5.14';
+export const VERSION = '0.5.15';
 export const INHERIT = 'inherit';
 
 /**
@@ -568,6 +568,7 @@ export function sanitizeHudCustom(raw) {
             vibe: Boolean(rawMods.vibe),
             rpg: Boolean(rawMods.rpg),
             custom: customOn,
+            cad_cue: Boolean(rawMods.cad_cue),
         },
         order: sanitizeHudOrder(src.order),
         fields,

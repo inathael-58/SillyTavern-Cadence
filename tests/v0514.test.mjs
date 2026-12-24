@@ -5,6 +5,7 @@ import {
     VERSION,
     DEFAULTS,
     sanitizeSettings,
+    sanitizeHudCustom,
     resolveEffectiveConfig,
     resolveEffectiveHud,
     composeZoneA,
@@ -370,7 +371,31 @@ test('v0.5.14 settings defaults, UI/CSS mobile & One Visual System guardrails, a
     // Version parity
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.5.14');
     assert.equal(manifest.version, VERSION);
     assert.equal(pkg.version, VERSION);
+});
+
+test('v0.5.15 sanitizeHudCustom preserves cad_cue and flows into resolveEffectiveHud and composeZoneA', () => {
+    const enabled = sanitizeHudCustom({
+        modules: { scene: true, vibe: true, rpg: true, custom: false, cad_cue: true },
+    });
+    assert.equal(enabled.modules.cad_cue, true);
+
+    const legacy = sanitizeHudCustom({
+        modules: { scene: true },
+    });
+    assert.equal(legacy.modules.cad_cue, false);
+
+    const resolved = resolveEffectiveConfig({ global: DEFAULTS.global, modelName: 'gemini-3.6-pro' });
+    const hud = resolveEffectiveHud({
+        settings: { hudCustom: enabled },
+        resolved: { effective: { hudBundle: 'custom', hudTheme: 'clean' }, sources: { hudTheme: 'global' } },
+        builtinEngine: { detected: false },
+    });
+    assert.equal(hud.autoYielded, false);
+    assert.equal(hud.schema.cueEnabled, true);
+    assert.ok(hud.schema.modules.includes('cad_cue'));
+
+    const zoneA = composeZoneA(resolved, { hudSchema: hud.schema });
+    assert.ok(zoneA.includes('[Scene Cue Options]'));
 });
