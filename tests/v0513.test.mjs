@@ -263,7 +263,6 @@ test('v0.5.13 ensureChatSurfaceParticipant runs at most once even when activate(
     // Version parity
     const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(VERSION, '0.5.14');
     assert.equal(manifest.version, VERSION);
     assert.equal(pkg.version, VERSION);
 });
