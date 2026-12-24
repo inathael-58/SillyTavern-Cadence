@@ -179,6 +179,31 @@ test('Anti-Rut recognizes formal Thai endings, particles and late dialogue, excl
     assert.ok(questionRut('เขาจะกลับเมื่อใดขอรับ' + hidden));
 });
 
+test('Anti-Rut measures from the end of long dialogue and filters Thai declarative endings', () => {
+    const leadIn = 'ข้าตรวจตราบัญชีที่ส่งมาจากชายแดนตลอดทั้งคืน '.repeat(5);
+    const speech = '“' + leadIn + 'แล้วท่านจะให้ข้าทำเช่นไรขอรับ”';
+    const action = 'เขาพับเอกสารใส่ลิ้นชักก่อนเดินกลับมาที่โต๊ะ'.repeat(6);
+    assert.ok(speech.length > 180 && action.length >= 220 && action.length <= 300);
+    assert.ok(speech.length + action.length > 380);
+    assert.ok(questionRut(speech + '\n\n' + action));
+    assert.ok(!questionRut(speech + '\n\n' + action.repeat(2)));
+
+    for (const statement of [
+        'เขาไม่ได้พูดอะไร', 'นางไม่เอ่ยสิ่งใด', 'ในห้องนี้ไม่มีใคร',
+        'เขาไม่เคยก้มหัวให้ผู้ใด', 'เขานั่งลงแล้วเริ่มเล่า',
+    ]) {
+        assert.equal(questionRut(statement), false, statement);
+        assert.equal(questionRut('“' + statement + 'ค่ะ”\n\n' + action), false, statement);
+    }
+    for (const question of [
+        'เจ้าต้องการสิ่งใด', 'นั่นผู้ใด', 'แล้วท่านเล่า', 'จะทำเช่นไรเล่า',
+        'เหตุใดเจ้าจึงไม่พูดอะไร', 'เจ้าไม่เอ่ยสิ่งใดหรือ', 'เขาไม่ได้พูดอะไร？',
+    ]) {
+        assert.ok(questionRut(question), question);
+        assert.ok(questionRut('“' + question + '”\n\n' + action), question);
+    }
+});
+
 test('Repeated questions get the first nudge on consecutive turns and length reminders keep their contracts', () => {
     assert.equal(ANTIRUT_RULES[0].id, 'question_ending');
     assert.equal(ANTIRUT_RULES[0].cooldown, 1);
@@ -253,6 +278,14 @@ test('Scene Break is a cue-triggered Zone C directive and Impersonate ignores it
     assert.match(runtime, /if \(!isImpersonate && hasSceneCueInput\(lastUserMessage\)\) \{\s*extraBlocks\.push\(buildSceneBreakDirective\(lastUserMessage\)\);/);
 });
 
+test('Blank Scene Cues never trigger a Scene Break, even with stray closing brackets', () => {
+    for (const blank of ['[Scene Cue:   ]', '[Scene Cue:\t ]', '[Scene Cue:\r\n ]', '[Scene Cue: ] pending]']) {
+        assert.equal(hasSceneCueInput(blank), false, blank);
+        assert.equal(buildSceneBreakDirective(blank), '', blank);
+    }
+    assert.ok(hasSceneCueInput('[Scene Cue: ] Continue [Scene Cue:\tA guard enters ]'));
+});
+
 test('World and Pre-Flight UI use scoped settings, short options and WebKit-safe layout', () => {
     const def = TOGGLE_DEFS.find(item => item.key === 'courtRegister');
     assert.deepEqual(def.options.map(o => [o.value, o.label]), [
@@ -269,7 +302,6 @@ test('World and Pre-Flight UI use scoped settings, short options and WebKit-safe
     assert.match(ui, /id="cad_clear_speech_matrix"/);
     assert.match(ui, /cm\.speechMatrix = speechMatrix \|\| null;[\s\S]+?emitPreflightSaved/);
     assert.match(ui, /\(targetScope === 'chat' \? chatMeta : botEntry\)\?\.speechMatrix/);
-    assert.match(ui, /id="cad_pf_pick_register" \$\{hasManualMatrix \? '' : 'checked'\}/);
     assert.match(ui, /id="cad_pf_speech_matrix"/);
     assert.match(ui, /if \(pickRegister\) \{\s*entry\.toggles\.courtRegister = courtRegister;\s*entry\.speechMatrix = speechMatrix;/);
     assert.match(ui, /if \(pickRegister\) \{\s*cm\.toggles\.courtRegister = courtRegister;\s*cm\.speechMatrix = speechMatrix \|\| null;/);
@@ -285,6 +317,17 @@ test('World and Pre-Flight UI use scoped settings, short options and WebKit-safe
         assert.match(style, /min-width: 0;[^]*overflow-wrap: anywhere;/);
         assert.doesNotMatch(style, /line-clamp|overflow: hidden/);
     }
+});
+
+test('Pre-Flight preserves explicit overwrite choices across render and resets for a new result', () => {
+    const ui = read('ui.js');
+    assert.match(ui, /let preflightState = \{[^}]*pickRegister: null,/);
+    assert.match(ui, /id="cad_pf_pick_register" \$\{\(preflightState\.pickRegister \?\? !hasManualMatrix\) \? 'checked' : ''\}/);
+    assert.match(ui, /querySelector\('#cad_pf_pick_register'\)\?\.addEventListener\('change', e => \{ preflightState\.pickRegister = e\.target\.checked;/);
+    assert.match(ui, /const pickRegister = courtRegister && \(preflightState\.pickRegister \?\? !hasManualMatrix\);/);
+    assert.match(ui, /preflightState\.result = parsed;[^{}]*preflightState\.pickRegister = null;/);
+    assert.match(ui, /function openPreflightSubView\(\) \{[^}]*preflightState\.pickRegister = null;/);
+    assert.match(ui, /<summary>ผังสรรพนาม \(Speech Matrix · \$\{activeScope === 'chat' \? 'แชทนี้' : 'บอทนี้'\}\)<\/summary>/);
 });
 
 test('v0.5.16 prompt strings are free of U+2014 and release versions agree', () => {

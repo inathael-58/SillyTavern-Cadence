@@ -111,6 +111,7 @@ let preflightState = {
     result: null,
     usedProfile: '',
     pickToggles: true,
+    pickRegister: null,
     pickGrounding: true,
     pickTags: true,
 };
@@ -1554,6 +1555,7 @@ export function openOverlay(tab, subView = null) {
         // Force live preset inspection every time the panel opens (TauriTavern / profile switch safe)
         H.getPresetStatus?.();
         if (activeSubView === 'preflight') {
+            preflightState.pickRegister = null;
             preflightState.error = '';
             preflightState.loadingScan = true;
             safeRenderOverlay();
@@ -2310,6 +2312,7 @@ function renderRhythmTab(body, data) {
 
 function openPreflightSubView() {
     activeSubView = 'preflight';
+    preflightState.pickRegister = null;
     preflightState.error = '';
     preflightState.loadingScan = true;
     safeRenderOverlay();
@@ -2532,7 +2535,7 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ourobo
                     </div>
                 </details>
                 <details class="cad-details"${showSpeechMatrix ? ' open' : ''}>
-                    <summary>ผังสรรพนามเฉพาะบอท (Speech Matrix)</summary>
+                    <summary>ผังสรรพนาม (Speech Matrix · ${activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้'})</summary>
                     <div class="cad-form-grid">
                         <label class="cad-form-label" for="cad_speech_matrix">คำเรียกตามยศและระดับความสนิท</label>
                         <textarea id="cad_speech_matrix" class="text_pole cad-textarea cad-autogrow" rows="4" placeholder="${esc(activeScope === 'chat' ? botEntry?.speechMatrix || '' : '')}">${esc(editSpeechMatrix)}</textarea>
@@ -2793,7 +2796,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
             ${detectedRegister ? `
                 <div class="cad-section-title"></div>
                 <label class="cad-check-row">
-                    <input type="checkbox" id="cad_pf_pick_register" ${hasManualMatrix ? '' : 'checked'}>
+                    <input type="checkbox" id="cad_pf_pick_register" ${(preflightState.pickRegister ?? !hasManualMatrix) ? 'checked' : ''}>
                     <span><b>คุมภาษาชนชั้น (${esc(optionLabel('courtRegister', detectedRegister))})</b></span>
                 </label>
                 ${hasManualMatrix ? '<small class="cad-hint">มีผังเดิมอยู่แล้ว — ติ๊กเพื่อเขียนทับ</small>' : ''}
@@ -2938,6 +2941,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
             preflightState.result = parsed;
             preflightState.usedProfile = profileLabel;
             preflightState.pickToggles = true;
+            preflightState.pickRegister = null;
             preflightState.pickGrounding = true;
             preflightState.pickTags = true;
         } catch (err) {
@@ -2955,6 +2959,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
     });
 
     body.querySelector('#cad_pf_pick_toggles')?.addEventListener('change', e => { preflightState.pickToggles = e.target.checked; });
+    body.querySelector('#cad_pf_pick_register')?.addEventListener('change', e => { preflightState.pickRegister = e.target.checked; });
     body.querySelector('#cad_pf_pick_grounding')?.addEventListener('change', e => { preflightState.pickGrounding = e.target.checked; });
     body.querySelector('#cad_pf_pick_tags')?.addEventListener('change', e => { preflightState.pickTags = e.target.checked; });
     body.querySelector('#cad_pf_hud_theme')?.addEventListener('change', e => {
@@ -3008,7 +3013,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
         });
 
         const { courtRegister, ...otherToggles } = r.toggles;
-        const pickRegister = courtRegister && body.querySelector('#cad_pf_pick_register')?.checked;
+        const pickRegister = courtRegister && (preflightState.pickRegister ?? !hasManualMatrix);
         const speechMatrix = courtRegister === 'off' ? '' : sanitizeSpeechMatrix(r.speech_matrix);
         if (targetScope === 'bot' && bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true });

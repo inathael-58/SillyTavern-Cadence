@@ -568,7 +568,7 @@ W|The bailiff presents an emergency summons and seals the room|All witnesses mus
 </cad_cue>`;
 
 export function hasSceneCueInput(text) {
-    return /\[Scene Cue:\s*([^\n\]]+?)\]/i.test(String(text ?? ''));
+    return /\[Scene Cue:\s*[^\s\]][^\n\]]*\]/i.test(String(text ?? ''));
 }
 
 export function buildSceneBreakDirective(text) {

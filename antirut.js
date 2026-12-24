@@ -52,7 +52,11 @@ export const LUST_ALLOWED_RUT_RULES = new Set(['uniform_structure']);
 const OPENING_STALL_RE = /(ชะงัก|นิ่ง|เงียบ|ถอนหายใจ|สบตา|จ้อง|หลุบตา|ขมวดคิ้ว)/;
 const DIALOGUE_OPEN_RE = /^\s*["“「『]/;
 const DIALOGUE_SPAN_RE = /["“][^"”\n]{2,}["”]|「[^」\n]{2,}」|『[^』\n]{2,}』/g;
-const QUESTION_END_RE = /(?:[?？]|ไหม|มั้ย|เหรอ|หรือเปล่า|รึเปล่า|ล่ะ|หรือไม่|หรือยัง|หรือไร|หรือกระไร|หรือ|เช่นไร|อย่างไร|ยังไง|สิ่งใด|อะไร|ผู้ใด|ใคร|เหตุใด|ทำไม|เมื่อใด|เมื่อไหร่|ที่ไหน|ไหน|เล่า)(?:\s*(?:ครับ|ค่ะ|คะ|นะ|น่ะ|สิ|ขอรับ|เจ้าค่ะ|เพคะ|พ่ะย่ะค่ะ|พระเจ้าค่ะ)){0,2}[\s"”」』’)…!.?？]*$/;
+const QUESTION_END_RE = /([?？]|ไหม|มั้ย|เหรอ|หรือเปล่า|รึเปล่า|ล่ะ|หรือไม่|หรือยัง|หรือไร|หรือกระไร|หรือ|เช่นไร|อย่างไร|ยังไง|สิ่งใด|อะไร|ผู้ใด|ใคร|เหตุใด|ทำไม|เมื่อใด|เมื่อไหร่|ที่ไหน|ไหน|เล่า)(?:\s*(?:ครับ|ค่ะ|คะ|นะ|น่ะ|สิ|ขอรับ|เจ้าค่ะ|เพคะ|พ่ะย่ะค่ะ|พระเจ้าค่ะ)){0,2}[\s"”」』’)…!.?？]*$/;
+const INDEFINITE_ENDINGS = new Set(['อะไร', 'สิ่งใด', 'ใคร', 'ผู้ใด']);
+const NEGATIVE_CLAUSE_RE = /ไม่(?:ได้|เคย|มี|พูด|เอ่ย|บอก|เห็น|พบ|รู้|ตอบ)[^\n"“”「」『』.!?！？…]{0,40}$/;
+const WHY_CLAUSE_RE = /(?:^|[\n"“「『.!?！？…])\s*(?:แล้ว\s*)?(?:เหตุใด|ทำไม)/;
+const NARRATIVE_TELL_RE = /(?:เริ่ม|กำลัง|ลงมือ|หยุด|จึง|กลับมา|ก็|เคย|จะ)\s*$/;
 const WAITING_END_RE = /(รอฟัง|รอคำตอบ|รอคอย|ส่งสายตารอ|เฝ้ารอคำตอบ|รอการตอบรับ|รอให้[^\n]{0,20}(?:พูด|ตอบ))/;
 
 /** Strips <think>, <hud>, and <cad_cue> blocks to analyze only visible story prose. */
@@ -107,15 +111,29 @@ export function recentBotTurns(chat, limit = 3) {
     return turns;
 }
 
+function hasQuestionEnding(text) {
+    const match = QUESTION_END_RE.exec(text);
+    if (!match) return false;
+    if (/[?？]/.test(match[0])) return true;
+
+    const ending = match[1];
+    const prefix = text.slice(0, match.index);
+    if (ending === 'เล่า') return !NARRATIVE_TELL_RE.test(prefix);
+    if (INDEFINITE_ENDINGS.has(ending) && NEGATIVE_CLAUSE_RE.test(prefix)) {
+        return WHY_CLAUSE_RE.test(prefix);
+    }
+    return true;
+}
+
 function endsWithQuestion({ prose, paragraphs }) {
-    if (QUESTION_END_RE.test(paragraphs.at(-1) || '')) return true;
+    if (hasQuestionEnding(paragraphs.at(-1) || '')) return true;
 
     // Locate complete quotes before testing the distance from the end. Slicing
     // first can turn an earlier closing mark into an opening one.
     const lastQuote = Array.from(prose.matchAll(DIALOGUE_SPAN_RE)).at(-1);
     return Boolean(lastQuote
-        && lastQuote.index >= prose.length - 380
-        && QUESTION_END_RE.test(lastQuote[0].slice(1, -1)));
+        && lastQuote.index + lastQuote[0].length >= prose.length - 380
+        && hasQuestionEnding(lastQuote[0].slice(1, -1)));
 }
 
 /** Evaluates all 6 Thai-tuned structural rut rules against recent bot turns. */
