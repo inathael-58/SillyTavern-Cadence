@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.16** · default branch `main` · handoff updated 2026-12-24.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.17** · default branch `main` · handoff updated 2026-12-24.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -29,7 +29,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.16"`, `hooks.activate: "activate"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.17"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
@@ -48,7 +48,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/v0510.test.mjs`, `tests/v0511.test.mjs`, `tests/v0512.test.mjs`, `tests/v0513.test.mjs`, `tests/v0514.test.mjs`, `tests/v0516.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/v0510.test.mjs`, `tests/v0511.test.mjs`, `tests/v0512.test.mjs`, `tests/v0513.test.mjs`, `tests/v0514.test.mjs`, `tests/v0516.test.mjs`, `tests/v0517.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -76,6 +76,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Latest changes (newest first)
 
+- 2026-12-24 Keep Zone A and Zone C reasoning in terse English, prevent Thai drafting and phrasing tests inside reasoning, and reserve Thai literary craft for the visible reply (0.5.17).
 - 2026-12-24 Add Court Register and the spoiler-free Pre-Flight Speech Matrix. The register follows the global, bot, and chat cascade and defaults to off with zero Zone A tokens. A non-empty chat matrix overrides the bot matrix, and Pre-Flight requires opt-in to replace an existing matrix at the target scope.
 - 2026-12-24 Give repeated Thai question endings first Anti-Rut priority with a one-turn cooldown. Recognize court particles and dialogue followed by a closing action, and steer Zone C toward concrete closing beats.
 - 2026-12-24 Expand Scene Cue to 3 Action + 1 Wildcard. A consequential Wildcard sent as `[Scene Cue: ...]` triggers `[Scene Break Active]` only in Zone C for that turn. (0.5.16)
