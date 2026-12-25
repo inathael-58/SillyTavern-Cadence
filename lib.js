@@ -67,7 +67,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.16';
+export const VERSION = '0.5.17';
 export const INHERIT = 'inherit';
 
 /**

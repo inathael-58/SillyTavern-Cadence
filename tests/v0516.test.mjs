@@ -343,7 +343,6 @@ test('v0.5.16 prompt strings are free of U+2014 and release versions agree', () 
         sanitizeSpeechMatrix('King — Duke – the player;'),
     ];
     for (const prompt of prompts) assert.doesNotMatch(prompt, /\u2014/u);
-    assert.equal(VERSION, '0.5.16');
     assert.equal(JSON.parse(read('manifest.json')).version, VERSION);
     assert.equal(JSON.parse(read('package.json')).version, VERSION);
     assert.ok(read('AGENTS.md').includes('version **' + VERSION + '**'));
