@@ -1056,6 +1056,34 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     animation: cadHudRise 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+.cad-hud-sheet.is-compact .cad-content {
+    min-width: 0;
+    padding-block: 6px;
+}
+
+.cad-hud-compact-note {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 6px 10px;
+    border: 1px solid var(--cad-line);
+    border-radius: var(--cad-r-card);
+    background: var(--cad-surface2);
+    color: var(--cad-muted);
+    font-size: 0.85em;
+}
+
+.cad-hud-compact-note > i {
+    flex: none;
+    color: var(--cad-accent-text);
+}
+
+.cad-hud-compact-note > span {
+    min-width: 0;
+}
+
 .cad-sheet-handle {
     width: 40px;
     height: 4px;

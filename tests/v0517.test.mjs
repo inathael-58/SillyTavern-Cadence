@@ -76,8 +76,7 @@ test('Impersonate keeps its minimal Zone C output with optional thinking hygiene
     assert.equal(composeZoneA(resolved), zoneA);
 });
 
-test('v0.5.17 release version matches the package, manifest, and documentation headers', () => {
-    assert.equal(VERSION, '0.5.17');
+test('release version matches the package, manifest, and documentation headers', () => {
     assert.equal(JSON.parse(read('manifest.json')).version, VERSION);
     assert.equal(JSON.parse(read('package.json')).version, VERSION);
     assert.ok(read('AGENTS.md').split('\n', 4).some(line => line.includes(`version **${VERSION}**`)));

@@ -67,7 +67,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.17';
+export const VERSION = '0.5.18';
 export const INHERIT = 'inherit';
 
 /**
@@ -890,19 +890,29 @@ export function resolveEffectiveHud({ settings, botEntry, chatMeta, resolved, bu
     const bundle = resolved?.effective?.hudBundle || 'off';
     const customCfg = chatMeta?.hudCustom || botEntry?.hudCustom || settings?.hudCustom || DEFAULT_HUD_CUSTOM;
     const cleanCustom = sanitizeHudCustom(customCfg);
+    const configuredSchema = resolveHudSchema({
+        bundle,
+        customModules: cleanCustom.modules,
+        customFields: cleanCustom.fields,
+        customOrder: cleanCustom.order,
+    });
     const forceEnable = typeof chatMeta?.hudForceEnable === 'boolean'
         ? chatMeta.hudForceEnable
         : Boolean(botEntry?.hudForceEnable);
 
-    const autoYielded = Boolean(builtinEngine?.detected) && !forceEnable && bundle !== 'off';
-    const schema = autoYielded
-        ? resolveHudSchema({ bundle: 'off', customOrder: cleanCustom.order })
-        : resolveHudSchema({
-            bundle,
-            customModules: cleanCustom.modules,
-            customFields: cleanCustom.fields,
-            customOrder: cleanCustom.order,
-        });
+    const hasConfiguredStatusHud = configuredSchema.keys.length > 0;
+    const autoYielded = Boolean(builtinEngine?.detected) && !forceEnable && hasConfiguredStatusHud;
+    let schema = configuredSchema;
+    if (autoYielded) {
+        schema = configuredSchema.cueEnabled
+            ? resolveHudSchema({
+                bundle: 'custom',
+                customModules: { scene: false, cad_cue: true },
+                customFields: [],
+                customOrder: cleanCustom.order,
+            })
+            : resolveHudSchema({ bundle: 'off', customOrder: cleanCustom.order });
+    }
 
     return {
         schema,
@@ -990,7 +1000,11 @@ export function composeZoneA(resolved, { grounding, opposition, speechMatrix, th
     if (hudSchema?.enabled) {
         const hudRule = buildHudZoneAInstruction(hudSchema);
         if (hudRule) blocks.push(hudRule);
-        if (hudSchema.cueEnabled) blocks.push(SCENE_CUE_PROMPT);
+        if (hudSchema.cueEnabled) {
+            blocks.push(hudRule
+                ? SCENE_CUE_PROMPT
+                : SCENE_CUE_PROMPT.replace(' (after any <hud> block)', ''));
+        }
     }
 
     return blocks.filter(Boolean).join('\n\n');
