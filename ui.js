@@ -784,7 +784,7 @@ export function refreshSettingsDrawer() {
         const adapterText = formatAdapterLabel(resolved.effective);
         const beatDef = BEAT_MODES.find(m => m.id === beatMode) || BEAT_MODES[0];
         const hudText = hud.autoYielded
-            ? `หลบทาง (${hud.autoYieldReason})`
+            ? formatHudYieldLabel(hud)
             : optionLabel('hudBundle', hud.schema.bundle);
         const rutText = antiRut.status === 'fired'
             ? `Anti-Rut: ${antiRut.ruleLabel}`
@@ -1014,26 +1014,30 @@ function bindHudCueInteractions(container, sceneCues, { closeSheet = false } = {
     });
 }
 
-function renderHudCardsHtml(hud, hudState, sceneCues = null, settings = null) {
+function renderHudCompactNote(icon, text) {
+    return `
+        <div class="cad-hud-compact-note">
+            <i class="fa-solid ${icon}" aria-hidden="true"></i>
+            <span>${esc(text)}</span>
+        </div>
+    `;
+}
+
+function renderHudCardsHtml(hud, hudState, sceneCues, settings, { compactSheet = false } = {}) {
     const cards = [];
-    const themeId = hud?.theme || DEFAULT_HUD_THEME;
-    const ornHtml = getHudThemeOrnamentHtml(themeId);
-    const titleRuleHtml = getHudTitleRuleHtml(themeId);
+    const { keys, cueEnabled } = hud.schema;
+    const hasStatusHud = keys.length > 0;
 
     if (hud.autoYielded) {
-        cards.push(`
-            <div class="cad-card cad-card-warn">
-                <i class="fa-solid fa-shield-halved"></i>
-                <div>
-                    <div><b>HUD หลบทางอัตโนมัติ</b></div>
-                    <div class="cad-hint">ตรวจพบระบบในตัวของบอท (${esc(hud.autoYieldReason)}) — ปิดการส่งแท็ก &lt;hud&gt; เพื่อไม่ให้ชนกัน สามารถบังคับเปิดได้ในแท็บ HUD ของแผงหลัก</div>
-                </div>
-            </div>
-        `);
-        return cards.join('');
-    }
-
-    if (!hud.schema.enabled) {
+        const reason = hud.autoYieldReason;
+        const note = cueEnabled
+            ? `หลบสถานะให้ HUD ของบอท (${reason}) · เปิดเฉพาะทางเลือกฉาก`
+            : `หลบให้ HUD ของบอท (${reason})`;
+        cards.push(renderHudCompactNote('fa-shield-halved', note));
+    } else if (!hasStatusHud && !cueEnabled) {
+        if (compactSheet) {
+            return renderHudCompactNote('fa-wave-square', 'โหมดคุมจังหวะ · ปิดโมดูล HUD ไว้');
+        }
         return `
             <div class="cad-empty">
                 <i class="fa-solid fa-gauge"></i>
@@ -1043,11 +1047,10 @@ function renderHudCardsHtml(hud, hudState, sceneCues = null, settings = null) {
         `;
     }
 
-    const hasCueData = Boolean(hud.schema.cueEnabled && sceneCues?.count > 0);
-    if (!hudState.hasData && !hasCueData) {
-        const keyHint = hud.schema.keys.length
-            ? ` (คีย์ที่เปิด: ${esc(hud.schema.keys.join(', '))})`
-            : '';
+    const hasCueData = cueEnabled && sceneCues?.count > 0;
+    const hasStatusData = hasStatusHud && hudState.hasData;
+    if (hasStatusHud && !hasStatusData && !hasCueData) {
+        const keyHint = ` (คีย์ที่เปิด: ${esc(keys.join(', '))})`;
         return `
             <div class="cad-empty">
                 <i class="fa-solid fa-hourglass-half"></i>
@@ -1057,6 +1060,9 @@ function renderHudCardsHtml(hud, hudState, sceneCues = null, settings = null) {
         `;
     }
 
+    const themeId = hud.theme || DEFAULT_HUD_THEME;
+    const ornHtml = getHudThemeOrnamentHtml(themeId);
+    const titleRuleHtml = getHudTitleRuleHtml(themeId);
     const { scene, vibe, rpg, custom, lastDiff } = hudState;
 
     const renderers = {
@@ -1177,7 +1183,10 @@ function renderHudCardsHtml(hud, hudState, sceneCues = null, settings = null) {
             `;
         },
         cad_cue: () => {
-            if (!hud.schema.cueEnabled) return '';
+            if (!cueEnabled) return '';
+            if (!hasStatusHud && !hasCueData) {
+                return renderHudCompactNote('fa-hourglass-half', 'รอทางเลือกฉากจากข้อความถัดไป');
+            }
             return renderSceneCueCardHtml(sceneCues, settings, { themeId, ornHtml });
         },
     };
@@ -1188,19 +1197,20 @@ function renderHudCardsHtml(hud, hudState, sceneCues = null, settings = null) {
         if (html) cards.push(html);
     }
 
-    const footerArtHtml = getHudSheetFooterHtml(themeId);
-    const metaLeft = hudState.hasData
-        ? `ข้อความ #${hudState.lastMessageIndex + 1} · อัปเดต ${hudState.updatesCount} รอบ`
-        : (hasCueData ? `ทางเลือกจากข้อความ #${sceneCues.messageIndex + 1}` : '');
-    cards.push(`
-        <div class="cad-hud-footer-wrap">
-            ${footerArtHtml}
-            <div class="cad-hud-meta">
-                <span>${esc(metaLeft)}</span>
-                <span>ตรงไทม์ไลน์</span>
+    if (hasStatusData || hasCueData) {
+        const metaLeft = hasStatusData
+            ? `ข้อความ #${hudState.lastMessageIndex + 1} · อัปเดต ${hudState.updatesCount} รอบ`
+            : `ทางเลือกจากข้อความ #${sceneCues.messageIndex + 1}`;
+        cards.push(`
+            <div class="cad-hud-footer-wrap">
+                ${getHudSheetFooterHtml(themeId)}
+                <div class="cad-hud-meta">
+                    <span>${esc(metaLeft)}</span>
+                    <span>ตรงไทม์ไลน์</span>
+                </div>
             </div>
-        </div>
-    `);
+        `);
+    }
     return `<div class="cad-stack">${cards.join('')}</div>`;
 }
 
@@ -1262,7 +1272,7 @@ function ensureHudSheetElement() {
                 <div class="cad-title-wrap">
                     <span id="cad_hud_emblem_slot">${getHudHeaderEmblemHtml(DEFAULT_HUD_THEME)}</span>
                     <div class="cad-title-col">
-                        <div class="cad-title">HUD หน้าฉาก</div>
+                        <div class="cad-title" id="cad_hud_title">HUD หน้าฉาก</div>
                         <div class="cad-subtitle" id="cad_hud_sub"></div>
                     </div>
                 </div>
@@ -1362,13 +1372,16 @@ function safeRenderHudSheet() {
     try {
         const el = document.getElementById(HUD_SHEET_ID);
         if (!el) return;
-        const { s, bot, beatMode, hud, hudState, sceneCues } = H.getCurrentResolved();
+        const { s, bot, beatMode, resolved, hud, hudState, sceneCues } = H.getCurrentResolved();
+        const hasStatusHud = hud.schema.keys.length > 0;
+        const { cueEnabled } = hud.schema;
         const themeId = hud.theme || DEFAULT_HUD_THEME;
         const sheet = el.querySelector('.cad-hud-sheet');
         const crownHtml = getHudSheetCrownHtml(themeId);
         if (sheet) {
             sheet.dataset.hudTheme = themeId;
             sheet.classList.toggle('has-crown', Boolean(crownHtml));
+            sheet.classList.toggle('is-compact', !hasStatusHud && !cueEnabled);
         }
 
         const crownSlot = el.querySelector('#cad_hud_crown_slot');
@@ -1377,9 +1390,19 @@ function safeRenderHudSheet() {
         const emblemSlot = el.querySelector('#cad_hud_emblem_slot');
         if (emblemSlot) emblemSlot.innerHTML = getHudHeaderEmblemHtml(themeId);
 
+        const title = el.querySelector('#cad_hud_title');
+        if (title) title.textContent = hasStatusHud ? 'HUD หน้าฉาก' : 'คุมจังหวะ';
         const sub = el.querySelector('#cad_hud_sub');
         if (sub) {
-            sub.textContent = `${bot.name || 'ไม่มีบอท'} · ${optionLabel('hudBundle', hud.schema.bundle)}`;
+            const labels = [bot.name || 'ไม่มีบอท'];
+            if (hasStatusHud) {
+                labels.push(formatHudSummaryLabel(resolved.raw.hudBundle, hud.schema));
+            } else {
+                if (hud.autoYielded) labels.push('หลบ HUD บอท');
+                if (cueEnabled) labels.push('ทางเลือกฉาก');
+                if (!hud.autoYielded && !cueEnabled) labels.push('โหมดจังหวะ');
+            }
+            sub.textContent = labels.join(' · ');
         }
         const divSlot = el.querySelector('#cad_hud_divider_slot');
         if (divSlot) divSlot.innerHTML = getHudHeaderDividerHtml(themeId);
@@ -1387,7 +1410,7 @@ function safeRenderHudSheet() {
         renderBeatBarInto(el.querySelector('#cad_hud_beat_bar'), beatMode);
         const body = el.querySelector('#cad_hud_body');
         if (body) {
-            body.innerHTML = renderHudCardsHtml(hud, hudState, sceneCues, s);
+            body.innerHTML = renderHudCardsHtml(hud, hudState, sceneCues, s, { compactSheet: true });
             bindHudCueInteractions(body, sceneCues, { closeSheet: true });
         }
     } catch (err) {
@@ -1617,7 +1640,7 @@ function renderOverlay() {
     const ov = document.getElementById(OVERLAY_ID);
     if (!ov) return;
 
-    const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, ouroborosTiming } = H.getCurrentResolved();
+    const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, sceneCues, ouroborosTiming } = H.getCurrentResolved();
     const chatReady = H.hasChat();
     const botReady = Boolean(bot.key);
 
@@ -1717,7 +1740,7 @@ function renderOverlay() {
     } else if (activeTab === 'world') {
         renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ouroborosTiming });
     } else {
-        renderHudTab(body, { s, bot, botEntry, chatMeta, resolved, hud, hudState });
+        renderHudTab(body, { s, bot, botEntry, chatMeta, resolved, hud, hudState, sceneCues });
     }
 }
 
@@ -3289,6 +3312,10 @@ const HUD_MODULE_META = Object.freeze({
     cad_cue: Object.freeze({ title: 'ทางเลือกฉาก (Scene Cue)', sub: '3 Action + 1 Wildcard (<cad_cue>)' }),
 });
 
+function formatHudYieldLabel(hud) {
+    return hud.schema.cueEnabled ? 'หลบสถานะ + ทางเลือกฉาก' : 'หลบให้บอท';
+}
+
 function formatHudSummaryLabel(bundle, schema) {
     if (!bundle || bundle === 'off' || !schema?.enabled) return 'ปิด';
     if (bundle === 'scene') return 'ฉากทั่วไป';
@@ -3421,7 +3448,9 @@ function renderHudTab(body, data) {
             : s.hudCustom;
     const scopeCustom = sanitizeHudCustom(rawScopeCustom);
     const scopeFlags = bundleToModuleFlags(displayBundle, scopeCustom);
-    const effLabel = formatHudSummaryLabel(resolved.raw.hudBundle, hud.schema);
+    const effLabel = hud.autoYielded
+        ? formatHudYieldLabel(hud)
+        : `${formatHudSummaryLabel(resolved.raw.hudBundle, hud.schema)} (${sourceBadge(resolved.sources.hudBundle)})`;
     const scopeLabel = activeScope === 'chat' ? 'แชทนี้' : activeScope === 'bot' ? 'บอทนี้' : 'ทั่วไป';
     const parentScopeText = activeScope === 'chat' ? 'ตามบอท' : 'ตามค่าทั่วไป';
 
@@ -3533,7 +3562,7 @@ function renderHudTab(body, data) {
                     ${isInheriting
                         ? `<small class="cad-hint">กำลังใช้${esc(parentScopeText)} (${esc(optionLabel('hudBundle', displayBundle))}) — แตะสวิตช์หรือลากเรียงด้านล่างเพื่อตั้งค่าเฉพาะ${esc(scopeLabel)}</small>`
                         : `<small class="cad-hint">เปิดผสมหลายโมดูลพร้อมกันได้ และลากด้ามจับหรือกดลูกศรเพื่อเรียงลำดับบนล่าง</small>`}
-                    <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)} (${esc(sourceBadge(resolved.sources.hudBundle))})</span>
+                    <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)}</span>
                 </div>
                 <div class="cad-hud-presets">
                     ${quickPresets.map(p => `
@@ -3575,6 +3604,7 @@ function renderHudTab(body, data) {
                     <i class="fa-solid fa-shield-halved"></i>
                     <div class="cad-stack">
                         <div><b>ตรวจพบเอนจินในตัวบอท:</b> ${esc(hud.autoYieldReason)}</div>
+                        <small class="cad-hint">Auto-Yield พักเฉพาะโมดูลสถานะ &lt;hud&gt; ส่วนทางเลือกฉาก (Scene Cue) เปิดแยกได้</small>
                         <label class="cad-check-row">
                             <input type="checkbox" id="cad_hud_force" ${hud.forceEnable ? 'checked' : ''}>
                             <span>บังคับเปิด Cadence HUD ทับระบบ Auto-Yield</span>

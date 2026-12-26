@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.17** · default branch `main` · handoff updated 2026-12-24.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.18** · default branch `main` · handoff updated 2026-12-26.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -29,7 +29,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.17"`, `hooks.activate: "activate"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.18"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
@@ -76,6 +76,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Latest changes (newest first)
 
+- 2026-12-26 Open the themed HUD sheet on every launcher tap, with compact Beat controls when status and Scene Cue are inactive. Auto-Yield suppresses status `<hud>` prompts and preserves Scene Cue when enabled (0.5.18).
 - 2026-12-24 Keep Zone A and Zone C reasoning in terse English, prevent Thai drafting and phrasing tests inside reasoning, and reserve Thai literary craft for the visible reply (0.5.17).
 - 2026-12-24 Add Court Register and the spoiler-free Pre-Flight Speech Matrix. The register follows the global, bot, and chat cascade and defaults to off with zero Zone A tokens. A non-empty chat matrix overrides the bot matrix, and Pre-Flight requires opt-in to replace an existing matrix at the target scope.
 - 2026-12-24 Give repeated Thai question endings first Anti-Rut priority with a one-turn cooldown. Recognize court particles and dialogue followed by a closing action, and steer Zone C toward concrete closing beats.

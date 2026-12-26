@@ -1974,11 +1974,7 @@ function init() {
         settings: getSettings,
         save: saveSettings,
         isVisible: () => Boolean(getSettings().launcher) && isCadenceActiveOnPreset(),
-        open: () => {
-            const { hud } = getCurrentResolved();
-            if (hud.schema.enabled) openHudSheet();
-            else openOverlay();
-        },
+        open: () => openHudSheet(),
         openLongPress: () => openOverlay(),
         beatMode: getBeatMode,
         getPalette: () => themePalette,
@@ -1986,9 +1982,9 @@ function init() {
         title: () => {
             const { hud } = getCurrentResolved();
             const def = BEAT_MODES.find(m => m.id === getBeatMode()) || BEAT_MODES[0];
-            return hud.schema.enabled
+            return hud.schema.keys.length || hud.schema.cueEnabled
                 ? `Cadence · ${def.label} (แตะเปิด HUD · กดค้างเปิดแผงหลัก)`
-                : `Cadence · ${def.label}`;
+                : `Cadence · ${def.label} (แตะเปิดคุมจังหวะ · กดค้างเปิดแผงหลัก)`;
         },
     });
 

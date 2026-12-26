@@ -241,7 +241,7 @@ test('v0.5.14 Cache-Safe Zone B strip and live streaming zero-flash mask handle 
     assert.ok(!lines.includes('A') && !lines.includes('W'), 'Must never leak single-char A/W into rawHudLines');
 });
 
-test('v0.5.14 zero-cost prompt gate when cad_cue is disabled, auto-yielded, or in Full Standby Mode', () => {
+test('v0.5.14 Scene Cue prompt gate honors its toggle, HUD Auto-Yield, and Full Standby Mode', () => {
     assert.ok(!SCENE_CUE_PROMPT.includes('—'), 'SCENE_CUE_PROMPT must contain zero U+2014 em-dashes');
     assert.equal(DEFAULT_HUD_ORDER[DEFAULT_HUD_ORDER.length - 1], 'cad_cue');
 
@@ -269,15 +269,23 @@ test('v0.5.14 zero-cost prompt gate when cad_cue is disabled, auto-yielded, or i
     assert.ok(zoneACueOnly.includes('[Scene Cue Options]'));
     assert.ok(!zoneACueOnly.includes('# Scene State Block (<hud>)'));
 
-    // Auto-Yield on built-in bot engine -> zero Scene Cue tokens
-    const yieldedHud = resolveEffectiveHud({
-        settings: { hudCustom: { modules: { scene: true, cad_cue: true }, order: DEFAULT_HUD_ORDER, fields: [] } },
-        resolved: { effective: { hudBundle: 'custom', hudTheme: 'clean' }, sources: { hudTheme: 'global' } },
-        builtinEngine: { detected: true, reason: 'TavernHelper / MVU' },
-    });
-    assert.equal(yieldedHud.autoYielded, true);
-    assert.equal(yieldedHud.schema.cueEnabled, false);
-    assert.ok(!composeZoneA(resolved, { hudSchema: yieldedHud.schema }).includes('[Scene Cue Options]'));
+    // Auto-Yield on a built-in bot engine suppresses status HUD while honoring the Scene Cue toggle.
+    for (const cueEnabled of [true, false]) {
+        const { autoYielded, schema } = resolveEffectiveHud({
+            settings: { hudCustom: { modules: { scene: true, cad_cue: cueEnabled } } },
+            resolved: { effective: { hudBundle: 'custom' } },
+            builtinEngine: { detected: true, reason: 'TavernHelper / MVU' },
+        });
+        assert.equal(autoYielded, true);
+        assert.equal(schema.enabled, cueEnabled);
+        assert.equal(schema.cueEnabled, cueEnabled);
+        assert.deepEqual(schema.keys, []);
+        assert.equal(buildHudZoneAInstruction(schema), '');
+        assert.equal(formatCurrentSceneState({ hasData: true }, schema), '');
+        const zoneA = composeZoneA(resolved, { hudSchema: schema });
+        assert.ok(!zoneA.includes('<hud>'));
+        assert.equal(zoneA.includes('[Scene Cue Options]'), cueEnabled);
+    }
 
     // Full Standby Mode (non-Cadence preset without sentinels) -> applyCadenceToPromptMessages yields untouched
     const nonCadenceMsgs = [{ role: 'system', content: 'Third-party RP system prompt' }];
