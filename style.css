@@ -3499,3 +3499,44 @@ body.reduced-motion :is(#cad_overlay, #cad_hud, #cad_settings) .fa-spin {
         animation-duration: 2.4s !important;
     }
 }
+
+.cad-greeting {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.cad-greeting .cad-select {
+    width: 100%;
+}
+
+.cad-greeting-notice {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--cad-line);
+    border-radius: var(--cad-r-card);
+    background: var(--cad-surface2);
+    color: var(--cad-muted);
+    font-size: 0.82em;
+}
+
+ul.cad-greeting-notice {
+    padding-inline-start: 26px;
+}
+
+.cad-greeting-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+
+.cad-greeting .cad-btn {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.cad-greeting-notice > button {
+    display: block;
+    margin-top: 6px;
+    color: var(--cad-accent-text);
+}

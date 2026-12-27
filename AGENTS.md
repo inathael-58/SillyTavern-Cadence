@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.18** · default branch `main` · handoff updated 2026-12-26.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.19** · default branch `main` · handoff updated 2026-12-27.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -12,8 +12,8 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Where its data lives
 
-- Global & per-bot toggles (12 toggles including `courtRegister`, `rawLanguage`, `adultFrame`, and `hudTheme`), per-family sampling overrides (`modelSampling`, `autoSampling`), v0.4.0 feature flags (`adaptiveReasoning`, `oocGuard`, `autoRetryOoc`, `freshSwipe`, `autoPacer`), Scene Cue preferences (`cueDefaultExpanded`, `cueTapMode`), manual/AI World Grounding & World Fabric (`worldFabric`), Speech Matrix (`speechMatrix`), Opposition (`blindSealed`), custom HUD schema, Connection Profile choices (`preflightProfile`, `oppositionProfile`), scan scope, launcher look/position: `extensionSettings.cadence`.
-- Per-chat toggle overrides, chat World Grounding/World Fabric/Speech Matrix/Opposition overrides, custom HUD overrides, `beatMode`, `deepThinkNext`, `antiRutCooldowns`, and `pacer` (`stage1Turn`, `stage2Turn`, `stage3Turn`, `lastPulseTurn`): `chat_metadata.cadence`.
+- Global & per-bot toggles (12 toggles including `courtRegister`, `rawLanguage`, `adultFrame`, and `hudTheme`), per-family sampling overrides (`modelSampling`, `autoSampling`), v0.4.0 feature flags (`adaptiveReasoning`, `oocGuard`, `autoRetryOoc`, `freshSwipe`, `autoPacer`), Scene Cue preferences (`cueDefaultExpanded`, `cueTapMode`), manual/AI World Grounding & World Fabric (`worldFabric`), Speech Matrix (`speechMatrix`), Opposition (`blindSealed`), custom HUD schema, Connection Profile choices (`preflightProfile`, `oppositionProfile`, `translateProfile`), scan scope, launcher look/position: `extensionSettings.cadence`.
+- Per-chat toggle overrides, chat World Grounding/World Fabric/Speech Matrix/Opposition overrides, custom HUD overrides, per-swipe `greetingBackups`, `beatMode`, `deepThinkNext`, `antiRutCooldowns`, and `pacer` (`stage1Turn`, `stage2Turn`, `stage3Turn`, `lastPulseTurn`): `chat_metadata.cadence`.
 - `<hud>` state is folded on-the-fly from `ctx().chat[0..N]` (sliced via `sliceChatForCurrentTurn` on swipe/regenerate) so Swipe / Edit / Delete / Branch stay timeline-exact; `<cad_cue>` is parsed strictly from the latest assistant message only.
 - Standard ST Card Tags are mirrored to `ctx().tagMap[avatar]` + `/api/characters/merge-attributes` without touching user's other tags.
 
@@ -29,7 +29,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.18"`, `hooks.activate: "activate"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.19"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
@@ -39,6 +39,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 - `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and selective Lust pause (pauses 5 conversational rules while allowing `uniform_structure`).
 - `pacer.js` — Pure v0.4.0 Standalone Auto-Pacer (0 API call): 3-stage deterministic Auto-Drip Clock, Calm-Streak Heartbeat, Timeline-Exact Rollback, and Auto-Yield to Ouroboros / AYC / Beat Mode.
 - `preflight.js` — Pure Phase 3 HTML/CSS noise stripper, Local Coverage Meter (`core`/`full`/`custom`), Pre-Flight Profiler & Opposition Generator prompt builders, strict JSON parsers + `sanitizeGroundingField()`, Ouroboros timing check.
+- `greeting-translator.js` — Pure Thai greeting prompt, source analysis, output integrity checks, and backup hash.
 - `ai.js` — Connection Manager profile listing/calling (`sendRequest` / `generateRaw`) and linked Lorebook loader (`loadWorldInfo`).
 - `lib.js` — Pure state sanitization, model/variant detection, 3-tier cascade (12 toggles including `courtRegister`, `rawLanguage`, `adultFrame`, and `hudTheme`, plus `resolveParentScopeValue`), Beat Mode signals, Adaptive Reasoning (`resolveAdaptiveReasoning`), OOC Refusal detector (`detectOocRefusal`), Clean Swipe slicer (`sliceChatForCurrentTurn`), Zone A/C composers (incl. `composeImpersonateZoneC`, `buildLustCraftAnchor`, `SCENE_CUE_PROMPT` gate, and `rawLanguage` Zone A/C gates), multi-order live preset inspector (`inspectActivePresetForCadence`) + outdated-preset detector (`inspectCadencePresetUpdate`, `extractCadencePresetVersion`), Type A sentinel + fallback + tail handshake injector, and per-model/variant Auto-Sampling with provider-safe `verbosity` guard (`const VERSION` lives here).
 - `index.js` — ST runtime hooks (`CHAT_COMPLETION_PROMPT_READY`, `CHAT_COMPLETION_SETTINGS_READY`, `CONNECTION_PROFILE_LOADED`), cache-safe Impersonate turn detection & zero-side-effect guards, Clean Swipe Timeline, DOT-CONTINUE, `dryRun`/`yielded` guards, Adaptive Reasoning, Standalone Auto-Pacer, OOC Refusal Guard (`cleanRetryOocRefusal`), live preset status + outdated-preset reminder toast (`checkPresetUpdate`), single-attempt `ensureChatSurfaceParticipant()`, persistent lightweight `#chat` DOM mask observer + raw-guided DOMPurify-safe masking for `<hud>` and `<cad_cue>`, smart Scene Cue `#send_textarea` insertion, Anti-Rut integration, Pre-Flight/Opposition runners, card tag bridge, `data-cad-scheme` Day/Night sync, version check & reload, slash commands, `globalThis.Cadence`.
@@ -76,6 +77,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Latest changes (newest first)
 
+- 2026-12-27 Add opt-in Thai Greeting Translator to Pre-Flight and World with a separate Connection Profile, editable preview, and reversible per-swipe backups (0.5.19).
 - 2026-12-26 Open the themed HUD sheet on every launcher tap, with compact Beat controls when status and Scene Cue are inactive. Auto-Yield suppresses status `<hud>` prompts and preserves Scene Cue when enabled (0.5.18).
 - 2026-12-24 Keep Zone A and Zone C reasoning in terse English, prevent Thai drafting and phrasing tests inside reasoning, and reserve Thai literary craft for the visible reply (0.5.17).
 - 2026-12-24 Add Court Register and the spoiler-free Pre-Flight Speech Matrix. The register follows the global, bot, and chat cascade and defaults to off with zero Zone A tokens. A non-empty chat matrix overrides the bot matrix, and Pre-Flight requires opt-in to replace an existing matrix at the target scope.

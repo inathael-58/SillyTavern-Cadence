@@ -67,7 +67,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.18';
+export const VERSION = '0.5.19';
 export const INHERIT = 'inherit';
 
 /**
@@ -435,6 +435,7 @@ export const DEFAULTS = Object.freeze({
     lastTab: 'rhythm',
     preflightProfile: 'main',
     oppositionProfile: 'main',
+    translateProfile: 'main',
     scanScope: 'core',
     scanCharLimit: 24000,
     global: { ...DEFAULT_GLOBAL_TOGGLES },
@@ -606,6 +607,20 @@ export function sanitizeBotEntry(raw) {
     };
 }
 
+export function sanitizeGreetingBackups(raw) {
+    const backups = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return backups;
+    for (const [key, entry] of Object.entries(raw)) {
+        if (!/^(0|[1-9][0-9]*)$/.test(key) || !Number.isSafeInteger(Number(key))) continue;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const { original, appliedHash, profileLabel, translatedAt } = entry;
+        if (typeof original !== 'string' || typeof appliedHash !== 'string' || !/^[0-9a-f]{8}$/.test(appliedHash)) continue;
+        if (typeof profileLabel !== 'string' || !Number.isSafeInteger(translatedAt) || translatedAt < 0) continue;
+        backups[key] = { original, appliedHash, profileLabel, translatedAt };
+    }
+    return backups;
+}
+
 export function sanitizeChatMeta(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const validBeat = BEAT_MODES.some(m => m.id === src.beatMode) ? src.beatMode : 'auto';
@@ -616,6 +631,7 @@ export function sanitizeChatMeta(raw) {
         }
     }
     return {
+        ...src,
         beatMode: validBeat,
         deepThinkNext: Boolean(src.deepThinkNext),
         toggles: sanitizeToggleLayer(src.toggles, { isGlobal: false }),
@@ -625,6 +641,7 @@ export function sanitizeChatMeta(raw) {
         opposition: src.opposition ? sanitizeOpposition(src.opposition) : null,
         hudCustom: src.hudCustom ? sanitizeHudCustom(src.hudCustom) : null,
         hudForceEnable: typeof src.hudForceEnable === 'boolean' ? src.hudForceEnable : null,
+        greetingBackups: sanitizeGreetingBackups(src.greetingBackups),
         antiRutCooldowns: cooldowns,
         pacer: sanitizePacerState(src.pacer || DEFAULT_PACER_STATE),
     };
@@ -724,6 +741,7 @@ export function sanitizeSettings(raw) {
         lastTab: ['rhythm', 'world', 'hud'].includes(src.lastTab) ? src.lastTab : 'rhythm',
         preflightProfile: String(src.preflightProfile || 'main'),
         oppositionProfile: String(src.oppositionProfile || 'main'),
+        translateProfile: String(src.translateProfile || 'main'),
         scanScope: ['core', 'full', 'custom'].includes(src.scanScope) ? src.scanScope : 'core',
         scanCharLimit: Number.isFinite(scanLimitNum) && scanLimitNum >= 0 ? Math.round(scanLimitNum) : DEFAULTS.scanCharLimit,
         global: sanitizeToggleLayer(src.global, { isGlobal: true }),
