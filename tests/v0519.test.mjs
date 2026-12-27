@@ -54,7 +54,8 @@ test('translation prompt contains only relevant world and voice guidance', () =>
     for (const value of [
         'Formal tragedy', 'Late medieval', 'Glass palace', 'No magic', 'Merchant princes', 'Given name first',
         'Exiled envoy', 'Court Intrigue', 'tempers', 'third-person', 'under 150 words', 'pro-drop',
-        'original paragraph and scene order', 'verbatim', '[STATUS]', '<UpdateVariable>',
+        '[Localization Mode: Native Thai Fiction]', 'original paragraph and scene order',
+        'Never copy English-inflected pronoun macros', 'strictly verbatim', '[STATUS]', '<UpdateVariable>',
     ]) assert.ok(system.includes(value), value);
     assert.ok(system.includes(buildCourtRegisterBlock('western', 'Queen -> {{user}}: Your Majesty')));
     assert.doesNotMatch(system + user, /\u2014|hidden-seed|secret-atmosphere|Skip this fallback|turn length|scene cue|<hud> block with|substantive narrative paragraphs/i);
@@ -94,7 +95,7 @@ test('cleaning removes thinking and preserves greeting structures without repair
     }
     assert.ok(validateTranslatedGreeting(source, ' \n').includes('ผลแปลว่าง'));
     assert.ok(validateTranslatedGreeting('Hello <details>friend</details>', 'สวัสดี </details>เพื่อน<details>').some(warning => warning.includes('<details>')));
-    assert.ok(validateTranslatedGreeting('Hello {{user}}', 'สวัสดี {{user}} {{user}}').some(warning => warning.includes('{{user}}')));
+    assert.deepEqual(validateTranslatedGreeting('Hello {{user}}', 'สวัสดี {{user}} {{user}}'), []);
 });
 
 test('backup schema sanitizes independently by swipe and stays out of config bundles', () => {
@@ -173,7 +174,7 @@ test('runtime uses selected profile, edits only active swipe, and guards restore
     assert.doesNotMatch(preview.text, /think/);
     assert.equal(requests[0][0], 'gemini');
     assert.equal(requests[0][2], 8192);
-    assert.deepEqual(requests[0][4], { temperature: 0.45, reasoning_effort: 'low' });
+    assert.deepEqual(requests[0][4], { temperature: 0.7, reasoning_effort: 'low' });
     assert.match(requests[0][1][0].content, /Palace watchman/);
 
     const edited = { ...preview, text: 'นายท่าน เกิดไฟไหม้ที่ประตูเมือง!' };
@@ -255,10 +256,9 @@ test('both UI entry points share the translator and fixed roots stay WebKit-safe
     assert.match(css, /\.cad-greeting-actions[^{]*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
 });
 
-test('version is 0.5.19 in the runtime, manifests, handoff, and README', () => {
-    assert.equal(VERSION, '0.5.19');
+test('version is in sync across the runtime, manifests, handoff, and README', () => {
     for (const name of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(name)).version, VERSION);
-    assert.match(read('AGENTS.md').split('\n')[2], /version \*\*0\.5\.19\*\*/);
-    assert.match(read('AGENTS.md').split('## Latest changes (newest first)')[1].trimStart().split('\n')[0], /0\.5\.19/);
+    assert.ok(read('AGENTS.md').split('\n')[2].includes(`version **${VERSION}**`));
+    assert.ok(read('AGENTS.md').split('## Latest changes (newest first)')[1].trimStart().split('\n')[0].endsWith(`(${VERSION}).`));
     assert.equal(read('README.md').split('\n')[0], `# Cadence v${VERSION}`);
 });

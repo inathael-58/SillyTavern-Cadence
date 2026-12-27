@@ -762,11 +762,11 @@ export async function runGreetingTranslation(expected, {
         user,
         maxTokens: 8192,
         timeoutSec: 120,
-        temperature: 0.45,
+        temperature: 0.7,
         signal,
     });
     requireActiveGreeting(active);
-    return { text: cleanTranslatedGreeting(text), sourceText, profileLabel };
+    return { text: cleanTranslatedGreeting(text, sourceText), sourceText, profileLabel };
 }
 
 async function saveGreetingChange(active, text, backup) {
