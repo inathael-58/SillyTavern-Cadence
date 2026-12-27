@@ -135,8 +135,7 @@ test('compact styles use theme variables and keep fixed roots safe', () => {
     }
 });
 
-test('0.5.18 version matches both manifests and the documentation', () => {
-    assert.equal(VERSION, '0.5.18');
+test('Current version matches both manifests and the documentation', () => {
     assert.equal(JSON.parse(read('manifest.json')).version, VERSION);
     assert.equal(JSON.parse(read('package.json')).version, VERSION);
     assert.ok(read('AGENTS.md').split('\n', 4).some(line => line.includes(`version **${VERSION}**`)));

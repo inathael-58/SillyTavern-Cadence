@@ -13,6 +13,7 @@ import {
     getToggleOptionDesc,
     resolveScopeDisplayValue,
     resolveParentScopeValue,
+    resolveWorldData,
     composeZoneA,
     composeZoneC,
     exportConfigBundle,
@@ -48,6 +49,7 @@ import {
     getHudSheetFooterHtml,
 } from './hud-themes.js';
 import { SCAN_SCOPES, OPPOSITION_KINDS, OPPOSITION_DEPTHS } from './preflight.js';
+import { analyzeGreetingSource, hasGreetingWorldContext, validateTranslatedGreeting } from './greeting-translator.js';
 import {
     UNIVERSAL_PRESET_NAME,
     UNIVERSAL_PRESET_FILENAME,
@@ -128,6 +130,8 @@ let oppGenState = {
     result: null,
     usedProfile: '',
 };
+
+let greetingState = null;
 
 let worldBlindPeekStep = 0; // 0 = sealed, 1 = inline confirm, 2 = revealed
 
@@ -1530,6 +1534,8 @@ function exitSubView() {
     if (!activeSubView) return;
     preflightState.abortCtrl?.abort();
     oppGenState.abortCtrl?.abort();
+    greetingState?.controller?.abort();
+    if (greetingState) greetingState.controller = null;
     preflightState.runningAi = false;
     oppGenState.runningAi = false;
     activeSubView = null;
@@ -1597,6 +1603,8 @@ export function closeOverlay() {
     if (!ov || ov.classList.contains('cad-hidden')) return;
     preflightState.abortCtrl?.abort();
     oppGenState.abortCtrl?.abort();
+    greetingState?.controller?.abort();
+    if (greetingState) greetingState.controller = null;
     preflightState.runningAi = false;
     oppGenState.runningAi = false;
     activeSubView = null;
@@ -1607,6 +1615,7 @@ export function closeOverlay() {
 }
 
 export function refreshUI() {
+    if (greetingState) syncGreetingTranslator();
     refreshSettingsDrawer();
     if (isOverlayOpen()) safeRenderOverlay();
     if (isHudSheetOpen()) safeRenderHudSheet();
@@ -1738,7 +1747,7 @@ function renderOverlay() {
     } else if (activeTab === 'rhythm') {
         renderRhythmTab(body, { s, bot, botEntry, chatMeta, resolved, world, beatMode, hud, hudState });
     } else if (activeTab === 'world') {
-        renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ouroborosTiming });
+        renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, ouroborosTiming });
     } else {
         renderHudTab(body, { s, bot, botEntry, chatMeta, resolved, hud, hudState, sceneCues });
     }
@@ -2369,7 +2378,181 @@ function openOppositionSubView(initialDepth) {
     safeRenderOverlay();
 }
 
-function renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ouroborosTiming }) {
+// ───────────────────────── Greeting Translator Card ─────────────────────────
+
+function syncGreetingTranslator() {
+    const active = H.hasChat() ? H.getActiveGreeting() : null;
+    if (greetingState && !H.matchesActiveGreeting(greetingState.greeting, active)) {
+        greetingState.controller?.abort();
+        greetingState = null;
+    }
+    return active;
+}
+
+function mountGreetingTranslator(root, { settings, getContext, inPreflight = false, canOpenPreflight = false }) {
+    function render() {
+        const greeting = syncGreetingTranslator();
+        if (greeting && !greetingState) greetingState = { greeting };
+        const state = greetingState;
+        const preview = state?.preview;
+        const analysis = analyzeGreetingSource(greeting?.backup?.original ?? greeting?.text);
+        const hasWorld = hasGreetingWorldContext(getContext());
+        const busy = Boolean(state?.controller || state?.saving);
+        const button = (action, label, icon, { primary = false, disabled = false } = {}) => `
+            <button type="button" data-cad-greeting-action="${action}" class="menu_button cad-btn${primary ? ' cad-btn-primary' : ''}" ${disabled ? 'disabled' : ''}>
+                <i class="fa-solid fa-${icon}"></i> ${label}
+            </button>`;
+        root.innerHTML = `
+            <div class="cad-card cad-greeting">
+                <div class="cad-card-title"><i class="fa-solid fa-language"></i> แปล Greeting เป็นไทย</div>
+                <small class="cad-hint">ใช้กับ Greeting ที่เลือกอยู่ในแชทนี้</small>
+                ${inPreflight ? '<small class="cad-hint">ใช้ผลวิเคราะห์และค่าที่กำลังแก้ในฟอร์ม การแปลจะไม่บันทึกค่า Pre-Flight จนกว่าจะกดบันทึกในผลวิเคราะห์</small>' : ''}
+                <label class="cad-form-label" for="cad_greeting_profile">โปรไฟล์แปล Greeting</label>
+                <select id="cad_greeting_profile" class="text_pole cad-select" ${busy ? 'disabled' : ''}>${renderProfileOptions(settings.translateProfile)}</select>
+                ${!greeting ? '<small class="cad-hint">เปิดแชทก่อนเพื่อแปล Greeting</small>' : ''}
+                ${greeting && analysis.isEmpty ? '<small class="cad-hint">ไม่มีข้อความ Greeting ให้แปล</small>' : ''}
+                ${greeting && !analysis.isEmpty && analysis.thaiRatio >= 0.55
+                    ? '<small class="cad-greeting-notice">Greeting นี้ดูเป็นภาษาไทยอยู่แล้ว ยังเลือกแปลได้</small>' : ''}
+                ${greeting && !analysis.isEmpty && analysis.looksLikeShellOnly
+                    ? '<small class="cad-greeting-notice">Greeting มีข้อความให้แปลน้อย อาจเป็นหน้าเปิดที่มีแต่โค้ด ตรวจสอบก่อนใช้โทเค็น</small>' : ''}
+                ${greeting && !hasWorld ? `
+                    <div class="cad-greeting-notice">
+                        แปลได้ทันที ใช้ Pre-Flight ก่อนเพื่อให้โทนภาษาและสรรพนามตรงกับการ์ดมากขึ้น
+                        ${canOpenPreflight ? button('preflight', 'เปิด Pre-Flight', 'magnifying-glass-chart') : ''}
+                    </div>` : ''}
+                ${state?.error ? `<small class="cad-greeting-notice" role="alert">${esc(state.error)}</small>` : ''}
+                ${state?.controller ? `
+                    <small class="cad-hint" role="status"><i class="fa-solid fa-spinner fa-spin"></i> กำลังแปล Greeting…</small>
+                    <div class="cad-greeting-actions">${button('cancel', 'ยกเลิก', 'stop')}</div>
+                ` : preview ? `
+                    <label class="cad-form-label" for="cad_greeting_preview">พรีวิวผลแปล (${esc(preview.profileLabel)})</label>
+                    <textarea id="cad_greeting_preview" class="text_pole cad-textarea cad-autogrow" rows="4" ${busy ? 'disabled' : ''}></textarea>
+                    <ul class="cad-greeting-notice" id="cad_greeting_warnings" aria-live="polite"></ul>
+                    <div class="cad-greeting-actions">
+                        ${button('apply', 'นำไปใช้แทน Greeting', 'check', { primary: true, disabled: busy || !preview.text.trim() })}
+                        ${button('discard', 'ทิ้งผลแปล', 'xmark', { disabled: busy })}
+                    </div>
+                ` : `
+                    <div class="cad-greeting-actions">
+                        ${button('translate', greeting?.backup ? 'แปลใหม่จากต้นฉบับ' : 'แปล Greeting', 'language', {
+                            primary: true, disabled: !greeting || analysis.isEmpty || busy || state?.confirmRestore,
+                        })}
+                        ${greeting?.backup && !state.confirmRestore ? button('restore', 'คืนค่าต้นฉบับ', 'rotate-left', { disabled: busy }) : ''}
+                    </div>
+                    ${state?.confirmRestore ? `
+                        <div class="cad-confirm-bar">
+                            <small class="cad-hint">Greeting ถูกแก้ไขหลังนำผลแปลไปใช้ การคืนค่าจะเขียนทับข้อความที่แก้ไว้</small>
+                            <div class="cad-greeting-actions">
+                                ${button('confirm-restore', 'ยืนยันคืนค่าต้นฉบับ', 'check', { primary: true, disabled: busy })}
+                                ${button('cancel-restore', 'ยกเลิก', 'xmark', { disabled: busy })}
+                            </div>
+                        </div>` : ''}
+                `}
+                ${state?.saving ? '<small class="cad-hint" role="status">กำลังบันทึก Greeting…</small>' : ''}
+            </div>`;
+
+        root.querySelector('#cad_greeting_profile').addEventListener('change', e => {
+            H.getSettings().translateProfile = e.target.value;
+            H.saveSettings();
+        });
+
+        const textarea = root.querySelector('#cad_greeting_preview');
+        if (textarea) {
+            textarea.value = preview.text;
+            const warningList = root.querySelector('#cad_greeting_warnings');
+            const apply = root.querySelector('[data-cad-greeting-action="apply"]');
+            const updateWarnings = () => {
+                const warnings = validateTranslatedGreeting(preview.sourceText, preview.text);
+                warningList.innerHTML = warnings.map(warning => `<li>${esc(warning)}</li>`).join('');
+                warningList.hidden = !warnings.length;
+                apply.disabled = Boolean(state.saving || !preview.text.trim());
+            };
+            textarea.addEventListener('input', () => {
+                preview.text = textarea.value;
+                updateWarnings();
+            });
+            updateWarnings();
+            bindAutoGrow(root);
+        }
+
+        root.querySelectorAll('[data-cad-greeting-action]').forEach(el => {
+            el.addEventListener('click', () => handleAction(el.dataset.cadGreetingAction, state, greeting));
+        });
+    }
+
+    const refreshCard = () => {
+        if (root.isConnected) render();
+        else if (isOverlayOpen()) safeRenderOverlay();
+    };
+
+    async function handleAction(action, state, greeting) {
+        if (action === 'preflight') {
+            openPreflightSubView();
+            return;
+        }
+        if (!state || state !== greetingState) return;
+        if (action === 'cancel') {
+            state.controller?.abort();
+            state.controller = null;
+            refreshCard();
+            return;
+        }
+        if (state.saving || state.controller) return;
+        state.error = '';
+        if (action === 'translate') {
+            const context = getContext();
+            const controller = new AbortController();
+            state.controller = controller;
+            refreshCard();
+            try {
+                const preview = await H.runGreetingTranslation(greeting, { ...context, signal: controller.signal });
+                if (!controller.signal.aborted && state === greetingState) state.preview = preview;
+            } catch (err) {
+                if (!controller.signal.aborted) state.error = err?.message || String(err);
+            } finally {
+                if (state.controller === controller) {
+                    state.controller = null;
+                    refreshCard();
+                }
+            }
+            return;
+        }
+
+        if (action === 'discard' || action === 'cancel-restore') {
+            state.preview = null;
+            state.confirmRestore = false;
+            refreshCard();
+            return;
+        }
+        if (action === 'restore' && greeting.isModifiedSinceApply) {
+            state.confirmRestore = true;
+            refreshCard();
+            return;
+        }
+
+        state.saving = true;
+        refreshCard();
+        try {
+            if (action === 'apply') {
+                await H.applyGreetingTranslation(greeting, state.preview);
+                state.preview = null;
+            } else {
+                const restored = await H.restoreGreetingBackup(greeting, { confirmed: action === 'confirm-restore' });
+                state.confirmRestore = !restored;
+            }
+        } catch (err) {
+            state.error = err?.message || String(err);
+        } finally {
+            state.saving = false;
+            refreshCard();
+        }
+    }
+
+    render();
+}
+
+
+function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, ouroborosTiming }) {
     if (activeScope === 'global') {
         body.innerHTML = `
             <div class="cad-empty">
@@ -2571,6 +2754,8 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ourobo
                 ${wgClearHtml}
             </div>
 
+            <div data-cad-greeting-translator></div>
+
             <div class="cad-card">
                 <div class="cad-card-title"><i class="fa-solid fa-chess-knight"></i> ฝ่ายตรงข้าม (Opposition &amp; ${esc(seedTerm)})</div>
                 <div class="cad-form-grid">
@@ -2750,6 +2935,17 @@ function renderWorldTab(body, { bot, botEntry, chatMeta, resolved, world, ourobo
     });
 
     bindAutoGrow(body);
+    mountGreetingTranslator(body.querySelector('[data-cad-greeting-translator]'), {
+        settings: s,
+        canOpenPreflight: Boolean(bot.char),
+        getContext: () => ({
+            grounding: world.grounding,
+            worldFabric: world.worldFabric,
+            speechMatrix: world.speechMatrix,
+            courtRegister: resolved.effective.courtRegister,
+            toggles: resolved.effective,
+        }),
+    });
 }
 
 // ───────────────────────── In-Panel Sub-View A: Pre-Flight Profiler ─────────────────────────
@@ -2927,6 +3123,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
 
             ${meterHtml}
             ${previewHtml}
+            ${res ? '<div data-cad-greeting-translator></div>' : ''}
         </div>
     `;
 
@@ -3080,6 +3277,31 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
     });
 
     bindAutoGrow(body);
+    if (res) {
+        const saved = resolveWorldData(botEntry, targetScope === 'chat' ? chatMeta : null);
+        const savedToggle = key => resolveScopeDisplayValue(key, {
+            scope: targetScope, globalToggles: s.global, botToggles: botEntry?.toggles, chatToggles: chatMeta?.toggles,
+        });
+        mountGreetingTranslator(body.querySelector('[data-cad-greeting-translator]'), {
+            settings: s,
+            inPreflight: true,
+            getContext: () => {
+                const pickRegister = detectedRegister && (preflightState.pickRegister ?? !hasManualMatrix);
+                const suggestedToggle = key => (preflightState.pickToggles ? res.toggles[key] : null) ?? savedToggle(key);
+                return {
+                    grounding: res.grounding,
+                    worldFabric: res.world_fabric,
+                    courtRegister: pickRegister ? detectedRegister : savedToggle('courtRegister'),
+                    speechMatrix: pickRegister ? (detectedRegister === 'off' ? '' : res.speech_matrix) : saved.speechMatrix,
+                    toggles: {
+                        writingStyle: suggestedToggle('writingStyle'),
+                        rawLanguage: suggestedToggle('rawLanguage'),
+                        pov: suggestedToggle('pov'),
+                    },
+                };
+            },
+        });
+    }
 }
 
 // ───────────────────────── In-Panel Sub-View B: Opposition Generator (3x3) ─────────────────────────

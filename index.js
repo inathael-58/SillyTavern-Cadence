@@ -17,6 +17,7 @@ import {
     sanitizeSettings,
     sanitizeBotEntry,
     sanitizeChatMeta,
+    sanitizeGreetingBackups,
     resolveEffectiveConfig,
     resolveWorldData,
     resolveEffectiveHud,
@@ -78,6 +79,12 @@ import {
     callBackgroundModel,
 } from './ai.js';
 import {
+    analyzeGreetingSource,
+    buildGreetingTranslatePrompts,
+    cleanTranslatedGreeting,
+    hashGreetingText,
+} from './greeting-translator.js';
+import {
     initLauncher,
     renderLauncher,
     updateLauncher,
@@ -109,6 +116,7 @@ const FILES = [
     'antirut.js',
     'pacer.js',
     'preflight.js',
+    'greeting-translator.js',
     'ai.js',
     'launcher.js',
     'ui.js',
@@ -694,6 +702,133 @@ async function runOppositionGenerator({ kind, depth, userHint, profileId, signal
     });
     const parsed = parseOppositionResponse(text, { kind, depth });
     return { parsed, profileLabel };
+}
+
+// Greeting changes are persisted together with their per-chat backups.
+const savingGreetings = new WeakSet();
+
+export function getActiveGreeting() {
+    const c = ctx();
+    const message = c.chat?.[0];
+    if (!hasChat() || !message || message.is_user || message.is_system || typeof message.mes !== 'string') return null;
+
+    const swipeId = Number.isSafeInteger(message.swipe_id) && message.swipe_id >= 0 ? message.swipe_id : 0;
+    const text = message.mes;
+    const key = String(swipeId);
+    const backup = sanitizeGreetingBackups(getChatMeta()?.greetingBackups)[key] || null;
+    return {
+        chatId: c.getCurrentChatId(),
+        botKey: currentBotInfo().key,
+        message,
+        swipeId,
+        text,
+        backup,
+        isModifiedSinceApply: Boolean(backup && hashGreetingText(text) !== backup.appliedHash),
+    };
+}
+
+export function matchesActiveGreeting(expected, current) {
+    return Boolean(expected && current && expected.chatId === current.chatId
+        && expected.botKey === current.botKey && expected.message === current.message
+        && expected.swipeId === current.swipeId && expected.text === current.text);
+}
+
+function requireActiveGreeting(expected) {
+    const active = getActiveGreeting();
+    if (!matchesActiveGreeting(expected, active)) {
+        throw new Error('Greeting เปลี่ยนไปแล้ว กรุณาตรวจสอบข้อความปัจจุบัน');
+    }
+    return active;
+}
+
+export async function runGreetingTranslation(expected, {
+    grounding, worldFabric, courtRegister, speechMatrix, toggles, signal,
+} = {}) {
+    const active = requireActiveGreeting(expected);
+    const sourceText = active.backup?.original ?? active.text;
+    if (analyzeGreetingSource(sourceText).isEmpty) throw new Error('Greeting ว่าง');
+
+    const char = currentChar();
+    const cardContext = [
+        char?.name, char?.description || char?.data?.description,
+        char?.personality || char?.data?.personality, char?.scenario || char?.data?.scenario,
+    ].filter(Boolean).join('\n');
+    const { system, user } = buildGreetingTranslatePrompts({
+        sourceText, grounding, worldFabric, courtRegister, speechMatrix, toggles, cardContext,
+    });
+    const { text, profileLabel } = await callBackgroundModel({
+        profileId: getSettings().translateProfile,
+        system,
+        user,
+        maxTokens: 8192,
+        timeoutSec: 120,
+        temperature: 0.45,
+        signal,
+    });
+    requireActiveGreeting(active);
+    return { text: cleanTranslatedGreeting(text), sourceText, profileLabel };
+}
+
+async function saveGreetingChange(active, text, backup) {
+    const c = ctx();
+    const { message, swipeId } = active;
+    if (savingGreetings.has(message)) throw new Error('กำลังบันทึก Greeting');
+    if (typeof c.saveChat !== 'function') throw new Error('ไม่พบคำสั่งบันทึกแชท');
+    const meta = getChatMeta({ create: true });
+    if (!meta) throw new Error('ไม่พบข้อมูลแชทสำหรับเก็บต้นฉบับ');
+    const oldBackups = meta.greetingBackups;
+    const backups = sanitizeGreetingBackups(oldBackups);
+    if (backup) backups[swipeId] = backup;
+    else delete backups[swipeId];
+
+    const swipes = Array.isArray(message.swipes) && swipeId < message.swipes.length ? message.swipes : null;
+    const oldSwipe = swipes?.[swipeId];
+    savingGreetings.add(message);
+    try {
+        message.mes = text;
+        if (swipes) swipes[swipeId] = text;
+        meta.greetingBackups = backups;
+        await c.saveChat();
+    } catch (err) {
+        if (message.mes === text && (message.swipe_id ?? 0) === swipeId) message.mes = active.text;
+        if (swipes?.[swipeId] === text) swipes[swipeId] = oldSwipe;
+        if (meta.greetingBackups === backups) meta.greetingBackups = oldBackups;
+        throw err;
+    } finally {
+        savingGreetings.delete(message);
+    }
+
+    if (!matchesActiveGreeting({ ...active, text }, getActiveGreeting())) return;
+    try {
+        if (typeof c.updateMessageBlock === 'function') {
+            c.updateMessageBlock(0, message);
+            const edited = c.eventTypes?.MESSAGE_EDITED;
+            if (edited) await c.eventSource?.emit?.(edited, 0);
+        } else {
+            await c.reloadCurrentChat?.();
+        }
+    } catch (err) {
+        diagnostics?.reportError('แสดง Greeting ที่บันทึกแล้วไม่สำเร็จ', err);
+    }
+}
+
+export async function applyGreetingTranslation(expected, { text, profileLabel } = {}) {
+    const active = requireActiveGreeting(expected);
+    if (typeof text !== 'string' || !text.trim()) throw new Error('ผลแปลว่าง');
+    await saveGreetingChange(active, text, {
+        original: active.backup?.original ?? active.text,
+        appliedHash: hashGreetingText(text),
+        profileLabel: String(profileLabel ?? ''),
+        translatedAt: Date.now(),
+    });
+}
+
+export async function restoreGreetingBackup(expected, { confirmed = false } = {}) {
+    const active = requireActiveGreeting(expected);
+    if (!active.backup) throw new Error('ไม่พบต้นฉบับของ Greeting นี้');
+    if (active.isModifiedSinceApply && !confirmed) return false;
+    await saveGreetingChange(active, active.backup.original, null);
+    return true;
 }
 
 // ───────────────────────── 3-Layer Zero-Flash DOM Masking ─────────────────────────
@@ -1956,6 +2091,11 @@ function init() {
         listConnectionProfiles,
         runLocalPreScan,
         runPreflightProfiler,
+        getActiveGreeting,
+        matchesActiveGreeting,
+        runGreetingTranslation,
+        applyGreetingTranslation,
+        restoreGreetingBackup,
         runOppositionGenerator,
         getLastTrace: () => lastTrace,
         getAntiRutStatus: () => ({ ...lastAntiRut }),
