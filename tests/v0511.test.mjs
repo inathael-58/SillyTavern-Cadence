@@ -21,9 +21,9 @@ import {
     evaluateAntiRut,
 } from '../antirut.js';
 
-test('v0.5.11 MODEL_REASONING_TIERS raises Gemini & Helium intimate floor to low while forceIntimateRetry stays minimal on Gemini', () => {
-    assert.equal(MODEL_REASONING_TIERS.gemini.intimate, 'low');
-    assert.equal(MODEL_REASONING_TIERS['gemini:helium'].intimate, 'low');
+test('v0.5.11 MODEL_REASONING_TIERS raises Gemini & Helium intimate floor at medium while forceIntimateRetry stays minimal on Gemini', () => {
+    assert.equal(MODEL_REASONING_TIERS.gemini.intimate, 'medium');
+    assert.equal(MODEL_REASONING_TIERS['gemini:helium'].intimate, 'medium');
 
     const retryGem = resolveAdaptiveReasoning({
         family: 'gemini',
@@ -52,30 +52,30 @@ test('v0.5.11 MODEL_REASONING_TIERS raises Gemini & Helium intimate floor to low
 });
 
 test('v0.5.11 resolveAdaptiveReasoning supports pure, strategic, and layered strategic Lust tiers', () => {
-    // Pure Lust on Gemini / Helium -> low (lust_flow)
+    // Pure Lust on Gemini / Helium -> medium (lust_flow)
     const pureGem = resolveAdaptiveReasoning({ family: 'gemini', beatMode: 'lust' });
-    assert.equal(pureGem.effort, 'low');
+    assert.equal(pureGem.effort, 'medium');
     assert.equal(pureGem.tierName, 'intimate');
     assert.equal(pureGem.reason, 'lust_flow');
     assert.equal(pureGem.isStrategicIntimacy, false);
-    assert.equal(pureGem.applyAntiClinicalGuard, false);
+    assert.equal(pureGem.applyAntiClinicalGuard, true);
 
     const pureHelium = resolveAdaptiveReasoning({ family: 'gemini', variant: 'helium', beatMode: 'lust' });
-    assert.equal(pureHelium.effort, 'low');
+    assert.equal(pureHelium.effort, 'medium');
     assert.equal(pureHelium.reason, 'lust_flow');
 
-    // Strategic Lust without layered user message -> low (strategic_lust)
+    // Strategic Lust without layered user message -> medium (strategic_lust)
     const strategicPlain = resolveAdaptiveReasoning({
         family: 'gemini',
         beatMode: 'lust',
         cardTags: ['Mindgames'],
         lastUserMessage: 'ขยับเข้ามาใกล้ขึ้น',
     });
-    assert.equal(strategicPlain.effort, 'low');
+    assert.equal(strategicPlain.effort, 'medium');
     assert.equal(strategicPlain.tierName, 'intimate');
     assert.equal(strategicPlain.reason, 'strategic_lust');
     assert.equal(strategicPlain.isStrategicIntimacy, true);
-    assert.equal(strategicPlain.applyAntiClinicalGuard, false);
+    assert.equal(strategicPlain.applyAntiClinicalGuard, true);
 
     // Layered Strategic Lust (dialogue + inner thought) -> medium (layered_strategic_lust) + anti-clinical guard
     const layeredDialogueThought = resolveAdaptiveReasoning({
@@ -169,7 +169,7 @@ test('v0.5.11 prompt hygiene audit across Lust, Adult CoT, Handshake, and Craft 
 
     // Preserve all v0.4.10 on-screen / anti-fade contracts
     const lust = BEAT_MODE_PROMPTS.lust;
-    assert.ok(lust.includes('(Consensual Adult Fiction)'));
+    assert.ok(lust.includes('(Adult Dramatic Fiction)'));
     assert.ok(lust.includes('Stay on-screen'));
     assert.ok(lust.includes('overrides generic slow-burn pacing brakes'));
     assert.ok(lust.includes('never fade to black'));

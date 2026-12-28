@@ -89,11 +89,10 @@ test('the bundled Cadence v0.4 preset keeps its existing identity and token budg
     assert.equal(preset.openai_max_tokens, 8192);
 });
 
-test('version is 0.5.21 across the runtime, manifests and docs', () => {
-    assert.equal(VERSION, '0.5.21');
+test('version matches across the runtime, manifests and docs', () => {
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, VERSION);
     const handoff = read('AGENTS.md');
-    assert.match(handoff.split('\n')[2], /version \*\*0\.5\.21\*\*/);
-    assert.match(handoff.split('## Latest changes (newest first)')[1].trimStart().split('\n')[0], /\(0\.5\.21\)\.$/);
-    assert.equal(read('README.md').split('\n')[0], '# Cadence v0.5.21');
+    assert.ok(handoff.split('\n')[2].includes(`version **${VERSION}**`));
+    assert.ok(handoff.split('## Latest changes (newest first)')[1].trimStart().split('\n')[0].endsWith(`(${VERSION}).`));
+    assert.equal(read('README.md').split('\n')[0], `# Cadence v${VERSION}`);
 });

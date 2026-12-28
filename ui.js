@@ -54,6 +54,7 @@ import {
     UNIVERSAL_PRESET_NAME,
     UNIVERSAL_PRESET_FILENAME,
     MODEL_FAMILIES,
+    MODEL_REASONING_TIERS,
     REASONING_EFFORT_OPTIONS,
     PROVIDER_SAMPLING,
     buildProviderPreset,
@@ -340,7 +341,7 @@ export function mountSettings() {
                             </div>
                             <div class="cad-row">
                                 <label class="cad-label" for="cad_ms_effort">Reasoning</label>
-                                <select id="cad_ms_effort" class="text_pole cad-select">${effortOptions}</select>
+                                <select id="cad_ms_effort" class="text_pole cad-select"><option value="">ตาม Cadence (ฐาน medium)</option>${effortOptions}</select>
                             </div>
                             <small class="cad-hint" id="cad_ms_hint"></small>
                             <div class="cad-actions-row">
@@ -444,7 +445,7 @@ export function mountSettings() {
         setInput('#cad_ms_minp', ov.min_p, base.min_p ?? 0);
         setInput('#cad_ms_max', ov.max_tokens, base.openai_max_tokens);
         const effEl = root.querySelector('#cad_ms_effort');
-        if (effEl) effEl.value = ov.reasoning_effort || base.reasoning_effort || 'low';
+        if (effEl) effEl.value = ov.reasoning_effort || '';
         const hintEl = root.querySelector('#cad_ms_hint');
         if (hintEl) {
             hintEl.textContent = base.omitTopP
@@ -796,13 +797,15 @@ export function refreshSettingsDrawer() {
         const effortVal = trace.reasoningEffort || adaptive?.effort || '';
         const effortPill = effortVal ? `<span class="cad-pill cad-pill-muted">Reasoning: ${esc(effortVal)}</span>` : '';
 
+        const family = resolved.effective.activeAdapter;
+        const defaultEffort = (MODEL_REASONING_TIERS[family] || MODEL_REASONING_TIERS.core).base;
         const sp = resolveSamplingProfile({
-            family: resolved.effective.activeAdapter,
+            family,
             variant: resolved.effective.activeVariant,
             length: resolved.effective.length,
             overrides: s.modelSampling,
             hudEnabled: hud.schema.enabled,
-            effortOverride: effortVal,
+            effortOverride: effortVal || s.modelSampling?.[family]?.reasoning_effort || defaultEffort,
         });
         const spFamTag = sp.variant ? `${sp.family}(${sp.variant})` : sp.family;
         const spEffort = sp.reasoning_effort !== 'keep' ? ` · Effort=${sp.reasoning_effort}` : '';
@@ -840,7 +843,7 @@ function renderBeatBarInto(el, beatMode) {
         </button>
     `).join('');
     const deepThinkHtml = `
-        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" title="Deep: ดัน Reasoning คิดลึกเฉพาะเทิร์นถัดไป (ดีดกลับอัตโนมัติ)">
+        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" title="เทิร์นถัดไปใช้ Reasoning ระดับ high พร้อม [Deep Scene Craft] (ฐานปกติ medium)">
             <i class="fa-solid fa-brain" aria-hidden="true"></i>
             <span>Deep</span>
         </button>

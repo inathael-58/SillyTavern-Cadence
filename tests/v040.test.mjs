@@ -40,7 +40,7 @@ test('v0.4.0 Release Parity: manifest/package/lib match 0.4.0 and all toggle opt
         }
     }
     assert.ok(CORE_PROMPT.includes('Earned callbacks'), 'CORE_PROMPT must include Earned callbacks');
-    assert.ok(BEAT_MODE_PROMPTS.lust.includes('Consensual Adult Fiction'), 'Lust beat prompt must use non-triggering adult fiction framing');
+    assert.ok(BEAT_MODE_PROMPTS.lust.includes('Adult Dramatic Fiction'), 'Lust beat prompt must frame the scene as adult dramatic fiction');
 });
 
 test('v0.4.0 Length & max_tokens: compact 12288, flow 16384, novel 16384, full 24576, user override wins', () => {
@@ -58,26 +58,26 @@ test('v0.4.0 Length & max_tokens: compact 12288, flow 16384, novel 16384, full 2
 
 test('v0.4.0 Adaptive Reasoning & Strategic Intimacy across models, tags, beats, and layered user messages', () => {
     // Base tiers
-    assert.equal(resolveAdaptiveReasoning({ family: 'gemini', variant: 'helium' }).effort, 'low');
+    assert.equal(resolveAdaptiveReasoning({ family: 'gemini', variant: 'helium' }).effort, 'medium');
     assert.equal(resolveAdaptiveReasoning({ family: 'gemini' }).effort, 'medium');
     assert.equal(resolveAdaptiveReasoning({ family: 'claude' }).effort, 'medium');
-    assert.equal(resolveAdaptiveReasoning({ family: 'deepseek' }).effort, 'low');
-    assert.equal(resolveAdaptiveReasoning({ family: 'gpt' }).effort, 'low');
-    assert.equal(resolveAdaptiveReasoning({ family: 'glm' }).effort, 'low');
+    assert.equal(resolveAdaptiveReasoning({ family: 'deepseek' }).effort, 'medium');
+    assert.equal(resolveAdaptiveReasoning({ family: 'gpt' }).effort, 'medium');
+    assert.equal(resolveAdaptiveReasoning({ family: 'glm' }).effort, 'medium');
 
-    // Genre-aware floor: Mystery / Mindgames / Politics lifts Helium to medium
+    // Genre-aware floor: Mystery / Mindgames / Politics keeps Helium at medium
     for (const tag of ['Mystery', 'Mindgames', 'Politics']) {
         const res = resolveAdaptiveReasoning({ family: 'gemini', variant: 'helium', cardTags: [tag] });
-        assert.equal(res.effort, 'medium', `${tag} must lift Helium floor to medium`);
+        assert.equal(res.effort, 'medium', `${tag} must keep Helium at medium`);
     }
 
-    // Pure Lust drops to low (Gemini / Claude)
+    // Pure Lust keeps medium (Gemini / Claude)
     const pureLustGem = resolveAdaptiveReasoning({ family: 'gemini', beatMode: 'lust' });
-    assert.equal(pureLustGem.effort, 'low');
+    assert.equal(pureLustGem.effort, 'medium');
     assert.equal(pureLustGem.isStrategicIntimacy, false);
 
     const pureLustClaude = resolveAdaptiveReasoning({ family: 'claude', beatMode: 'lust' });
-    assert.equal(pureLustClaude.effort, 'low');
+    assert.equal(pureLustClaude.effort, 'medium');
 
     // Drive never drops reasoning; Drive + prove/Mindgames activates Strategic Intimacy and >= medium
     const drivePure = resolveAdaptiveReasoning({ family: 'gemini', beatMode: 'drive' });
@@ -93,22 +93,22 @@ test('v0.4.0 Adaptive Reasoning & Strategic Intimacy across models, tags, beats,
     assert.equal(driveStrategic.effort, 'medium');
     assert.equal(driveStrategic.isStrategicIntimacy, true);
 
-    // Lust + Mindgames stays at low (never drops to minimal)
+    // Lust + Mindgames stays at medium
     const lustStrategic = resolveAdaptiveReasoning({
         family: 'gemini',
         beatMode: 'lust',
         cardTags: ['Mindgames'],
     });
-    assert.equal(lustStrategic.effort, 'low');
+    assert.equal(lustStrategic.effort, 'medium');
     assert.equal(lustStrategic.isStrategicIntimacy, true);
 
-    // Lust + deepThinkOneShot caps at medium
+    // Lust + deepThinkOneShot reaches high
     const lustDeep = resolveAdaptiveReasoning({
         family: 'gemini',
         beatMode: 'lust',
         deepThinkOneShot: true,
     });
-    assert.equal(lustDeep.effort, 'medium');
+    assert.equal(lustDeep.effort, 'high');
     assert.equal(lustDeep.isStrategicIntimacy, true);
     assert.equal(lustDeep.applyAntiClinicalGuard, true);
 
@@ -118,7 +118,7 @@ test('v0.4.0 Adaptive Reasoning & Strategic Intimacy across models, tags, beats,
         variant: 'helium',
         lastUserMessage: '"ไม่เป็นไรหรอก" *ทั้งที่ในใจกำลังระแวงทุกคำพูดของเขา*',
     });
-    assert.equal(layered.effort, 'medium');
+    assert.equal(layered.effort, 'high');
     assert.equal(layered.reason, 'turn_complexity');
     assert.equal(layered.applyAntiClinicalGuard, true);
 });
