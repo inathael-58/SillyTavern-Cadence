@@ -151,7 +151,7 @@ test('greeting requests send 0.7 with low Gemini reasoning and restore em-dashes
     const preview = await runGreetingTranslation(greeting, { signal: controller.signal });
     const [[profile, messages, maxTokens, options, override]] = requests;
     assert.equal(profile, 'gemini');
-    assert.equal(maxTokens, 8192);
+    assert.equal(maxTokens, 16384);
     assert.ok(options.signal instanceof AbortSignal);
     assert.deepEqual(override, { temperature: 0.7, reasoning_effort: 'low' });
     assert.ok(messages.every(message => !message.content.includes(dash)));
@@ -163,11 +163,10 @@ test('greeting requests send 0.7 with low Gemini reasoning and restore em-dashes
     assert.equal(requests.length, 1);
 });
 
-test('runtime, manifests, handoff and README all identify v0.5.20', () => {
-    assert.equal(VERSION, '0.5.20');
+test('runtime, manifests, handoff and README agree on the version', () => {
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, VERSION);
     const handoff = read('AGENTS.md');
-    assert.match(handoff.split('\n')[2], /version \*\*0\.5\.20\*\*/);
-    assert.match(handoff.split('## Latest changes (newest first)')[1].trimStart().split('\n')[0], /\(0\.5\.20\)\.$/);
-    assert.equal(read('README.md').split('\n')[0], '# Cadence v0.5.20');
+    assert.ok(handoff.split('\n')[2].includes(`version **${VERSION}**`));
+    assert.ok(handoff.split('## Latest changes (newest first)')[1].trimStart().split('\n')[0].endsWith(`(${VERSION}).`));
+    assert.equal(read('README.md').split('\n')[0], `# Cadence v${VERSION}`);
 });

@@ -336,7 +336,7 @@ export function mountSettings() {
                             </div>
                             <div class="cad-row">
                                 <label class="cad-label" for="cad_ms_max">Max Tokens</label>
-                                <input id="cad_ms_max" type="number" class="text_pole cad-input" min="3072" max="32768" step="256">
+                                <input id="cad_ms_max" type="number" class="text_pole cad-input" min="3072" max="65536" step="256">
                             </div>
                             <div class="cad-row">
                                 <label class="cad-label" for="cad_ms_effort">Reasoning</label>
@@ -449,7 +449,7 @@ export function mountSettings() {
         if (hintEl) {
             hintEl.textContent = base.omitTopP
                 ? 'ค่าฐาน Claude: ปิด Top P / Penalties อัตโนมัติ (Temp 1.0 เมื่อเปิด Thinking · 0.9 เมื่อปิด) — เว้นว่างเพื่อใช้ค่าฐาน'
-                : `ค่าฐาน ${base.label}: T=${base.temperature} · P=${base.top_p}${base.min_p ? ` · minP=${base.min_p}` : ''}${base.presence_penalty ? ` · PP=${base.presence_penalty}` : ''} · Max=${base.openai_max_tokens} (จัดเต็ม ${base.max_tokens_full || 12288}) — เว้นว่างเพื่อใช้ค่าฐาน`;
+                : `ค่าฐาน ${base.label}: T=${base.temperature} · P=${base.top_p}${base.min_p ? ` · minP=${base.min_p}` : ''}${base.presence_penalty ? ` · PP=${base.presence_penalty}` : ''} · Max=${base.openai_max_tokens} (จัดเต็ม ${base.max_tokens_full || 24576}) — เว้นว่างเพื่อใช้ค่าฐาน`;
         }
     };
 

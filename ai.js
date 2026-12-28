@@ -120,7 +120,7 @@ export async function callBackgroundModel({
     profileId = 'main',
     system = '',
     user = '',
-    maxTokens = 4096,
+    maxTokens = 8192,
     temperature = 0.2,
     timeoutSec = 90,
     signal,

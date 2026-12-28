@@ -67,7 +67,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.20';
+export const VERSION = '0.5.21';
 export const INHERIT = 'inherit';
 
 /**
@@ -666,7 +666,7 @@ export function sanitizeModelSamplingOverrides(raw) {
             clean.min_p = Math.min(1, Math.max(0, Number(entry.min_p)));
         }
         if (entry.max_tokens !== '' && entry.max_tokens != null && Number.isFinite(Number(entry.max_tokens))) {
-            clean.max_tokens = Math.min(32768, Math.max(3072, Math.round(Number(entry.max_tokens))));
+            clean.max_tokens = Math.min(65536, Math.max(3072, Math.round(Number(entry.max_tokens))));
         }
         if (typeof entry.reasoning_effort === 'string' && VALID_EFFORTS.has(entry.reasoning_effort)) {
             clean.reasoning_effort = entry.reasoning_effort;
@@ -1767,12 +1767,12 @@ export function resolveSamplingProfile({
     if (Number.isFinite(Number(ov.max_tokens))) {
         maxTokens = Math.round(Number(ov.max_tokens));
     } else if (length === 'full') {
-        maxTokens = base.max_tokens_full || 12288;
+        maxTokens = base.max_tokens_full || 24576;
     } else if (length === 'compact') {
-        maxTokens = 6144;
+        maxTokens = 12288;
     } else {
         // 'novel' and 'flow'
-        maxTokens = base.openai_max_tokens || 8192;
+        maxTokens = base.openai_max_tokens || 16384;
     }
     if (hudEnabled && maxTokens < 4096) maxTokens = 4096;
 
