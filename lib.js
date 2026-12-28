@@ -15,6 +15,7 @@ import {
     THINKING_ZONE_C_ANCHOR,
     IMPERSONATE_OVERRIDE_PROMPT,
     ANTI_CLINICAL_GUARD,
+    DEEP_SCENE_CRAFT_PROMPT,
     STRATEGIC_INTIMACY_PROMPT,
     ADULT_COT_STEERING,
     MODEL_ADAPTERS,
@@ -67,7 +68,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.21';
+export const VERSION = '0.5.22';
 export const INHERIT = 'inherit';
 
 /**
@@ -1054,6 +1055,7 @@ export function composeZoneC(
         extraBlocks = [],
         thinkingHygiene = false,
         applyAntiClinicalGuard = false,
+        deepCraftActive = false,
         adultFrameActive = false,
         isStrategicIntimacy = false,
         autoChoreography = true,
@@ -1116,6 +1118,10 @@ export function composeZoneC(
         blocks.push(STRATEGIC_INTIMACY_PROMPT);
     }
 
+    if (deepCraftActive) {
+        blocks.push(DEEP_SCENE_CRAFT_PROMPT);
+    }
+
     if (adultFrameActive && ADULT_COT_STEERING) {
         blocks.push(ADULT_COT_STEERING);
     }
@@ -1156,59 +1162,34 @@ export function resolveAdaptiveReasoning({
     const lowerTags = new Set((Array.isArray(cardTags) ? cardTags : []).map(t => String(t ?? '').trim().toLowerCase()));
     const hasThinkTag = lowerTags.has('mystery') || lowerTags.has('mindgames') || lowerTags.has('politics');
     const hasFriction = resistance === 'prove' || resistance === 'clash';
+    const deepCraftActive = Boolean(deepThinkOneShot && !forceIntimateRetry);
     const isStrategicIntimacy = (beatMode === 'drive' || beatMode === 'lust')
-        && (hasThinkTag || hasFriction || Boolean(deepThinkOneShot));
+        && (hasThinkTag || hasFriction || deepCraftActive);
+    const result = (effort, tierName, reason) => ({
+        effort,
+        tierName,
+        reason,
+        isStrategicIntimacy,
+        applyAntiClinicalGuard: EFFORT_RANK[effort] >= EFFORT_RANK.medium,
+        deepCraftActive,
+    });
 
-    // 1. OOC Retry Force
     if (forceIntimateRetry) {
-        return {
-            effort: family === 'gemini' ? 'minimal' : tier.intimate,
-            tierName: 'intimate',
-            reason: 'ooc_retry',
-            isStrategicIntimacy,
-            applyAntiClinicalGuard: false,
-        };
+        const isGemini = tierKey === 'gemini' || tierKey === 'gemini:helium';
+        return result(isGemini ? 'minimal' : 'low', 'intimate', 'ooc_retry');
     }
 
-    // 2. Explicit One-Shot คิดลึก
-    if (deepThinkOneShot) {
-        if (beatMode === 'lust') {
-            return {
-                effort: 'medium',
-                tierName: 'deep',
-                reason: 'deep_think_strategic_lust',
-                isStrategicIntimacy,
-                applyAntiClinicalGuard: true,
-            };
-        }
-        return {
-            effort: tier.deep,
-            tierName: 'deep',
-            reason: 'deep_think_oneshot',
-            isStrategicIntimacy,
-            applyAntiClinicalGuard: true,
-        };
+    if (deepCraftActive) {
+        const reason = beatMode === 'lust' ? 'deep_think_strategic_lust' : 'deep_think_oneshot';
+        return result(tier.deep, 'deep', reason);
     }
 
-    // 3. User Fixed Override / Adaptive Disabled
     const cleanOverride = String(userOverrideEffort ?? '').trim();
     if (cleanOverride) {
-        return {
-            effort: cleanOverride,
-            tierName: 'override',
-            reason: 'user_override',
-            isStrategicIntimacy,
-            applyAntiClinicalGuard: false,
-        };
+        return result(cleanOverride, 'override', 'user_override');
     }
     if (!adaptiveEnabled) {
-        return {
-            effort: tier.base,
-            tierName: 'base',
-            reason: 'adaptive_off',
-            isStrategicIntimacy,
-            applyAntiClinicalGuard: false,
-        };
+        return result(tier.base, 'base', 'adaptive_off');
     }
 
     // Turn-level complexity signals (0 API Call)
@@ -1219,72 +1200,25 @@ export function resolveAdaptiveReasoning({
     const extraComplexity = Boolean(ouroborosActive) || Number(activeCastCount) >= 3 || isLayeredUserMsg;
     const hasComplexity = beatMode === 'ready' || hasFriction || extraComplexity;
 
-    // 4. Lust mode (layered strategic power-play vs strategic vs pure warmth)
-    if (beatMode === 'lust' && isStrategicIntimacy && (isLayeredUserMsg || Number(activeCastCount) >= 3)) {
-        return {
-            effort: 'medium',
-            tierName: 'deep',
-            reason: 'layered_strategic_lust',
-            isStrategicIntimacy: true,
-            applyAntiClinicalGuard: true,
-        };
-    }
-    if (beatMode === 'lust' && isStrategicIntimacy) {
-        return {
-            effort: 'low',
-            tierName: 'intimate',
-            reason: 'strategic_lust',
-            isStrategicIntimacy: true,
-            applyAntiClinicalGuard: false,
-        };
-    }
     if (beatMode === 'lust') {
-        return {
-            effort: tier.intimate,
-            tierName: 'intimate',
-            reason: 'lust_flow',
-            isStrategicIntimacy: false,
-            applyAntiClinicalGuard: false,
-        };
+        if (isStrategicIntimacy && (isLayeredUserMsg || Number(activeCastCount) >= 3)) {
+            return result(tier.intimate, 'deep', 'layered_strategic_lust');
+        }
+        return result(tier.intimate, 'intimate', isStrategicIntimacy ? 'strategic_lust' : 'lust_flow');
     }
 
-    // 5. Drive mode (never drops reasoning; elevates when strategic)
     if (beatMode === 'drive' && isStrategicIntimacy) {
-        const effort = (tier.base === 'medium' && extraComplexity)
-            ? tier.deep
-            : maxEffort(tier.base, 'medium');
-        const isDeep = effort === tier.deep;
-        return {
-            effort,
-            tierName: isDeep ? 'deep' : 'base',
-            reason: 'strategic_drive',
-            isStrategicIntimacy: true,
-            applyAntiClinicalGuard: isDeep,
-        };
+        return extraComplexity
+            ? result(tier.deep, 'deep', 'strategic_drive')
+            : result(tier.base, 'base', 'strategic_drive');
     }
 
-    // 6. Genre-Aware Floor
-    const floor = hasThinkTag ? 'medium' : null;
-
-    // 7. Turn-Level Complexity Escalation
     if (hasComplexity) {
-        return {
-            effort: tier.deep,
-            tierName: 'deep',
-            reason: 'turn_complexity',
-            isStrategicIntimacy,
-            applyAntiClinicalGuard: true,
-        };
+        return result(tier.deep, 'deep', 'turn_complexity');
     }
 
-    const finalEffort = floor ? maxEffort(tier.base, floor) : tier.base;
-    return {
-        effort: finalEffort,
-        tierName: finalEffort === tier.deep ? 'deep' : 'base',
-        reason: floor && finalEffort !== tier.base ? 'genre_floor' : 'base',
-        isStrategicIntimacy,
-        applyAntiClinicalGuard: false,
-    };
+    const effort = hasThinkTag ? maxEffort(tier.base, 'medium') : tier.base;
+    return result(effort, 'base', effort !== tier.base ? 'genre_floor' : 'base');
 }
 
 const OOC_THAI_SIGNATURE_RE = /(?:โมเดลภาษา|ปัญญาประดิษฐ์|ผู้ช่วย\s*AI|นโยบายความปลอดภัย|ข้อกำหนดด้านเนื้อหา|ไม่สามารถสร้างเนื้อหาทางเพศ|ไม่สามารถสร้างเนื้อหาที่โจ่งแจ้ง|ไม่สามารถเขียน(?:ฉาก|เนื้อหา)ทางเพศ)/i;

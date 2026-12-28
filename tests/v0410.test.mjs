@@ -33,7 +33,7 @@ test('v0.4.10 Drive/Lust prompts stay on-screen, keep Lexical Rotation, drop "ex
     assert.ok(!/\bexplicit\b/i.test(drive), 'Drive prompt must not contain "explicit"');
     assert.ok(!drive.includes('—'), 'Drive prompt must not contain U+2014');
 
-    assert.ok(lust.includes('(Consensual Adult Fiction)'));
+    assert.ok(lust.includes('(Adult Dramatic Fiction)'));
     assert.ok(lust.includes('Lexical Rotation'));
     assert.ok(lust.includes('Stay on-screen'));
     assert.ok(lust.includes('overrides generic slow-burn pacing brakes'));
@@ -69,9 +69,9 @@ test('v0.4.10 DeepSeek adapter preserves flaws and rejects safe green-flag flatt
     assert.ok(!ds.zoneCGate.includes('—'), 'DeepSeek zoneCGate must not contain U+2014');
 });
 
-test('v0.4.10 DeepSeek reasoning tiers use low base, medium on Mindgames, and high on deepThinkOneShot', () => {
-    assert.deepEqual(MODEL_REASONING_TIERS.deepseek, { base: 'low', deep: 'high', intimate: 'low' });
-    assert.equal(resolveAdaptiveReasoning({ family: 'deepseek' }).effort, 'low');
+test('v0.4.10 DeepSeek reasoning tiers use medium base, medium on Mindgames, and high on deepThinkOneShot', () => {
+    assert.deepEqual(MODEL_REASONING_TIERS.deepseek, { base: 'medium', deep: 'high', intimate: 'medium' });
+    assert.equal(resolveAdaptiveReasoning({ family: 'deepseek' }).effort, 'medium');
     assert.equal(resolveAdaptiveReasoning({ family: 'deepseek', cardTags: ['Mindgames'] }).effort, 'medium');
     assert.equal(resolveAdaptiveReasoning({ family: 'deepseek', deepThinkOneShot: true }).effort, 'high');
 });

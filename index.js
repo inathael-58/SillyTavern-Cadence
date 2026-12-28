@@ -1565,8 +1565,11 @@ function onChatCompletionPromptReady(data) {
         });
 
         const userEffortOverride = (resolved.effective.activeAdapter && s.modelSampling?.[resolved.effective.activeAdapter]?.reasoning_effort) || '';
+        const reasoningFamily = forceIntimateRetryNextTurn
+            ? (resolved.detectedModel.family || resolved.effective.activeAdapter)
+            : resolved.effective.activeAdapter;
         const adaptiveRes = resolveAdaptiveReasoning({
-            family: resolved.effective.activeAdapter,
+            family: reasoningFamily,
             variant: resolved.effective.activeVariant,
             beatMode,
             resistance: resolved.effective.resistance,
@@ -1610,6 +1613,7 @@ function onChatCompletionPromptReady(data) {
             extraBlocks,
             thinkingHygiene: s.thinkingHygiene,
             applyAntiClinicalGuard: adaptiveRes.applyAntiClinicalGuard,
+            deepCraftActive: adaptiveRes.deepCraftActive,
             adultFrameActive,
             isStrategicIntimacy: adaptiveRes.isStrategicIntimacy,
             autoChoreography: s.autoChoreography,
