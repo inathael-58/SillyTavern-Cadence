@@ -341,7 +341,7 @@ export function mountSettings() {
                             </div>
                             <div class="cad-row">
                                 <label class="cad-label" for="cad_ms_effort">Reasoning</label>
-                                <select id="cad_ms_effort" class="text_pole cad-select"><option value="">ตาม Cadence (ฐาน medium)</option>${effortOptions}</select>
+                                <select id="cad_ms_effort" class="text_pole cad-select"><option value="">ตาม Cadence</option>${effortOptions}</select>
                             </div>
                             <small class="cad-hint" id="cad_ms_hint"></small>
                             <div class="cad-actions-row">
@@ -448,9 +448,11 @@ export function mountSettings() {
         if (effEl) effEl.value = ov.reasoning_effort || '';
         const hintEl = root.querySelector('#cad_ms_hint');
         if (hintEl) {
-            hintEl.textContent = base.omitTopP
+            const samplingHint = base.omitTopP
                 ? 'ค่าฐาน Claude: ปิด Top P / Penalties อัตโนมัติ (Temp 1.0 เมื่อเปิด Thinking · 0.9 เมื่อปิด) — เว้นว่างเพื่อใช้ค่าฐาน'
                 : `ค่าฐาน ${base.label}: T=${base.temperature} · P=${base.top_p}${base.min_p ? ` · minP=${base.min_p}` : ''}${base.presence_penalty ? ` · PP=${base.presence_penalty}` : ''} · Max=${base.openai_max_tokens} (จัดเต็ม ${base.max_tokens_full || 24576}) — เว้นว่างเพื่อใช้ค่าฐาน`;
+            const reasoningBase = (MODEL_REASONING_TIERS[fam] || MODEL_REASONING_TIERS.core).base;
+            hintEl.textContent = `${samplingHint} · Reasoning ตาม Cadence ใช้ค่าฐาน ${reasoningBase}`;
         }
     };
 
@@ -2286,12 +2288,14 @@ function renderRhythmTab(body, data) {
         const extraBlocks = antiRut.nudge ? [antiRut.nudge] : [];
         const adultFrameActive = resolved.effective.adultFrame === 'on'
             || (resolved.effective.adultFrame === 'auto' && (beatMode === 'drive' || beatMode === 'lust'));
+        const deepCraftActive = Boolean(H.getDeepThinkNext?.());
         const zoneC = composeZoneC(resolved, {
             beatMode,
             hudStateBlock,
             extraBlocks,
             thinkingHygiene: s.thinkingHygiene,
-            applyAntiClinicalGuard: Boolean(adaptive?.applyAntiClinicalGuard),
+            applyAntiClinicalGuard: deepCraftActive || Boolean(adaptive?.applyAntiClinicalGuard),
+            deepCraftActive,
             adultFrameActive,
             isStrategicIntimacy: Boolean(adaptive?.isStrategicIntimacy),
             autoChoreography: s.autoChoreography,

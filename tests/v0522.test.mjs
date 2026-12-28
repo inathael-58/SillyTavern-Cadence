@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
     BEAT_MODES,
     applyCadenceToPromptMessages,
@@ -23,6 +24,23 @@ import {
 
 const families = ['gemini:helium', 'gemini', 'claude', 'gpt', 'deepseek', 'glm', 'core'];
 const modes = BEAT_MODES.map(({ id }) => id);
+const uiSource = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
+
+test('Rhythm preview reads armed Deep and sends it with the guard to Zone C', () => {
+    const rhythm = uiSource.match(/function renderRhythmTab\(body, data\) \{[\s\S]*?\n\}/)?.[0] ?? '';
+    assert.match(rhythm, /const deepCraftActive = Boolean\(H\.getDeepThinkNext\?\.\(\)\);/);
+    const zoneCOptions = rhythm.match(/const zoneC = composeZoneC\(resolved, \{([\s\S]*?)\}\);/)?.[1] ?? '';
+    assert.match(zoneCOptions, /applyAntiClinicalGuard: deepCraftActive \|\| Boolean\(adaptive\?\.applyAntiClinicalGuard\)/);
+    assert.match(zoneCOptions, /\bdeepCraftActive,/);
+    assert.doesNotMatch(rhythm, /setDeepThinkNext/);
+});
+
+test('the Reasoning default option is short and its hint explains the baseline', () => {
+    const label = uiSource.match(/<select id="cad_ms_effort"[^>]*><option value="">([^<]*)<\/option>/)?.[1];
+    assert.equal(label, 'ตาม Cadence');
+    assert.ok(label.length <= 20);
+    assert.match(uiSource, /const hintEl = root\.querySelector\('#cad_ms_hint'\);[\s\S]*?hintEl\.textContent = `[^`]*Reasoning ตาม Cadence ใช้ค่าฐาน \$\{reasoningBase\}`;/);
+});
 
 test('every family starts at medium in ordinary and intimate scenes', () => {
     for (const key of families) {
