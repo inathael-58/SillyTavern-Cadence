@@ -43,11 +43,11 @@ test('v0.4.0 Release Parity: manifest/package/lib match 0.4.0 and all toggle opt
     assert.ok(BEAT_MODE_PROMPTS.lust.includes('Consensual Adult Fiction'), 'Lust beat prompt must use non-triggering adult fiction framing');
 });
 
-test('v0.4.0 Length & max_tokens: compact 6144, flow 8192, novel 8192, full 12288, user override wins', () => {
-    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'compact' }).max_tokens, 6144);
-    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'flow' }).max_tokens, 8192);
-    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'novel' }).max_tokens, 8192);
-    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'full' }).max_tokens, 12288);
+test('v0.4.0 Length & max_tokens: compact 12288, flow 16384, novel 16384, full 24576, user override wins', () => {
+    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'compact' }).max_tokens, 12288);
+    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'flow' }).max_tokens, 16384);
+    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'novel' }).max_tokens, 16384);
+    assert.equal(resolveSamplingProfile({ family: 'gemini', length: 'full' }).max_tokens, 24576);
 
     // User override always wins
     assert.equal(

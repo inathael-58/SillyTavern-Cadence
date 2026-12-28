@@ -173,7 +173,7 @@ test('runtime uses selected profile, edits only active swipe, and guards restore
     assert.equal(preview.sourceText, original);
     assert.doesNotMatch(preview.text, /think/);
     assert.equal(requests[0][0], 'gemini');
-    assert.equal(requests[0][2], 8192);
+    assert.equal(requests[0][2], 16384);
     assert.deepEqual(requests[0][4], { temperature: 0.7, reasoning_effort: 'low' });
     assert.match(requests[0][1][0].content, /Palace watchman/);
 
