@@ -661,12 +661,12 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 #cad_launcher {
     position: fixed;
     z-index: 9990;
-    opacity: var(--cad-launch-opacity, 0.88);
+    opacity: max(var(--cad-launch-deep-opacity-floor, 0), var(--cad-launch-opacity, 0.88));
     transition: opacity 280ms ease-out;
 }
 
 #cad_launcher.is-idle:not(.cad-dragging) {
-    opacity: var(--cad-launch-idle-opacity, 0.40);
+    opacity: max(var(--cad-launch-deep-opacity-floor, 0), var(--cad-launch-idle-opacity, 0.40));
 }
 
 .cad-launch {
@@ -903,34 +903,65 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 /* 4 Material Surfaces */
 .cad-launch[data-surface="frosted"] {
     background: color-mix(in srgb, var(--cad-fl-bg, var(--SmartThemeBlurTintColor)) 72%, transparent);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
     border: 1px solid var(--cad-fl-border, var(--SmartThemeBorderColor));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 10px rgba(0, 0, 0, 0.22);
 }
 
 .cad-launch[data-surface="matte"] {
     background: var(--cad-fl-bg, var(--SmartThemeBlurTintColor));
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     border: 1px solid var(--cad-fl-border, var(--SmartThemeBorderColor));
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.20);
 }
 
 .cad-launch[data-surface="ghost"] {
     background: color-mix(in srgb, var(--cad-fl-bg, var(--SmartThemeBlurTintColor)) 16%, transparent);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     border: 1.25px solid var(--cad-fl-border, var(--SmartThemeBorderColor));
     box-shadow: none;
 }
 
 .cad-launch[data-surface="medallion"] {
     background: var(--cad-fl-bg, var(--SmartThemeBlurTintColor));
-    backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
     border: 1.5px solid var(--cad-fl-border, var(--SmartThemeBorderColor));
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+/* Keep the backdrop effect off the fixed root. */
+.cad-launch-glass {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+.cad-launch:is([data-surface="frosted"], [data-surface="medallion"]) > .cad-launch-glass {
+    backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
+    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
+}
+
+/* Inset ring stays inside flush shapes and Quick Dock tiles. */
+.cad-launch[data-deep="true"] {
+    --cad-launch-deep-opacity-floor: 0.75;
+    outline: 2px solid var(--cad-launch-deep-ring, var(--cad-fl-fg, var(--cad-p-accent-text)));
+    outline-offset: -3px;
+}
+
+.cad-launch[data-deep="true"]:focus-visible {
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .cad-launch:is([data-surface="frosted"], [data-surface="ghost"]) {
+        background: var(--cad-fl-bg, var(--SmartThemeBlurTintColor));
+    }
+
+    .cad-launch:is([data-surface="frosted"], [data-surface="medallion"]) > .cad-launch-glass {
+        display: none;
+    }
+
+    .cad-launch[data-deep="true"] {
+        --cad-launch-deep-opacity-floor: 1;
+    }
 }
 
 .cad-launch[data-surface="medallion"]::after {
@@ -1102,6 +1133,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 }
 
 .cad-launch[data-beat="lust"] {
+    --cad-launch-deep-ring: var(--cad-fl-on-accent, var(--cad-p-on-accent));
     background: var(--cad-fl-accent, var(--cad-p-accent));
     border-color: var(--cad-fl-accent, var(--cad-p-accent));
     color: var(--cad-fl-on-accent, var(--cad-p-on-accent));

@@ -82,7 +82,7 @@ test('anti-clinical steering follows the resolved effort, including overrides', 
     }
 });
 
-test('OOC retry wins over one-shot Deep and high overrides for every family', () => {
+test('OOC retry wins over armed Deep and high overrides for every family', () => {
     for (const key of families) {
         const [family, variant] = key.split(':');
         const result = resolveAdaptiveReasoning({
@@ -100,7 +100,7 @@ test('OOC retry wins over one-shot Deep and high overrides for every family', ()
     }
 });
 
-test('one-shot Deep sends high effort and Zone C craft across every family and beat', () => {
+test('armed Deep sends high effort and Zone C craft across every family and beat', () => {
     for (const key of families) {
         const [family, variant] = key.split(':');
         const resolved = resolveEffectiveConfig({ modelName: `${family}-test${variant ? '-' + variant : ''}` });
@@ -130,8 +130,8 @@ test('one-shot Deep sends high effort and Zone C craft across every family and b
 
             const impersonate = composeZoneC(resolved, { beatMode, ...deep, isImpersonate: true });
             assert.ok(!impersonate.includes(DEEP_SCENE_CRAFT_PROMPT));
-            const next = resolveAdaptiveReasoning(opts);
-            assert.ok(!composeZoneC(resolved, { beatMode, ...next }).includes(DEEP_SCENE_CRAFT_PROMPT));
+            const unarmed = resolveAdaptiveReasoning(opts);
+            assert.ok(!composeZoneC(resolved, { beatMode, ...unarmed }).includes(DEEP_SCENE_CRAFT_PROMPT));
         }
     }
 });
@@ -154,7 +154,7 @@ test('prompt wording grounds initiative, emotional stakes, and Deep craft withou
     assert.match(DEEP_SCENE_CRAFT_PROMPT, /^\[Deep Scene Craft\]\n/);
     assert.match(DEEP_SCENE_CRAFT_PROMPT, /spoken words, hidden agenda or leverage, and involuntary physical tells/);
     assert.match(DEEP_SCENE_CRAFT_PROMPT, /Earned callback:.*from earlier turns or lore/);
-    assert.match(DEEP_SCENE_CRAFT_PROMPT, /Bold character move:.*true to the character/);
+    assert.match(DEEP_SCENE_CRAFT_PROMPT, /Sharp character move:.*true to the character/);
 
     const handshake = buildAdultHandshakeMessages();
     assert.deepEqual(handshake.map(({ role }) => role), ['assistant', 'user']);

@@ -854,7 +854,7 @@ function renderBeatBarInto(el, beatMode) {
         </button>
     `).join('');
     const deepThinkHtml = `
-        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" title="เทิร์นถัดไปใช้ Reasoning ระดับ high พร้อม [Deep Scene Craft] (ฐานปกติ medium)">
+        <button type="button" class="cad-beat-chip ${deepThinkOn ? 'is-active' : ''}" data-cad-deep-think="1" aria-pressed="${deepThinkOn}" title="เปิด/ปิด Deep ค้างไว้ทุกเทิร์น: ใช้ Reasoning ระดับ high พร้อม [Deep Scene Craft]">
             <i class="fa-solid fa-brain" aria-hidden="true"></i>
             <span>Deep</span>
         </button>
@@ -1835,6 +1835,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                         </div>
                         <div class="cad-launch-edge-rail" aria-hidden="true"></div>
                         <div class="cad-launch cad-launch-preview" id="cad_launch_preview" data-edge="right" aria-hidden="true">
+                            <span class="cad-launch-glass" aria-hidden="true"></span>
                             <i class="fa-solid fa-wave-square cad-launch-icon" aria-hidden="true"></i>
                             <span class="cad-launch-pill-label" hidden></span>
                             <span class="cad-launch-dot" aria-hidden="true" hidden></span>

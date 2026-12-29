@@ -70,7 +70,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.24';
+export const VERSION = '0.5.25';
 export const INHERIT = 'inherit';
 
 /**
@@ -1197,7 +1197,7 @@ export function resolveAdaptiveReasoning({
     lastUserMessage = '',
     activeCastCount = 0,
     ouroborosActive = false,
-    deepThinkOneShot = false,
+    deepThinkOneShot = false, // Legacy option name for the armed Deep state.
     forceIntimateRetry = false,
     adaptiveEnabled = true,
     userOverrideEffort = '',
