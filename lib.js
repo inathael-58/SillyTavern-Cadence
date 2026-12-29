@@ -51,6 +51,7 @@ import {
     sanitizeCustomModules,
     resolveHudSchema,
     buildHudZoneAInstruction,
+    buildHudZoneCReminder,
     stripHudFromPromptMessages,
     stripThinkingBlocks,
 } from './hud.js';
@@ -68,7 +69,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.22';
+export const VERSION = '0.5.23';
 export const INHERIT = 'inherit';
 
 /**
@@ -1045,13 +1046,14 @@ export function composeImpersonateZoneC({ thinkingHygiene = true } = {}) {
 /**
  * Composes Zone C (Dynamic Tail — safe to change per turn without invalidating Zone A/B cache).
  * Order matches Spec Section 2: [Current Scene State] -> [Scene Director: Beat Mode] -> [Lust Choreography]
- * -> [Craft Reminder] -> [Power-Play Subtext] -> [Literary Craft Focus] -> extraBlocks.
+ * -> [Craft Reminder] -> [Power-Play Subtext] -> [Literary Craft Focus] -> extraBlocks -> [Output Format].
  */
 export function composeZoneC(
     resolved,
     {
         beatMode = 'auto',
         hudStateBlock = '',
+        hudSchema = null,
         extraBlocks = [],
         thinkingHygiene = false,
         applyAntiClinicalGuard = false,
@@ -1130,6 +1132,9 @@ export function composeZoneC(
         const clean = String(extra ?? '').trim();
         if (clean) blocks.push(clean);
     }
+
+    const hudReminder = buildHudZoneCReminder(hudSchema);
+    if (hudReminder) blocks.push(hudReminder);
 
     return blocks.filter(Boolean).join('\n\n');
 }

@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.22** · default branch `main` · handoff updated 2026-12-28.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.23** · default branch `main` · handoff updated 2026-12-29.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -29,12 +29,12 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.22"`, `hooks.activate: "activate"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.23"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
 - `intimacy-detector.js` — Pure two-tier Thai/English intimacy signal detector (`detectIntimacySignal`, `sanitizeForIntimacyDetection`) over the 2 most recent non-system messages for Auto-mode choreography soft-trigger.
-- `hud.js` — Pure Phase 2 `<hud>` & `<cad_cue>` tolerant parsers (`parseSceneCuesFromText`, `extractLatestSceneCues`), smart `#send_textarea` insert/replace/append helper (`computeSmartCueTextareaValue`), fold engine, Zone A/C formatters, EOF-safe & raw-guided DOMPurify-safe masks (`extractHudMaskLines`, `normalizeForHudMatch`, `isDomTextPartOfHud`), Cache-Safe API strip, Auto-Yield detector, and TauriTavern ChatSurface v1 participant helpers.
+- `hud.js` — Pure Phase 2 `<hud>` & `<cad_cue>` tolerant parsers (`parseSceneCuesFromText`, `extractLatestSceneCues`), smart `#send_textarea` insert/replace/append helper (`computeSmartCueTextareaValue`), fold engine, Zone A/C formatters (`buildHudZoneAInstruction`, `formatCurrentSceneState`, `buildHudZoneCReminder`), EOF-safe & raw-guided DOMPurify-safe masks (`extractHudMaskLines`, `normalizeForHudMatch`, `isDomTextPartOfHud`), Cache-Safe API strip, Auto-Yield detector, and TauriTavern ChatSurface v1 participant helpers.
 - `hud-themes.js` — Pure v0.5.0 crafted HUD theme registry (`clean`, `fantasy`, `oriental`, `romcom`, `gothic`), sanitizers, and minimal inline SVG ornaments.
 - `antirut.js` — Pure Phase 3 6-rule Thai structural Anti-Rut detector, cooldowns, Slop Guard Nudge Budget, AYC bypass, and selective Lust pause (pauses 5 conversational rules while allowing `uniform_structure`).
 - `pacer.js` — Pure v0.4.0 Standalone Auto-Pacer (0 API call): 3-stage deterministic Auto-Drip Clock, Calm-Streak Heartbeat, Timeline-Exact Rollback, and Auto-Yield to Ouroboros / AYC / Beat Mode.
@@ -49,7 +49,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 - `theme-palette.js` — Shared file (`PALETTE_VERSION 4`, identical across repos). Copy whole; never edit here only.
 - `float-colors.js` — Shared file (`FLOAT_COLORS_VERSION 2`, identical across repos). Copy whole; never edit here only.
 - `diagnostics.js` — Shared file (identical across repos). Copy whole; never edit here only.
-- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/v0510.test.mjs`, `tests/v0511.test.mjs`, `tests/v0512.test.mjs`, `tests/v0513.test.mjs`, `tests/v0514.test.mjs`, `tests/v0516.test.mjs`, `tests/v0517.test.mjs`, `tests/version.test.mjs` — Node unit tests.
+- `tests/lib.test.mjs`, `tests/hud.test.mjs`, `tests/phase3.test.mjs`, `tests/v040.test.mjs`, `tests/v041.test.mjs`, `tests/v044.test.mjs`, `tests/v045.test.mjs`, `tests/v047.test.mjs`, `tests/v048.test.mjs`, `tests/v049.test.mjs`, `tests/v0410.test.mjs`, `tests/v050.test.mjs`, `tests/v051.test.mjs`, `tests/v052.test.mjs`, `tests/v053.test.mjs`, `tests/v054.test.mjs`, `tests/intimacy-detector.test.mjs`, `tests/v055.test.mjs`, `tests/v056.test.mjs`, `tests/v057.test.mjs`, `tests/v058.test.mjs`, `tests/v059.test.mjs`, `tests/v0510.test.mjs`, `tests/v0511.test.mjs`, `tests/v0512.test.mjs`, `tests/v0513.test.mjs`, `tests/v0514.test.mjs`, `tests/v0516.test.mjs`, `tests/v0517.test.mjs`, `tests/v0523.test.mjs`, `tests/version.test.mjs` — Node unit tests.
 
 ## Build, test, release
 
@@ -77,6 +77,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Latest changes (newest first)
 
+- 2026-12-29 Add compact Zone C `[Output Format]` tail reminder (`buildHudZoneCReminder(schema)` in `hud.js`), wired via optional `hudSchema` in `composeZoneC()` (`lib.js`), `onChatCompletionPromptReady()` (`index.js`), and the Rhythm preview (`ui.js`). Keeps `<hud>...</hud>` wrapping active when status keys are enabled and appends `<cad_cue>...</cad_cue>` last (4 lines matching v0.5.16 Zone A: `A|Move|Subtext x3, W|Event|Subtext x1`), while emitting zero `<hud>` text when Auto-Yielded/cue-only and suppressing in Impersonate (0.5.23).
 - 2026-12-28 Set the baseline to `medium` with the anti-clinical guard, ground character initiative in card dynamics and player handoff, tie Lust to relationship stakes, and give one-shot Deep `high` with Zone C `[Deep Scene Craft]` (0.5.22).
 - 2026-12-28 Double Auto-Sampling and background AI token budgets, and raise the sampling override ceiling to 65536 (0.5.21).
 - 2026-12-27 Localize greetings as native Thai fiction with Thai Prose Guard, pronoun macro rewrites, softer validation, and a translation temperature of 0.7 (0.5.20).
