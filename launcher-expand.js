@@ -3,7 +3,7 @@ import { BEAT_MODES } from './lib.js';
 
 const ACTIONS = [
     ...BEAT_MODES,
-    { id: 'deep', label: 'Deep', title: 'สลับคิดลึกสำหรับเทิร์นถัดไป', icon: 'fa-brain' },
+    { id: 'deep', label: 'Deep', title: 'เปิด/ปิด Deep ค้างไว้ทุกเทิร์น (คิดลึก + [Deep Scene Craft])', icon: 'fa-brain' },
     { id: 'hud', label: 'HUD', title: 'เปิดแผ่นคุมจังหวะและ HUD', icon: 'fa-window-maximize' },
 ];
 

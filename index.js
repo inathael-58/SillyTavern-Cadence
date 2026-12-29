@@ -411,7 +411,7 @@ function setDeepThinkNext(val, { silent = false } = {}) {
     updateLauncher();
     refreshUI();
     if (!silent) {
-        globalThis.toastr?.info(next ? 'Deep: คิดลึกเฉพาะเทิร์นถัดไป (One-Shot)' : 'Deep: ปิด', 'Cadence', { timeOut: 1800 });
+        globalThis.toastr?.info(next ? 'Deep: เปิดค้าง (คิดลึกทุกเทิร์นจนกว่าจะปิด)' : 'Deep: ปิด', 'Cadence', { timeOut: 1800 });
     }
     return true;
 }
@@ -1822,22 +1822,11 @@ function onMessageReceived(messageId, type) {
     const qualifyingReply = wasCadenceTurn && lastMsg && !lastMsg.is_user && !lastMsg.is_system
         && typeof lastMsg.mes === 'string' && lastMsg.mes.trim() !== '';
     if (qualifyingReply) {
-        // Bounce one-shot deepThinkNext back to false after a real Cadence reply
-        const cm = getChatMeta({ create: false });
-        const hadDeep = Boolean(cm?.deepThinkNext);
-        if (hadDeep) {
-            cm.deepThinkNext = false;
-            diagnostics?.diag('deepThink one-shot -> false');
-        }
-
         const current = getBeatMode();
         const next = nextBeatModeAfterReply(current);
         if (next !== current) {
             setBeatMode(next, { silent: true });
             diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
-        } else if (hadDeep) {
-            saveChatMeta();
-            updateLauncher();
         }
     }
 
@@ -2137,12 +2126,13 @@ function init() {
         setDeepThinkNext,
         getPalette: () => themePalette,
         onPaletteChange: fn => themePalette?.onChange?.(fn),
-        title: () => {
+        title: deep => {
             const { hud } = getCurrentResolved();
             const def = BEAT_MODES.find(m => m.id === getBeatMode()) || BEAT_MODES[0];
-            return hud.schema.keys.length || hud.schema.cueEnabled
-                ? `Cadence · ${def.label} (แตะเปิด HUD · กดค้างเปิดแผงหลัก)`
-                : `Cadence · ${def.label} (แตะเปิดคุมจังหวะ · กดค้างเปิดแผงหลัก)`;
+            const hint = hud.schema.keys.length || hud.schema.cueEnabled
+                ? 'แตะเปิด HUD · กดค้างเปิดแผงหลัก'
+                : 'แตะเปิดคุมจังหวะ · กดค้างเปิดแผงหลัก';
+            return `Cadence · ${def.label} (${hint})${deep ? ' · Deep เปิดอยู่' : ''}`;
         },
     });
 

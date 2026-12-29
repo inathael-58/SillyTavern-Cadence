@@ -109,17 +109,18 @@ test('Expand routes only one action and syncs independent Beat/Deep pressed stat
     assert.deepEqual(calls, ['hold', true, 'hud', 'grip']);
     assert.deepEqual(selected(), ['hold', 'deep']);
     active.beatMode = nextBeatModeAfterReply(active.beatMode);
-    active.deepThinkNext = false;
-    assert.deepEqual(selected(), ['hold']);
+    assert.deepEqual(selected(), ['hold', 'deep']);
     active = chats[1];
     assert.deepEqual(selected(), ['lust']);
     runExpandAction('deep', controls);
     runExpandAction('ready', controls);
     assert.deepEqual(selected(), ['ready', 'deep']);
     active.beatMode = nextBeatModeAfterReply(active.beatMode);
-    active.deepThinkNext = false;
+    assert.deepEqual(selected(), ['auto', 'deep']);
+    runExpandAction('deep', controls);
     assert.deepEqual(selected(), ['auto']);
     assert.equal(chats[0].beatMode, 'hold');
+    assert.equal(chats[0].deepThinkNext, true);
 });
 
 const indexSource = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
@@ -148,16 +149,17 @@ function receiveReply({ mode = 'hold', applied = true, impersonate = false, type
     return { chat, observations };
 }
 
-test('a qualifying reply clears Deep and synchronizes both views with one metadata save', () => {
+test('a qualifying reply preserves Deep and only saves metadata when Ready returns to Auto', () => {
     for (const mode of ['auto', 'hold', 'drive', 'lust', 'ready']) {
         const { chat, observations } = receiveReply({ mode });
-        const state = { beatMode: mode === 'ready' ? 'auto' : mode, deepThinkNext: false };
-        assert.equal(chat.deepThinkNext, false, mode);
+        const wasReady = mode === 'ready';
+        const state = { beatMode: wasReady ? 'auto' : mode, deepThinkNext: true };
+        assert.equal(chat.deepThinkNext, true, mode);
         assert.equal(chat.beatMode, state.beatMode, mode);
-        assert.deepEqual(observations.saved, [state], mode);
-        assert.deepEqual(observations.launcher, [state], mode);
+        assert.deepEqual(observations.saved, wasReady ? [state] : [], mode);
+        assert.deepEqual(observations.launcher, wasReady ? [state] : [], mode);
         assert.deepEqual(observations.ui.at(-1), state, mode);
-        if (mode !== 'ready') assert.equal(observations.ui.length, 1, mode);
+        if (!wasReady) assert.equal(observations.ui.length, 1, mode);
     }
 });
 

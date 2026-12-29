@@ -250,7 +250,7 @@ export function wakeLauncher(el = document.getElementById(ID)) {
 function applyContent(el) {
     const s = host.settings();
     const mode = host.beatMode();
-    const deep = host.getDeepThinkNext?.();
+    const deep = Boolean(host.getDeepThinkNext?.());
     const expanded = s.launcherMode === 'expand' && !isDockHosted(el);
     const modeChanged = expanded !== mounted.expanded;
     if (modeChanged) {
@@ -260,7 +260,7 @@ function applyContent(el) {
         el.classList.remove('cad-launch', 'cad-expand');
 
         if (expanded) {
-            for (const attribute of ['tabindex', 'title', 'data-shape', 'data-surface', 'data-badge', 'data-beat', 'data-state', 'data-edge']) {
+            for (const attribute of ['tabindex', 'title', 'data-shape', 'data-surface', 'data-badge', 'data-beat', 'data-deep', 'data-state', 'data-edge']) {
                 el.removeAttribute(attribute);
             }
             mountExpandPanel(el);
@@ -270,6 +270,7 @@ function applyContent(el) {
             el.setAttribute('role', 'button');
             el.tabIndex = 0;
             el.innerHTML = [
+                '<span class="cad-launch-glass" aria-hidden="true"></span>',
                 '<i class="fa-solid fa-wave-square cad-launch-icon" aria-hidden="true"></i>',
                 '<span class="cad-launch-pill-label" hidden></span>',
                 '<span class="cad-launch-dot" aria-hidden="true" hidden></span>',
@@ -289,7 +290,8 @@ function applyContent(el) {
         syncExpandState(el, mode, deep);
     } else {
         applyLauncherLook(el, s, mode, host.getPalette?.() ?? null);
-        const title = host.title();
+        el.dataset.deep = String(deep);
+        const title = host.title(deep);
         el.title = title;
         el.setAttribute('aria-label', title);
     }

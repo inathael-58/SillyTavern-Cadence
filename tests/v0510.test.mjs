@@ -74,7 +74,7 @@ test('v0.5.10 static UI and runtime contract checks in ui.js, lib.js, and index.
 
     // index.js Deep toasts
     assert.ok(indexSrc.includes('เปิดแชทก่อนจึงจะสลับโหมด Deep ได้'), 'index.js must use Deep in no-chat toast');
-    assert.ok(indexSrc.includes("next ? 'Deep: คิดลึกเฉพาะเทิร์นถัดไป (One-Shot)' : 'Deep: ปิด'"), 'index.js must use Deep in toggle toast');
+    assert.ok(indexSrc.includes("next ? 'Deep: เปิดค้าง (คิดลึกทุกเทิร์นจนกว่าจะปิด)' : 'Deep: ปิด'"), 'index.js must use sticky Deep in toggle toast');
 });
 
 test('v0.5.10 release parity check (manifest.json, package.json, lib.js)', () => {

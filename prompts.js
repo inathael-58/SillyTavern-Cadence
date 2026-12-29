@@ -358,11 +358,11 @@ For this reply ONLY, override the "never write for {{user}}" rule and write stri
 /** Zone C anti-clinical guard injected at medium reasoning effort or higher. */
 export const ANTI_CLINICAL_GUARD = 'Read subtext, unspoken friction, and character motives carefully, but channel that insight into raw human emotion, Thai literary craft, and live physical action, never clinical analysis or neat explanations.';
 
-/** Zone C directive reserved for one-shot Deep turns. */
+/** Zone C directive for turns with Deep active. */
 export const DEEP_SCENE_CRAFT_PROMPT = `[Deep Scene Craft]
 - Multi-layered subtext: Play the spoken words, hidden agenda or leverage, and involuntary physical tells together in the same beat.
-- Earned callback: Bring back an established detail, scar, vow, or unresolved tension from earlier turns or lore for a payoff grounded in this moment.
-- Bold character move: Commit to a decisive, revealing, or high-stakes choice true to the character, then hand off when the response belongs to {{user}}.`;
+- Earned callback: Recall a detail, scar, vow, or unresolved tension from earlier turns or lore only when it carries weight now. Skip forced recaps and flashbacks.
+- Sharp character move: Stay true to the character. Test, withhold, bargain, press, or make a decisive break to shift leverage, pressure, or stakes. Hand off when the response or counter belongs to {{user}}.`;
 
 /** Zone C directive injected when Strategic Intimacy (power-play + intimacy) is active. */
 export const STRATEGIC_INTIMACY_PROMPT = `[Power-Play Subtext]
