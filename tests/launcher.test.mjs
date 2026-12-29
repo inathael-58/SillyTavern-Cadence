@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, BEAT_MODES, EXPAND_LAYOUTS, sanitizeSettings, sanitizeChatMeta, nextBeatModeAfterReply } from '../lib.js';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { DEFAULTS, BEAT_MODES, EXPAND_LAYOUTS, sanitizeSettings, sanitizeChatMeta, beatModeSignal, nextBeatModeAfterReply } from '../lib.js';
 import { expandBounds, expandGeometry, expandPosition, runExpandAction, syncExpandState } from '../launcher-expand.js';
 
 test('legacy and fresh settings start Compact, and legacy thin rail keeps its appearance and position', () => {
@@ -118,4 +120,58 @@ test('Expand routes only one action and syncs independent Beat/Deep pressed stat
     active.deepThinkNext = false;
     assert.deepEqual(selected(), ['auto']);
     assert.equal(chats[0].beatMode, 'hold');
+});
+
+const indexSource = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+const replyHandlers = ['setBeatMode', 'onMessageReceived'].map(name =>
+    indexSource.match(new RegExp(`^function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?^\\}`, 'm'))?.[0],
+);
+
+function receiveReply({ mode = 'hold', applied = true, impersonate = false, type = 'normal', message = { mes: 'ประตูเปิดออก' } } = {}) {
+    assert.ok(replyHandlers.every(Boolean), 'expected the runtime Beat and reply handlers');
+    const chat = sanitizeChatMeta({ beatMode: mode, deepThinkNext: true });
+    const observations = { saved: [], launcher: [], ui: [] };
+    const observe = key => () => observations[key].push({ beatMode: chat.beatMode, deepThinkNext: chat.deepThinkNext });
+    const context = {
+        BEAT_MODES, beatModeSignal, nextBeatModeAfterReply,
+        genQuiet: false, lastTurnApplied: applied, lastTurnWasImpersonate: impersonate,
+        isGenerating: true, liveStreamRaw: 'stream', diagnostics: null,
+        isCadenceActiveOnPreset: () => true,
+        ensureChatMaskObserver() {}, scheduleFinalHudMask() {},
+        ctx: () => ({ chat: [message] }),
+        getChatMeta: () => chat, getBeatMode: () => chat.beatMode, hasChat: () => true,
+        getSettings: () => ({ enabled: true, oocGuard: false }),
+        saveChatMeta: observe('saved'), updateLauncher: observe('launcher'), refreshUI: observe('ui'),
+        type,
+    };
+    runInNewContext(replyHandlers.join('\n') + '\nonMessageReceived(0, type);', context);
+    return { chat, observations };
+}
+
+test('a qualifying reply clears Deep and synchronizes both views with one metadata save', () => {
+    for (const mode of ['auto', 'hold', 'drive', 'lust', 'ready']) {
+        const { chat, observations } = receiveReply({ mode });
+        const state = { beatMode: mode === 'ready' ? 'auto' : mode, deepThinkNext: false };
+        assert.equal(chat.deepThinkNext, false, mode);
+        assert.equal(chat.beatMode, state.beatMode, mode);
+        assert.deepEqual(observations.saved, [state], mode);
+        assert.deepEqual(observations.launcher, [state], mode);
+        assert.deepEqual(observations.ui.at(-1), state, mode);
+        if (mode !== 'ready') assert.equal(observations.ui.length, 1, mode);
+    }
+});
+
+test('unapplied turns, quiet or impersonate replies, and empty or non-bot messages leave Deep armed', () => {
+    const cases = [
+        { applied: false }, { type: 'quiet' }, { type: 'impersonate' }, { impersonate: true },
+        { message: { mes: ' ' } }, { message: { mes: 'ผู้เล่น', is_user: true } },
+        { message: { mes: 'ระบบ', is_system: true } },
+    ];
+    for (const options of cases) {
+        const { chat, observations } = receiveReply(options);
+        assert.equal(chat.deepThinkNext, true, JSON.stringify(options));
+        assert.equal(chat.beatMode, 'hold');
+        assert.deepEqual(observations.saved, []);
+        assert.deepEqual(observations.launcher, []);
+    }
 });
