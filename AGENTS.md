@@ -78,7 +78,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 
 ## Latest changes (newest first)
 
-- Preserve translated greetings across Persona switches, save selected Pre-Flight results before opening Opposition, and clarify World save scopes (#67) (0.5.26).
+- 2026-12-29 Preserve translated greetings across Persona switches, save selected Pre-Flight results before opening Opposition, and clarify World save scopes (#67) (0.5.26).
 
 - 2026-12-29 Make Deep a sticky per-chat toggle (#65), add its Compact and Quick Dock ring, and tune Zone C `[Deep Scene Craft]` for tactical multi-turn scenes. OOC retries temporarily take priority over Deep (0.5.25).
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import {
     VERSION, exportConfigBundle, importConfigBundle, sanitizeGreetingBackups, sanitizeBotEntry,
     sanitizeChatMeta, sanitizeSettings, resolveEffectiveConfig, resolveWorldData,
@@ -40,6 +41,13 @@ async function greetingSession(t, { swipeId = 0, useHostSubstitution = true } = 
     const saves = [];
     const renders = [];
     let substitutions = 0;
+    let overlayChecks = 0;
+    globalThis.document = {
+        getElementById(id) {
+            if (id === 'cad_overlay') overlayChecks++;
+            return null;
+        },
+    };
     globalThis.jQuery = () => {};
     const context = {
         characterId: 0, characters: [char], chat: [message],
@@ -58,12 +66,14 @@ async function greetingSession(t, { swipeId = 0, useHostSubstitution = true } = 
     };
     globalThis.SillyTavern = { getContext: () => context };
     t.after(() => {
+        delete globalThis.document;
         delete globalThis.jQuery;
         delete globalThis.SillyTavern;
     });
     const runtime = await import('../index.js');
     return {
-        ...runtime, context, requests, saves, renders, substitutions: () => substitutions,
+        ...runtime, context, requests, saves, renders,
+        substitutions: () => substitutions, overlayChecks: () => overlayChecks,
         switchPersona(next) {
             persona = next;
             const swipes = [substitute(raw, persona), substitute(alt, persona)];
@@ -84,6 +94,7 @@ test('an unmodified main or alternate greeting uses the raw template and saves p
             assert.deepEqual(session.requests, [source]);
             const substitutions = session.substitutions();
             await session.applyGreetingTranslation(active, { ...preview, text: thai });
+            assert.equal(session.getActiveGreeting().backup.original, source);
             assert.equal(session.getActiveGreeting().backup.translated, thai);
             assert.equal(session.getActiveGreeting().text, thai);
             assert.equal(session.substitutions(), substitutions, 'saving never invokes the macro engine');
@@ -94,6 +105,13 @@ test('an unmodified main or alternate greeting uses the raw template and saves p
             assert.equal(message.mes, thai);
             if (swipeId) assert.equal(message.swipes[swipeId], thai);
             assert.deepEqual(session.renders.at(-1), [0, thai]);
+
+            const retranslation = await session.runGreetingTranslation(session.getActiveGreeting());
+            assert.equal(retranslation.sourceText, source);
+            assert.deepEqual(session.requests, [source, source]);
+            assert.equal(await session.restoreGreetingBackup(session.getActiveGreeting()), true);
+            assert.equal(message.mes, source);
+            assert.equal(session.getActiveGreeting().backup, null);
         });
     }
 });
@@ -149,11 +167,37 @@ test('reconciliation saves all reverted swipes once, preserves manual edits, and
     message.mes = 'A fresh manual greeting';
     const manuallyEdited = await session.runGreetingTranslation(getActiveGreeting());
     assert.equal(manuallyEdited.sourceText, message.mes);
+    await session.applyGreetingTranslation(getActiveGreeting(), { text: thai });
+    assert.equal(getActiveGreeting().backup.original, 'A fresh manual greeting');
 });
 
-test('greeting hooks include the host Persona, settings, swipe, render, and chat events', () => {
+test('message updates and renders reconcile greeting 0 and refresh Cadence UI', async t => {
+    const session = await greetingSession(t);
+    session.context.chatMetadata.cadence.greetingBackups = { 0: backup(raw) };
     const source = read('index.js');
-    assert.match(source, /if \(E\.CHARACTER_MESSAGE_RENDERED\)[\s\S]*?if \(mesId == null \|\| String\(mesId\) === '0'\) return onGreetingChanged\(\)/);
+    const hooks = source.match(/const onGreetingMessageChanged = [\s\S]*?(?=        for \(const event of new Set\(\[E\.MESSAGE_SWIPED)/)?.[0];
+    assert.ok(hooks);
+    const handlers = new Map();
+    runInNewContext(hooks, {
+        E: { CHARACTER_MESSAGE_RENDERED: 'character-rendered', MESSAGE_UPDATED: 'updated', MESSAGE_RENDERED: 'rendered' },
+        eventSource: { on: (event, handler) => handlers.set(event, handler) },
+        onGreetingChanged: session.reconcileTranslatedGreeting,
+    });
+
+    for (const [event, mesId] of [['updated', 0], ['rendered', '0'], ['character-rendered', undefined], ['rendered', null]]) {
+        const handler = handlers.get(event);
+        assert.ok(handler, event);
+        const message = session.switchPersona('Sam');
+        const before = session.overlayChecks();
+        await handler(1);
+        assert.equal(message.mes, substitute(raw, 'Sam'));
+        assert.equal(session.overlayChecks(), before);
+        await handler(mesId);
+        assert.equal(message.mes, thai);
+        assert.deepEqual(session.renders.at(-1), [0, thai]);
+        assert.equal(session.overlayChecks(), before + 1);
+    }
+
     assert.match(source, /new Set\(\[E\.MESSAGE_SWIPED, E\.USER_AVATAR_CHANGED, E\.PERSONA_CHANGED, E\.SETTINGS_UPDATED\]\)[\s\S]*?if \(event\) eventSource\.on\(event, onGreetingChanged\)/);
     assert.match(source, /eventSource\.on\(E\.CHAT_CHANGED,[\s\S]*?isGenerating = false;[\s\S]*?return onGreetingChanged\(\)/);
 });
@@ -206,11 +250,22 @@ test('Pre-Flight saves before Opposition, reopens unsaved edits, and isolates pr
     const body = controls();
     let hidden = true;
     let back;
+    const scopeHandlers = new Map();
+    const scopeBar = {
+        classList: { toggle() {} },
+        querySelectorAll() {
+            return [...this.innerHTML.matchAll(/data-cad-scope="([^"]+)"/g)].map(([, scope]) => ({
+                getAttribute: () => scope,
+                addEventListener: (_, callback) => scopeHandlers.set(scope, callback),
+            }));
+        },
+    };
     const overlay = {
         classList: { contains: () => hidden, add: () => { hidden = true; }, remove: () => { hidden = false; } },
         querySelector: selector => ({
             '#cad_ov_body': body,
             '#cad_back_btn': { addEventListener: (_, callback) => { back = callback; }, classList: { toggle() {} } },
+            '#cad_scope_bar': scopeBar,
         })[selector] || null,
         querySelectorAll: () => [],
         addEventListener() {}, setAttribute() {}, remove() {},
@@ -276,6 +331,7 @@ test('Pre-Flight saves before Opposition, reopens unsaved edits, and isolates pr
     };
     const content = id => body.querySelector('#' + id)?.value;
     const goBack = () => back({ preventDefault() {}, stopPropagation() {} });
+    const selectScope = scope => scopeHandlers.get(scope)({ preventDefault() {} });
 
     openOverlay('world', 'preflight');
     await Promise.resolve();
@@ -336,6 +392,32 @@ test('Pre-Flight saves before Opposition, reopens unsaved edits, and isolates pr
     assert.equal(chatMeta.speechMatrix, 'Manual matrix');
     assert.equal(chatMeta.toggles.hudTheme, 'clean');
     assert.equal(activity.filter(item => item === 'save-tags').length, tagCount);
+
+    // Inspecting another scope leaves the revision saved and keeps the original target eligible to continue.
+    selectScope('bot');
+    assert.equal(body.querySelector('#cad_pf_reopen_btn'), null);
+    await click('cad_open_preflight_btn');
+    assert.match(body.innerHTML, /บันทึกแล้วสร้างฝ่ายตรงข้าม/);
+    goBack();
+    selectScope('chat');
+    assert.equal(body.querySelector('#cad_pf_reopen_btn'), null);
+    await click('cad_open_preflight_btn');
+    assert.match(body.innerHTML, /สร้างฝ่ายตรงข้ามต่อ/);
+    const beforeContinue = activity.length;
+    await click('cad_pf_goto_opp_btn');
+    assert.ok(body.querySelector('#cad_og_run_btn'));
+    assert.equal(activity.length, beforeContinue);
+    goBack();
+
+    selectScope('bot');
+    await click('cad_open_preflight_btn');
+    await click('cad_pf_goto_opp_btn');
+    assert.equal(botEntry.grounding.setting, 'Clock tower');
+    assert.match(toasts.at(-1), /Pre-Flight ลงบอทนี้แล้ว/);
+    assert.ok(body.querySelector('#cad_og_run_btn'));
+    goBack();
+    selectScope('chat');
+    assert.equal(body.querySelector('#cad_pf_reopen_btn'), null);
 
     // Switch away with both previews cached. Returning to the previous bot still requires a new scan.
     bot = { key: 'envoy', name: 'Envoy', char: { name: 'Envoy', first_mes: alt } };

@@ -162,12 +162,8 @@ function syncScanBot(botKey) {
     }
 }
 
-function syncPreflightTarget(target) {
-    if (preflightState.saved && preflightState.savedTarget !== target) preflightState.saved = false;
-}
-
-function preflightContinueLabel() {
-    return preflightState.saved ? 'สร้างฝ่ายตรงข้ามต่อ' : 'บันทึกแล้วสร้างฝ่ายตรงข้าม';
+function preflightContinueLabel(savedForTarget) {
+    return savedForTarget ? 'สร้างฝ่ายตรงข้ามต่อ' : 'บันทึกแล้วสร้างฝ่ายตรงข้าม';
 }
 
 let greetingState = null;
@@ -2763,7 +2759,6 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
     }
 
     const scopeLabel = activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้';
-    syncPreflightTarget(activeScope === 'chat' ? chatMeta : botEntry);
     const editGrounding = activeScope === 'chat'
         ? (chatMeta?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' })
         : (botEntry?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' });
@@ -3203,17 +3198,18 @@ async function applyPreflightResult({ bot, targetScope, hasManualMatrix }) {
 function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
     const state = preflightState;
     const isCurrent = () => state === preflightState && bot.key === H.currentBotInfo().key;
+    const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+    const currentTarget = targetScope === 'chat' ? chatMeta : botEntry;
+    const isSavedForTarget = () => Boolean(state.saved && state.savedTarget === currentTarget);
     const markEdited = () => {
         state.saved = false;
         state.revision++;
         const label = body.querySelector('#cad_pf_goto_opp_btn span');
-        if (label) label.textContent = preflightContinueLabel();
+        if (label) label.textContent = preflightContinueLabel(isSavedForTarget());
     };
     const p = preflightState.scanPacket;
     const res = preflightState.result;
-    const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
     const scopeLabel = targetScope === 'chat' ? 'แชทนี้' : 'บอทนี้';
-    syncPreflightTarget(targetScope === 'chat' ? chatMeta : botEntry);
     const saveDisabled = state.saving || state.runningAi ? 'disabled' : '';
     const hasManualMatrix = Boolean(sanitizeSpeechMatrix(
         (targetScope === 'chat' ? chatMeta : botEntry)?.speechMatrix,
@@ -3338,7 +3334,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
                 </button>
                 ${res.opposition_status !== 'found' ? `
                     <button type="button" class="menu_button cad-btn" id="cad_pf_goto_opp_btn" ${saveDisabled}>
-                        <i class="fa-solid fa-chess-knight"></i> <span>${preflightContinueLabel()}</span>
+                        <i class="fa-solid fa-chess-knight"></i> <span>${preflightContinueLabel(isSavedForTarget())}</span>
                     </button>
                 ` : ''}
             </div>
@@ -3486,7 +3482,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
     const savePreflight = async (e, continueToOpposition) => {
         e.preventDefault();
         if (!isCurrent() || !state.result || state.saving || state.runningAi) return;
-        if (continueToOpposition && state.saved) {
+        if (continueToOpposition && isSavedForTarget()) {
             openOppositionSubView('active');
             return;
         }
@@ -3497,11 +3493,11 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
         let applied = false;
         try {
             const entry = await applyPreflightResult({ bot, targetScope, hasManualMatrix });
-            const currentTarget = activeScope === 'chat' && H.hasChat() ? H.getChatMeta() : H.getBotEntry(bot.key);
-            if (isCurrent() && revision === state.revision && entry === currentTarget) {
+            if (isCurrent() && revision === state.revision) {
                 state.savedTarget = entry;
                 state.saved = true;
-                applied = true;
+                const activeTarget = activeScope === 'chat' && H.hasChat() ? H.getChatMeta() : H.getBotEntry(bot.key);
+                applied = entry === activeTarget;
                 globalThis.toastr?.success(`บันทึกผลวิเคราะห์ Pre-Flight ลง${scopeLabel}แล้ว`, 'Cadence', { timeOut: 2000 });
             }
         } catch (err) {
