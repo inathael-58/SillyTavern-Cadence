@@ -2292,6 +2292,7 @@ function renderRhythmTab(body, data) {
         const zoneC = composeZoneC(resolved, {
             beatMode,
             hudStateBlock,
+            hudSchema: hud.schema,
             extraBlocks,
             thinkingHygiene: s.thinkingHygiene,
             applyAntiClinicalGuard: deepCraftActive || Boolean(adaptive?.applyAntiClinicalGuard),

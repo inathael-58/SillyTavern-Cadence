@@ -629,6 +629,28 @@ export function formatCurrentSceneState(folded, schema) {
 }
 
 /**
+ * Compact Zone C tail reminder countering long-context recency bias:
+ * keeps <hud> lines wrapped in tags and keeps <cad_cue> appended last.
+ * Emits zero <hud> text when status keys are inactive or Auto-Yielded.
+ */
+export function buildHudZoneCReminder(schema) {
+    if (!schema?.enabled) return '';
+    const hasStatusHud = Array.isArray(schema.keys) && schema.keys.length > 0;
+    const hasCue = Boolean(schema.cueEnabled);
+    if (!hasStatusHud && !hasCue) return '';
+
+    const lines = ['[Output Format]'];
+    if (hasStatusHud) {
+        lines.push('- Wrap updated state lines in <hud>...</hud> tags; never output bare key: value lines.');
+    }
+    if (hasCue) {
+        const afterClause = hasStatusHud ? 'after <hud> and any trailing blocks' : 'after any trailing blocks';
+        lines.push(`- Append <cad_cue>...</cad_cue> as the very last block ${afterClause} (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).`);
+    }
+    return lines.join('\n');
+}
+
+/**
  * Strips <hud>...</hud> from display text without mutating stored messages.
  */
 export function maskHudTextForDisplay(text, { streaming = false } = {}) {

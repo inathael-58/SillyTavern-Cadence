@@ -1610,6 +1610,7 @@ function onChatCompletionPromptReady(data) {
         const zoneC = composeZoneC(resolved, {
             beatMode,
             hudStateBlock,
+            hudSchema: hud.schema,
             extraBlocks,
             thinkingHygiene: s.thinkingHygiene,
             applyAntiClinicalGuard: adaptiveRes.applyAntiClinicalGuard,
