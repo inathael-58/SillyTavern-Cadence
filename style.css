@@ -688,6 +688,218 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     box-sizing: border-box;
 }
 
+/* Expand uses one panel-size glass layer. The fixed launcher root remains filter-free. */
+.cad-expand {
+    --cad-ex-surface: var(--cad-p-surface, #29282f);
+    --cad-ex-fg: var(--cad-p-fg, #f5f1fa);
+    --cad-ex-trim: var(--cad-p-line, #8e8998);
+    --cad-ex-selected: var(--cad-p-accent-soft, #4b4160);
+    --cad-ex-on-selected: var(--cad-ex-fg);
+    --cad-ex-deep: var(--cad-p-accent-text, #ddc5ff);
+    --cad-ex-radius: 999px;
+    --cad-ex-tile: 7px;
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: var(--cad-expand-grip) repeat(7, var(--cad-expand-cell));
+    grid-auto-rows: var(--cad-expand-cell);
+    width: max-content;
+    height: max-content;
+    padding: var(--cad-expand-inset);
+    border: 1px solid transparent;
+    border-radius: var(--cad-ex-radius);
+    color: var(--cad-ex-fg);
+    isolation: isolate;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.cad-expand[data-layout="rail"] {
+    grid-template-columns: var(--cad-expand-cell);
+    grid-template-rows: var(--cad-expand-grip) repeat(7, var(--cad-expand-cell));
+}
+
+.cad-expand[data-layout="pad"] {
+    --cad-ex-radius: 14px;
+    grid-template-columns: repeat(4, var(--cad-expand-cell));
+}
+
+.cad-expand[data-theme="fantasy"] {
+    --cad-ex-surface: #112f28;
+    --cad-ex-fg: #fff2cb;
+    --cad-ex-trim: #bf9b52;
+    --cad-ex-selected: #e8c77c;
+    --cad-ex-on-selected: #1c3025;
+    --cad-ex-deep: #f5d99a;
+}
+
+.cad-expand[data-theme="oriental"] {
+    --cad-ex-surface: #f3e4cd;
+    --cad-ex-fg: #352923;
+    --cad-ex-trim: #985746;
+    --cad-ex-selected: #9c2d29;
+    --cad-ex-on-selected: #fff4e3;
+    --cad-ex-deep: #9c2d29;
+    --cad-ex-tile: 4px;
+}
+
+.cad-expand[data-theme="romcom"] {
+    --cad-ex-surface: #fbe1eb;
+    --cad-ex-fg: #5b2541;
+    --cad-ex-trim: #b25781;
+    --cad-ex-selected: #902b5e;
+    --cad-ex-on-selected: #fff4fa;
+    --cad-ex-deep: #902b5e;
+    --cad-ex-tile: 12px;
+}
+
+.cad-expand[data-theme="gothic"] {
+    --cad-ex-surface: #352239;
+    --cad-ex-fg: #fbf0ff;
+    --cad-ex-trim: #b8adbd;
+    --cad-ex-selected: #901c4a;
+    --cad-ex-on-selected: #fff3f8;
+    --cad-ex-deep: #ffadce;
+    --cad-ex-tile: 50% 50% 4px 4px / 40% 40% 4px 4px;
+}
+
+.cad-expand::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    pointer-events: none;
+    border: 1px solid var(--cad-ex-trim);
+    border-radius: inherit;
+    background: var(--cad-ex-surface);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 23%);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .cad-expand::before {
+        background: color-mix(in srgb, var(--cad-ex-surface) 89%, transparent);
+        -webkit-backdrop-filter: var(--cad-expand-filter, none);
+        backdrop-filter: var(--cad-expand-filter, none);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .cad-expand::before {
+        background: var(--cad-ex-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+.cad-expand[data-theme="fantasy"]::before {
+    box-shadow: inset 0 0 0 1px #162c25, inset 0 0 0 2px #bf9b52, 0 2px 8px rgb(0 0 0 / 23%);
+}
+
+.cad-expand[data-theme="romcom"]::before {
+    border-style: dashed;
+}
+
+#cad_launcher.cad-expand {
+    opacity: 1;
+    scroll-padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+#cad_launcher.cad-expand.is-idle:not(.cad-dragging),
+#cad_expand_preview.is-idle {
+    opacity: 0.76;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    #cad_launcher.cad-expand.is-idle:not(.cad-dragging),
+    #cad_expand_preview.is-idle {
+        opacity: 1;
+    }
+}
+
+.cad-expand > button {
+    appearance: none;
+    -webkit-appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cad-expand-gap);
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-shadow: none;
+    font-family: system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.cad-expand > button:focus-visible {
+    outline: 2px solid var(--cad-ex-deep);
+    outline-offset: -2px;
+}
+
+.cad-expand > .cad-expand-action {
+    border-radius: var(--cad-ex-tile);
+    overflow: hidden;
+}
+
+.cad-expand-action > i {
+    font-size: var(--cad-expand-icon);
+    line-height: 1;
+}
+
+.cad-expand-action > span {
+    font-size: var(--cad-expand-label);
+    line-height: 1;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.cad-expand[data-labels="false"] .cad-expand-action > span {
+    display: none;
+}
+
+.cad-expand-action[aria-pressed="true"] {
+    background: var(--cad-ex-selected);
+    color: var(--cad-ex-on-selected);
+}
+
+.cad-expand-action[data-cad-action="deep"][aria-pressed="true"] {
+    background: transparent;
+    color: var(--cad-ex-deep);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.cad-expand-action[data-cad-action="hud"] {
+    border-radius: 0;
+    border-inline-start: 1px solid var(--cad-ex-trim);
+}
+
+.cad-expand[data-layout="rail"] .cad-expand-action[data-cad-action="hud"] {
+    border-inline-start: 0;
+    border-top: 1px solid var(--cad-ex-trim);
+}
+
+.cad-expand > .cad-expand-grip {
+    cursor: grab;
+    touch-action: none;
+}
+
+.cad-expand-grip > svg {
+    max-width: 65%;
+    max-height: 65%;
+    pointer-events: none;
+}
+
+.cad-expand.cad-dragging > .cad-expand-grip {
+    cursor: grabbing;
+}
+
 /* 4 Material Surfaces */
 .cad-launch[data-surface="frosted"] {
     background: color-mix(in srgb, var(--cad-fl-bg, var(--SmartThemeBlurTintColor)) 72%, transparent);
@@ -1704,6 +1916,28 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     border: 1px solid var(--cad-line);
     background: color-mix(in srgb, var(--cad-fg) 6%, var(--cad-surface));
     overflow: hidden;
+}
+
+#cad_launch_stage[data-expand-preview]:not([data-expand-preview=""]) {
+    padding: 8px;
+}
+
+#cad_launch_stage[data-expand-preview="rail"] {
+    justify-content: flex-end;
+}
+
+#cad_expand_preview {
+    z-index: 3;
+}
+
+#cad_expand_preview :disabled {
+    opacity: 1;
+    cursor: default;
+}
+
+:is(#cad_launch_preview, #cad_expand_preview, #cad_compact_preview_beats,
+    #cad_expand_size_hint, #cad_expand_settings, #cad_compact_settings)[hidden] {
+    display: none;
 }
 
 .cad-launch-stage.is-edge-docked {

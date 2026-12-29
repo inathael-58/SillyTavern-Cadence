@@ -119,6 +119,7 @@ const FILES = [
     'greeting-translator.js',
     'ai.js',
     'launcher.js',
+    'launcher-expand.js',
     'ui.js',
     'style.css',
     'theme-palette.js',
@@ -372,6 +373,7 @@ function setBeatMode(mode, { silent = false } = {}) {
     }
     const cm = getChatMeta({ create: true });
     const prev = cm.beatMode || 'auto';
+    if (valid === prev) return true;
     cm.beatMode = valid;
     saveChatMeta();
 
@@ -383,7 +385,7 @@ function setBeatMode(mode, { silent = false } = {}) {
     updateLauncher();
     refreshUI();
 
-    if (!silent && prev !== valid) {
+    if (!silent) {
         const def = BEAT_MODES.find(m => m.id === valid);
         globalThis.toastr?.info(`โหมดจังหวะ: ${def?.label || valid}`, 'Cadence', { timeOut: 1800 });
     }
@@ -403,10 +405,12 @@ function setDeepThinkNext(val, { silent = false } = {}) {
     const cm = getChatMeta({ create: true });
     const next = Boolean(val);
     const prev = Boolean(cm.deepThinkNext);
+    if (next === prev) return true;
     cm.deepThinkNext = next;
     saveChatMeta();
+    updateLauncher();
     refreshUI();
-    if (!silent && prev !== next) {
+    if (!silent) {
         globalThis.toastr?.info(next ? 'Deep: คิดลึกเฉพาะเทิร์นถัดไป (One-Shot)' : 'Deep: ปิด', 'Cadence', { timeOut: 1800 });
     }
     return true;
@@ -1635,7 +1639,7 @@ function onChatCompletionPromptReady(data) {
         if (isDry) return;
 
         if (res.applied) {
-            lastTurnApplied = true;
+            lastTurnApplied = isGenerating;
             lastTurnWasImpersonate = false;
             lastAntiRut = { ...antiRutRes, slopGuardLines, aycActive };
             lastPacerStatus = { ...pacerRes };
@@ -1798,8 +1802,9 @@ function onChatCompletionSettingsReady(data) {
     }
 }
 
-function onMessageReceived() {
-    if (genQuiet) return;
+function onMessageReceived(messageId, type) {
+    if (genQuiet || type === 'quiet' || type === 'impersonate') return;
+    if (type === 'first_message') return onChatTimelineChanged();
     isGenerating = false;
     liveStreamRaw = '';
     const wasImpersonateTurn = lastTurnWasImpersonate;
@@ -1811,12 +1816,17 @@ function onMessageReceived() {
     ensureChatMaskObserver();
     scheduleFinalHudMask();
 
-    if (wasCadenceTurn) {
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+    const lastIdx = chat.length - 1;
+    const lastMsg = chat[messageId ?? lastIdx];
+    const qualifyingReply = wasCadenceTurn && lastMsg && !lastMsg.is_user && !lastMsg.is_system
+        && typeof lastMsg.mes === 'string' && lastMsg.mes.trim() !== '';
+    if (qualifyingReply) {
         // Bounce one-shot deepThinkNext back to false after a real Cadence reply
         const cm = getChatMeta({ create: false });
-        if (cm?.deepThinkNext) {
+        const hadDeep = Boolean(cm?.deepThinkNext);
+        if (hadDeep) {
             cm.deepThinkNext = false;
-            saveChatMeta();
             diagnostics?.diag('deepThink one-shot -> false');
         }
 
@@ -1825,15 +1835,15 @@ function onMessageReceived() {
         if (next !== current) {
             setBeatMode(next, { silent: true });
             diagnostics?.diag(`beat one-shot ${current} -> ${next}`);
+        } else if (hadDeep) {
+            saveChatMeta();
+            updateLauncher();
         }
     }
 
     // OOC Refusal Guard check on the latest bot message (strictly on active Cadence turns)
     const s = getSettings();
-    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
-    const lastIdx = chat.length - 1;
-    const lastMsg = lastIdx >= 0 ? chat[lastIdx] : null;
-    if (s.enabled && s.oocGuard && wasCadenceTurn && lastMsg && !lastMsg.is_user && !lastMsg.is_system) {
+    if (s.enabled && s.oocGuard && qualifyingReply && lastMsg === chat[lastIdx]) {
         const check = detectOocRefusal(lastMsg.mes);
         if (check.refused) {
             lastOocRefusal = {
@@ -2122,6 +2132,9 @@ function init() {
         open: () => openHudSheet(),
         openLongPress: () => openOverlay(),
         beatMode: getBeatMode,
+        setBeatMode,
+        getDeepThinkNext,
+        setDeepThinkNext,
         getPalette: () => themePalette,
         onPaletteChange: fn => themePalette?.onChange?.(fn),
         title: () => {
@@ -2156,7 +2169,8 @@ function init() {
             });
         }
         if (E.GENERATION_STARTED) {
-            eventSource.on(E.GENERATION_STARTED, type => {
+            eventSource.on(E.GENERATION_STARTED, (type, _options, dryRun) => {
+                if (dryRun) return;
                 genQuiet = type === 'quiet';
                 currentGenType = String(type || 'normal');
                 liveStreamRaw = '';
@@ -2216,6 +2230,7 @@ function init() {
         if (E.GENERATION_STOPPED) {
             eventSource.on(E.GENERATION_STOPPED, () => {
                 const wasImpersonate = lastTurnWasImpersonate || currentGenType === 'impersonate';
+                lastTurnApplied = false;
                 genQuiet = false;
                 isGenerating = false;
                 currentGenType = '';

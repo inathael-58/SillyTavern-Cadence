@@ -208,7 +208,6 @@ test('runtime and Rhythm preview wire hudSchema into composeZoneC and release ve
     const previewCall = uiSrc.match(/const zoneC = composeZoneC\(resolved, \{([\s\S]*?)\}\);/)?.[1] ?? '';
     assert.match(previewCall, /\bhudSchema:\s*hud\.schema,/);
 
-    assert.equal(VERSION, '0.5.23');
     assert.equal(JSON.parse(read('manifest.json')).version, VERSION);
     assert.equal(JSON.parse(read('package.json')).version, VERSION);
     assert.ok(read('AGENTS.md').split('\n', 4).some(line => line.includes(`version **${VERSION}**`)));

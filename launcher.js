@@ -8,6 +8,10 @@
 
 import { BEAT_MODES } from './lib.js';
 import { floatColors } from './float-colors.js';
+import {
+    mountExpandPanel, applyExpandAppearance, syncExpandState, runExpandAction, sizeExpandPanel,
+    expandBounds, expandPosition,
+} from './launcher-expand.js';
 
 export const LAUNCH_POS_DEFAULT = Object.freeze({ x: 1, y: 0.48, edge: 'right' });
 export const LAUNCH_SIZE = Object.freeze({ min: 28, max: 64, def: 44 });
@@ -54,33 +58,18 @@ const FLUSH_SHAPES = new Set(['edge-tab', 'rail']);
 const IDLE_DIM_MS = 4000;
 
 const ID = 'cad_launcher';
+const isDockHosted = el => Boolean(el.closest('#qd_panel, #qd_arc') || el.dataset.qdProxy === '1');
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/**
- * @type {{
- *   settings: () => any,
- *   save: () => void,
- *   open: () => void,
- *   openLongPress?: () => void,
- *   beatMode: () => string,
- *   title: () => string,
- *   getPalette?: () => any,
- *   onPaletteChange?: (fn: () => void) => void,
- *   isVisible?: () => boolean,
- * }}
- */
 let host = null;
 let idleTimer = null;
-let lastBeatMode = null;
+let mounted = null;
+let placeFrame = null;
 
 export function initLauncher(h) {
+    mounted?.unmount();
     host = h;
-    window.visualViewport?.addEventListener('resize', placeSoon);
-    window.visualViewport?.addEventListener('scroll', placeSoon);
-    window.addEventListener('resize', placeSoon);
-    if (typeof h?.onPaletteChange === 'function') {
-        h.onPaletteChange(() => updateLauncher());
-    }
+    h.onPaletteChange?.(() => updateLauncher());
 }
 
 function visibleArea() {
@@ -185,10 +174,29 @@ export function applyLauncherLook(el, s, modeId, palette = null) {
     }
 }
 
+function expandArea(el) {
+    const style = getComputedStyle(el);
+    const safe = {
+        left: parseFloat(style.scrollPaddingLeft) || 0,
+        right: parseFloat(style.scrollPaddingRight) || 0,
+        top: parseFloat(style.scrollPaddingTop) || 0,
+        bottom: parseFloat(style.scrollPaddingBottom) || 0,
+    };
+    return expandBounds(visibleArea(), safe, mounted?.composer?.getBoundingClientRect());
+}
+
 export function placeLauncher(el = document.getElementById(ID)) {
-    if (!host || !el || el.classList.contains('cad-dragging')) return;
-    if (el.closest('#qd_panel, #qd_arc')) return; // hosted inside Quick Dock
+    if (!host || !el || el.classList.contains('cad-dragging') || el.closest('#qd_panel, #qd_arc')) return;
     const s = host.settings();
+    if (el.classList.contains('cad-expand')) {
+        const area = expandArea(el);
+        sizeExpandPanel(el, s, area.w, area.h);
+        const { width, height } = el.getBoundingClientRect();
+        const { left, top } = expandPosition(s.expandLayout, s.expandPositions[s.expandLayout], area, width, height);
+        el.style.left = `${left}px`;
+        el.style.top = `${top}px`;
+        return;
+    }
     const look = launcherLook(s);
     const edge = launcherEdge(s);
     const flush = FLUSH_SHAPES.has(look.shape);
@@ -210,11 +218,12 @@ export function placeLauncher(el = document.getElementById(ID)) {
     el.style.top = `${Math.round(oy + top)}px`;
 }
 
-let placeTimer = null;
 function placeSoon() {
-    requestAnimationFrame(() => placeLauncher());
-    clearTimeout(placeTimer);
-    placeTimer = setTimeout(() => placeLauncher(), 350);
+    if (placeFrame !== null) return;
+    placeFrame = requestAnimationFrame(() => {
+        placeFrame = null;
+        placeLauncher();
+    });
 }
 
 function clearIdleTimer() {
@@ -241,165 +250,289 @@ export function wakeLauncher(el = document.getElementById(ID)) {
 function applyContent(el) {
     const s = host.settings();
     const mode = host.beatMode();
-    applyLauncherLook(el, s, mode, host.getPalette?.() ?? null);
-    const title = host.title();
-    el.title = title;
-    el.setAttribute('aria-label', title);
+    const deep = host.getDeepThinkNext?.();
+    const expanded = s.launcherMode === 'expand' && !isDockHosted(el);
+    const modeChanged = expanded !== mounted.expanded;
+    if (modeChanged) {
+        mounted.cancelGesture();
+        const restoreFocus = el.contains(document.activeElement);
+        mounted.expanded = expanded;
+        el.classList.remove('cad-launch', 'cad-expand');
 
-    const look = launcherLook(s);
-    if (!look.idleDim) {
+        if (expanded) {
+            for (const attribute of ['tabindex', 'title', 'data-shape', 'data-surface', 'data-badge', 'data-beat', 'data-state', 'data-edge']) {
+                el.removeAttribute(attribute);
+            }
+            mountExpandPanel(el);
+        } else {
+            for (const attribute of ['data-layout', 'data-theme', 'data-labels']) el.removeAttribute(attribute);
+            el.classList.add('cad-launch');
+            el.setAttribute('role', 'button');
+            el.tabIndex = 0;
+            el.innerHTML = [
+                '<i class="fa-solid fa-wave-square cad-launch-icon" aria-hidden="true"></i>',
+                '<span class="cad-launch-pill-label" hidden></span>',
+                '<span class="cad-launch-dot" aria-hidden="true" hidden></span>',
+                '<span class="cad-launch-badge" hidden></span>',
+            ].join('');
+        }
+        mounted.watchComposer();
+        if (restoreFocus) (expanded ? el.querySelector('[data-cad-action="auto"]') : el).focus({ preventScroll: true });
+    }
+
+    if (expanded) {
+        if (el.dataset.layout !== s.expandLayout) mounted.cancelGesture();
+        const grip = el.querySelector('.cad-expand-grip');
+        const restoreGrip = grip === document.activeElement;
+        applyExpandAppearance(el, s);
+        if (restoreGrip && document.activeElement !== grip) grip.focus({ preventScroll: true });
+        syncExpandState(el, mode, deep);
+    } else {
+        applyLauncherLook(el, s, mode, host.getPalette?.() ?? null);
+        const title = host.title();
+        el.title = title;
+        el.setAttribute('aria-label', title);
+    }
+
+    if (!s.launcherIdleDim) {
         clearIdleTimer();
         el.classList.remove('is-idle');
-    } else if (lastBeatMode !== null && lastBeatMode !== mode) {
+    } else if (modeChanged || mounted.beat !== mode || mounted.deep !== deep || !mounted.idleDim) {
         wakeLauncher(el);
     }
-    lastBeatMode = mode;
+    Object.assign(mounted, { beat: mode, deep, idleDim: s.launcherIdleDim });
 }
 
 export function updateLauncher() {
-    if (!host) return;
-    const el = document.getElementById(ID);
-    if (!el) return;
-    applyContent(el);
-    placeLauncher(el);
+    if (!host || !mounted?.el.isConnected) return;
+    applyContent(mounted.el);
+    placeLauncher(mounted.el);
+}
+
+function saveDrag(el, expanded) {
+    const s = host.settings();
+    const area = expanded ? expandArea(el) : visibleArea();
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const dist = {
+        left: left - area.x,
+        right: area.x + area.w - left - width,
+        top: top - area.y,
+        bottom: area.y + area.h - top - height,
+    };
+
+    if (expanded) {
+        const layout = s.expandLayout;
+        s.expandPositions[layout] = {
+            x: layout === 'rail' ? Number(dist.right <= dist.left)
+                : clamp(dist.left / Math.max(1, area.w - width), 0, 1),
+            y: clamp(dist.top / Math.max(1, area.h - height), 0, 1),
+        };
+    } else {
+        const edge = Object.keys(dist).reduce((a, k) => (dist[k] < dist[a] ? k : a));
+        const margin = FLUSH_SHAPES.has(launcherLook(s).shape) ? 0 : 8;
+        s.launcherPos = {
+            x: clamp((dist.left - margin) / Math.max(1, area.w - width - 2 * margin), 0, 1),
+            y: clamp((dist.top - margin) / Math.max(1, area.h - height - 2 * margin), 0, 1),
+            edge,
+        };
+    }
+    host.save();
+}
+
+function bindLauncher(el) {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    let start = null;
+    let clickTarget = null;
+    let longPressTimer = null;
+    let viewportTimer = null;
+    let hosted = isDockHosted(el);
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSoon) : null;
+    const mutation = new MutationObserver(() => {
+        if (!el.isConnected) {
+            mounted.unmount();
+            return;
+        }
+        const nextHosted = isDockHosted(el);
+        if (hosted !== nextHosted) {
+            hosted = nextHosted;
+            mounted.cancelGesture();
+            updateLauncher();
+        }
+        if (mounted.expanded && !mounted.composer?.isConnected) {
+            watchComposer();
+            if (mounted.composer) placeSoon();
+        }
+    });
+
+    function onViewportChange() {
+        placeSoon();
+        // WebKit can settle the visual viewport after the first keyboard/rotation resize.
+        clearTimeout(viewportTimer);
+        viewportTimer = setTimeout(placeSoon, 350);
+    }
+
+    function watchComposer() {
+        const composer = mounted.expanded
+            ? document.getElementById('send_form') || document.getElementById('send_textarea')
+            : null;
+        if (mounted.composer === composer) return;
+        resize?.disconnect();
+        mounted.composer = composer;
+        if (composer) resize?.observe(composer);
+    }
+
+    function cancelGesture() {
+        const capture = start?.drag;
+        const pointerId = start?.id;
+        start = null;
+        clickTarget = null;
+        clearTimeout(longPressTimer);
+        el.classList.remove('cad-dragging');
+        if (capture?.hasPointerCapture(pointerId)) capture.releasePointerCapture(pointerId);
+    }
+
+    mounted = {
+        el,
+        composer: null,
+        expanded: null,
+        cancelGesture,
+        watchComposer,
+        unmount() {
+            controller.abort();
+            mutation.disconnect();
+            resize?.disconnect();
+            cancelGesture();
+            clearIdleTimer();
+            clearTimeout(viewportTimer);
+            if (placeFrame !== null) cancelAnimationFrame(placeFrame);
+            placeFrame = null;
+            el.remove();
+            mounted = null;
+        },
+    };
+
+    mutation.observe(document.body, { childList: true, subtree: true });
+    mutation.observe(el, { attributes: true, attributeFilter: ['data-qd-proxy'] });
+    window.visualViewport?.addEventListener('resize', onViewportChange, options);
+    window.visualViewport?.addEventListener('scroll', onViewportChange, options);
+    window.addEventListener('resize', onViewportChange, options);
+    el.addEventListener('pointerenter', () => wakeLauncher(el), options);
+    el.addEventListener('focusin', () => wakeLauncher(el), options);
+    el.addEventListener('contextmenu', e => e.preventDefault(), options);
+
+    el.addEventListener('keydown', e => {
+        if (mounted.expanded || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        if (!e.repeat) host.open();
+    }, options);
+
+    // Run actions on click so a newly opened sheet cannot receive the pointer release.
+    el.addEventListener('click', e => {
+        const expanded = mounted.expanded;
+        const target = expanded ? e.target.closest('[data-cad-action]') : el;
+        e.stopPropagation();
+        if (!target || (e.detail !== 0 && target !== clickTarget)) return;
+        clickTarget = null;
+        wakeLauncher(el);
+        if (!expanded) {
+            host.open();
+            return;
+        }
+        runExpandAction(target.dataset.cadAction, {
+            ...host,
+            reset: () => resetLauncherPos(),
+        });
+    }, options);
+
+    el.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || e.isPrimary === false || start) return;
+        const expanded = mounted.expanded;
+        const target = expanded ? e.target.closest('[data-cad-action]') : el;
+        if (!target) return;
+        wakeLauncher(el);
+        clickTarget = null;
+        // Keep the composer focused on direct Beat/Deep taps. Native keyboard clicks still work.
+        if (expanded) e.preventDefault();
+        const drag = !hosted && (!expanded || target.dataset.cadAction === 'grip') ? target : null;
+        const { left, top } = el.getBoundingClientRect();
+        start = { x: e.clientX, y: e.clientY, left, top, id: e.pointerId, target, drag, moved: false, held: false };
+        if (!drag) return;
+        try { drag.setPointerCapture(e.pointerId); } catch { /* pointer is no longer active */ }
+        if (host.openLongPress) {
+            longPressTimer = setTimeout(() => {
+                if (!start || start.moved) return;
+                start.held = true;
+                host.openLongPress();
+            }, 480);
+        }
+    }, options);
+
+    window.addEventListener('pointermove', e => {
+        if (!start || start.id !== e.pointerId || start.held) return;
+        const dx = e.clientX - start.x;
+        const dy = e.clientY - start.y;
+        if (!start.moved && Math.hypot(dx, dy) < 6) return;
+        start.moved = true;
+        clearTimeout(longPressTimer);
+        if (!start.drag) return;
+        clearIdleTimer();
+        el.classList.remove('is-idle');
+        el.classList.add('cad-dragging');
+        const area = mounted.expanded ? expandArea(el) : visibleArea();
+        el.style.left = `${clamp(start.left + dx, area.x, area.x + Math.max(0, area.w - el.offsetWidth))}px`;
+        el.style.top = `${clamp(start.top + dy, area.y, area.y + Math.max(0, area.h - el.offsetHeight))}px`;
+    }, options);
+
+    window.addEventListener('pointerup', e => {
+        if (!start || start.id !== e.pointerId) return;
+        const { target, moved, held, drag, x: startX, y: startY } = start;
+        if (moved && drag) saveDrag(el, mounted.expanded);
+        cancelGesture();
+        const withinTap = Math.hypot(e.clientX - startX, e.clientY - startY) < 6;
+        const releaseTarget = hosted && !e.isTrusted ? e.target : document.elementFromPoint(e.clientX, e.clientY);
+        if (!moved && withinTap && !held && target.contains(releaseTarget)) {
+            clickTarget = target;
+        }
+        placeLauncher(el);
+        wakeLauncher(el);
+    }, options);
+
+    const cancelPointer = e => {
+        if (!start || start.id !== e.pointerId) return;
+        cancelGesture();
+        placeLauncher(el);
+        wakeLauncher(el);
+    };
+    window.addEventListener('pointercancel', cancelPointer, options);
+    el.addEventListener('lostpointercapture', cancelPointer, options);
 }
 
 export function renderLauncher() {
     if (!host) return;
-    let el = document.getElementById(ID);
     const visible = typeof host.isVisible === 'function' ? host.isVisible() : Boolean(host.settings().launcher);
     if (!visible) {
-        clearIdleTimer();
-        el?.remove();
+        mounted?.unmount();
         return;
     }
-    if (el) {
-        updateLauncher();
-        return;
+    if (!mounted?.el.isConnected) {
+        mounted?.unmount();
+        const el = document.createElement('div');
+        el.id = ID;
+        document.body.append(el);
+        bindLauncher(el);
     }
-
-    el = document.createElement('div');
-    el.id = ID;
-    el.className = 'cad-launch';
-    el.setAttribute('role', 'button');
-    el.tabIndex = 0;
-    el.innerHTML = [
-        '<i class="fa-solid fa-wave-square cad-launch-icon" aria-hidden="true"></i>',
-        '<span class="cad-launch-pill-label" hidden></span>',
-        '<span class="cad-launch-dot" aria-hidden="true" hidden></span>',
-        '<span class="cad-launch-badge" hidden></span>',
-    ].join('');
-    document.body.append(el);
-
-    el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            wakeLauncher(el);
-            host.open();
-        }
-    });
-    el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('pointerenter', () => wakeLauncher(el));
-    el.addEventListener('focus', () => wakeLauncher(el));
-
-    let start = null;
-    let moved = false;
-    let skipClick = false;
-    let longPressTimer = null;
-
-    // Open on click (never pointerup) so the same tap cannot fall through to the overlay backdrop.
-    el.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        wakeLauncher(el);
-        if (skipClick) {
-            skipClick = false;
-            return;
-        }
-        host.open();
-    });
-
-    el.addEventListener('pointerdown', e => {
-        wakeLauncher(el);
-        if (e.button !== 0 || el.closest('#qd_panel, #qd_arc')) return;
-        const r = el.getBoundingClientRect();
-        start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, id: e.pointerId };
-        moved = false;
-        skipClick = false;
-        clearTimeout(longPressTimer);
-        if (typeof host.openLongPress === 'function') {
-            longPressTimer = setTimeout(() => {
-                if (!start || moved) return;
-                start = null;
-                skipClick = true;
-                host.openLongPress();
-            }, 480);
-        }
-        try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    });
-
-    el.addEventListener('pointermove', e => {
-        if (!start || e.pointerId !== start.id) return;
-        const dx = e.clientX - start.x;
-        const dy = e.clientY - start.y;
-        if (!moved && Math.hypot(dx, dy) < 6) return;
-        moved = true;
-        clearTimeout(longPressTimer);
-        clearIdleTimer();
-        el.classList.remove('is-idle');
-        el.classList.add('cad-dragging');
-        const a = visibleArea();
-        el.style.left = `${clamp(start.left + dx, a.x, a.x + a.w - el.offsetWidth)}px`;
-        el.style.top = `${clamp(start.top + dy, a.y, a.y + a.h - el.offsetHeight)}px`;
-    });
-
-    const end = e => {
-        if (!start || e.pointerId !== start.id) return;
-        start = null;
-        clearTimeout(longPressTimer);
-        if (!moved) {
-            wakeLauncher(el);
-            return;
-        }
-        skipClick = true;
-        el.classList.remove('cad-dragging');
-        const { x: ox, y: oy, w: vw, h: vh } = visibleArea();
-        const b = el.getBoundingClientRect();
-        const r = {
-            left: b.left - ox,
-            top: b.top - oy,
-            right: b.right - ox,
-            bottom: b.bottom - oy,
-            width: b.width,
-            height: b.height,
-        };
-        const dist = { left: r.left, right: vw - r.right, top: r.top, bottom: vh - r.bottom };
-        const edge = Object.keys(dist).reduce((a, k) => (dist[k] < dist[a] ? k : a));
-        const flush = FLUSH_SHAPES.has(launcherLook(host.settings()).shape);
-        const m = flush ? 0 : 8;
-        host.settings().launcherPos = {
-            x: clamp((r.left - m) / Math.max(1, vw - r.width - 2 * m), 0, 1),
-            y: clamp((r.top - m) / Math.max(1, vh - r.height - 2 * m), 0, 1),
-            edge,
-        };
-        host.save();
-        placeLauncher(el);
-        wakeLauncher(el);
-    };
-
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-
-    applyContent(el);
-    placeLauncher(el);
-    wakeLauncher(el);
+    updateLauncher();
 }
 
 export function resetLauncherPos() {
     if (!host) return;
     const s = host.settings();
-    s.launcherPos = { ...LAUNCH_POS_DEFAULT };
-    s.launcher = true;
+    if (s.launcherMode === 'expand') delete s.expandPositions[s.expandLayout];
+    else {
+        s.launcherPos = { ...LAUNCH_POS_DEFAULT };
+        s.launcher = true;
+    }
     host.save();
     renderLauncher();
     placeLauncher();
