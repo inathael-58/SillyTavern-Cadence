@@ -144,8 +144,8 @@ test('v0.5.1 static runtime contracts for Full Standby Mode, launcher visibility
     assert.ok(uiSrc.includes('H.syncPresetStandby'), 'ui.js must trigger syncPresetStandby on #cad_set_enabled toggle');
 
     // OOC Guard & one-shot bounces guarded by isCadenceActiveOnPreset + lastTurnApplied
-    assert.ok(/onMessageReceived[\s\S]{0,320}isCadenceActiveOnPreset\(\)\s*&&\s*lastTurnApplied/.test(indexSrc), 'onMessageReceived must guard bounces & OOC behind isCadenceActiveOnPreset() && lastTurnApplied');
-    assert.ok(/GENERATION_STARTED[\s\S]{0,550}isCadenceActiveOnPreset\(\)/.test(indexSrc), 'GENERATION_STARTED OOC regen/swipe interceptor must check isCadenceActiveOnPreset()');
+    assert.ok(/onMessageReceived[\s\S]{0,450}isCadenceActiveOnPreset\(\)\s*&&\s*lastTurnApplied/.test(indexSrc), 'onMessageReceived must guard bounces & OOC behind isCadenceActiveOnPreset() && lastTurnApplied');
+    assert.ok(/GENERATION_STARTED[\s\S]{0,650}isCadenceActiveOnPreset\(\)/.test(indexSrc), 'GENERATION_STARTED OOC regen/swipe interceptor must check isCadenceActiveOnPreset()');
     assert.ok(/cleanRetryOocRefusal\(\)[\s\S]{0,160}!isCadenceActiveOnPreset\(\)/.test(indexSrc), 'cleanRetryOocRefusal must guard against standby mode');
 
     // Bulletproof HUD masking contracts

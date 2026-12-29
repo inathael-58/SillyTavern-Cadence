@@ -62,6 +62,7 @@ import {
 import {
     DEFAULT_HUD_THEME,
     HUD_THEMES,
+    sanitizeHudTheme,
 } from './hud-themes.js';
 import {
     detectIntimacySignal,
@@ -69,7 +70,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.23';
+export const VERSION = '0.5.24';
 export const INHERIT = 'inherit';
 
 /**
@@ -313,6 +314,13 @@ export const TOGGLE_DEFS = Object.freeze([
 export const TOGGLE_KEYS = Object.freeze(TOGGLE_DEFS.map(d => d.key));
 export const RHYTHM_TOGGLE_KEYS = Object.freeze(TOGGLE_KEYS.filter(k => k !== 'hudTheme'));
 
+export const EXPAND_LAYOUTS = Object.freeze(['bar', 'rail', 'pad']);
+export const EXPAND_RANGES = Object.freeze({
+    expandScale: Object.freeze({ min: 60, max: 130, step: 5, def: 100 }),
+    expandIconSize: Object.freeze({ min: 14, max: 28, step: 1, def: 18 }),
+    expandBlur: Object.freeze({ min: 0, max: 20, step: 2, def: 12 }),
+});
+
 /** 5 Beat Modes shown on floating launcher and Quick Beat Bar. */
 export const BEAT_MODES = Object.freeze([
     { id: 'auto', label: 'Auto', badge: '', title: 'เดินตามจังหวะเรื่องปกติ', icon: 'fa-wave-square', sticky: true },
@@ -422,6 +430,14 @@ export const DEFAULTS = Object.freeze({
     cueDefaultExpanded: false,   // false = collapsed by default (anti-spoiler), true = auto-expand
     cueTapMode: 'insert',        // 'insert' = insert into #send_textarea (default), 'send' = send immediately
     launcher: true,
+    launcherMode: 'compact',
+    expandLayout: 'bar',
+    expandScale: EXPAND_RANGES.expandScale.def,
+    expandIconSize: EXPAND_RANGES.expandIconSize.def,
+    expandShowLabels: true,
+    expandTheme: DEFAULT_HUD_THEME,
+    expandBlur: EXPAND_RANGES.expandBlur.def,
+    expandPositions: {},
     launcherSize: 44,            // integer 28..64 (px)
     launcherShape: 'circle',     // 'circle' | 'squircle' | 'pill' | 'drop' | 'edge-tab' | 'rail'
     launcherSurface: 'frosted',  // 'frosted' | 'matte' | 'ghost' | 'medallion'
@@ -695,6 +711,25 @@ function sanitizeLauncherShape(raw) {
     return VALID_LAUNCHER_SHAPES.has(s) ? s : DEFAULTS.launcherShape;
 }
 
+export function sanitizeExpandNumber(value, { min, max, step, def }) {
+    const num = typeof value === 'number' || (typeof value === 'string' && value.trim())
+        ? Number(value) : NaN;
+    return Number.isFinite(num) ? Math.min(max, Math.max(min, Math.round(num / step) * step)) : def;
+}
+
+function sanitizeExpandPositions(raw) {
+    const positions = {};
+    for (const layout of EXPAND_LAYOUTS) {
+        const pos = raw?.[layout];
+        if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) continue;
+        positions[layout] = {
+            x: Math.min(1, Math.max(0, pos.x)),
+            y: Math.min(1, Math.max(0, pos.y)),
+        };
+    }
+    return positions;
+}
+
 export function sanitizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const bots = {};
@@ -728,6 +763,14 @@ export function sanitizeSettings(raw) {
         cueDefaultExpanded: Boolean(src.cueDefaultExpanded),
         cueTapMode: src.cueTapMode === 'send' ? 'send' : 'insert',
         launcher: src.launcher !== false,
+        launcherMode: src.launcherMode === 'expand' ? 'expand' : DEFAULTS.launcherMode,
+        expandLayout: EXPAND_LAYOUTS.includes(src.expandLayout) ? src.expandLayout : DEFAULTS.expandLayout,
+        expandScale: sanitizeExpandNumber(src.expandScale, EXPAND_RANGES.expandScale),
+        expandIconSize: sanitizeExpandNumber(src.expandIconSize, EXPAND_RANGES.expandIconSize),
+        expandShowLabels: src.expandShowLabels !== false,
+        expandTheme: sanitizeHudTheme(src.expandTheme),
+        expandBlur: sanitizeExpandNumber(src.expandBlur, EXPAND_RANGES.expandBlur),
+        expandPositions: sanitizeExpandPositions(src.expandPositions),
         launcherSize: Number.isFinite(rawSize) ? Math.min(64, Math.max(28, Math.round(rawSize))) : DEFAULTS.launcherSize,
         launcherShape: sanitizeLauncherShape(src.launcherShape),
         launcherSurface: VALID_LAUNCHER_SURFACES.has(src.launcherSurface) ? src.launcherSurface : DEFAULTS.launcherSurface,

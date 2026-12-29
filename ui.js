@@ -8,6 +8,9 @@ import {
     TOGGLE_DEFS,
     RHYTHM_TOGGLE_KEYS,
     BEAT_MODES,
+    EXPAND_LAYOUTS,
+    EXPAND_RANGES,
+    sanitizeExpandNumber,
     STANDARD_TAGS,
     INHERIT,
     getToggleOptionDesc,
@@ -70,6 +73,10 @@ import {
     applyLauncherLook,
 } from './launcher.js';
 
+import {
+    mountExpandPanel, applyExpandAppearance, sizeExpandPanel, syncExpandState, runExpandAction,
+} from './launcher-expand.js';
+
 const SETTINGS_ID = 'cad_settings';
 const OVERLAY_ID = 'cad_overlay';
 const HUD_SHEET_ID = 'cad_hud';
@@ -102,6 +109,8 @@ let activeSubView = null; // null | 'preflight' | 'opposition' | 'launcher'
 let showPromptPreview = false;
 let worldClearConfirm = false;
 let launcherPreviewBeat = 'auto';
+let launcherPreviewDeep = false;
+let launcherPreviewResize = null;
 
 // Transient in-panel sub-view state
 let preflightState = {
@@ -1604,6 +1613,8 @@ export function openOverlay(tab, subView = null) {
 }
 
 export function closeOverlay() {
+    launcherPreviewResize?.disconnect();
+    launcherPreviewResize = null;
     const ov = document.getElementById(OVERLAY_ID);
     if (!ov || ov.classList.contains('cad-hidden')) return;
     preflightState.abortCtrl?.abort();
@@ -1687,7 +1698,7 @@ function renderOverlay() {
 
     if (subEl) {
         if (activeSubView === 'launcher') {
-            subEl.textContent = 'ปรับรูปทรง พื้นผิว สี และจุดสัญญาณแบบเห็นภาพจริง';
+            subEl.textContent = 'เลือกระหว่างปุ่มเดียวกับแผงคุมจังหวะพร้อมพรีวิว';
         } else if (inSub) {
             subEl.textContent = `${bot.name || 'ไม่มีบอท'} · ${activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้'}`;
         } else {
@@ -1742,6 +1753,8 @@ function renderOverlay() {
 
     const body = ov.querySelector('#cad_ov_body');
     if (!body) return;
+    launcherPreviewResize?.disconnect();
+    launcherPreviewResize = null;
 
     if (activeSubView === 'preflight') {
         renderPreflightSubView(body, { s, bot, botEntry, chatMeta });
@@ -1783,6 +1796,15 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
     const fgVal = s.launcherFgColor || '#f2efe9';
     let previewIdle = false;
 
+    const expandRange = (key, label) => {
+        const { min, max, step } = EXPAND_RANGES[key];
+        return `<div class="cad-range-row">
+            <label class="cad-label" for="cad_lc_${key}">${label}</label>
+            <input type="range" id="cad_lc_${key}" class="cad-range" min="${min}" max="${max}" step="${step}">
+            <output class="cad-range-val" for="cad_lc_${key}"></output>
+        </div>`;
+    };
+
     const badgeGlyphHtml = id => {
         if (id === 'dot') {
             return '<span class="cad-badge-glyph cad-badge-glyph-dot" aria-hidden="true"><span class="cad-bg-dot"></span></span>';
@@ -1818,14 +1840,18 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                             <span class="cad-launch-dot" aria-hidden="true" hidden></span>
                             <span class="cad-launch-badge" hidden></span>
                         </div>
+                        <div id="cad_expand_preview" hidden></div>
                     </div>
+                    <small class="cad-hint" id="cad_expand_size_hint" hidden></small>
                     <small class="cad-hint cad-launch-autoswitch-hint" id="cad_launch_autoswitch_hint" hidden></small>
                     <div class="cad-lp-beat-row" aria-label="ทดสอบสถานะ Beat">
+                        <div class="cad-lp-beat-row" id="cad_compact_preview_beats">
                         ${BEAT_MODES.map(m => `
                             <button type="button" class="cad-lp-beat-chip ${launcherPreviewBeat === m.id ? 'is-active' : ''}" data-cad-lp-beat="${esc(m.id)}">
                                 ${esc(m.badge || 'Auto')}
                             </button>
                         `).join('')}
+                        </div>
                         <button type="button" class="cad-lp-beat-chip cad-lp-idle-chip" id="cad_lp_idle_toggle">
                             <i class="fa-solid fa-moon" aria-hidden="true"></i> ลองดูตอนหรี่
                         </button>
@@ -1833,6 +1859,34 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                 </div>
             </div>
 
+            <div class="cad-card">
+                <label class="cad-label" for="cad_lc_mode">โหมดปุ่มลอย</label>
+                <select id="cad_lc_mode">
+                    <option value="compact">Compact · ปุ่มเดียว</option>
+                    <option value="expand">Expand · แผงคุมจังหวะ</option>
+                </select>
+            </div>
+
+            <div class="cad-card" id="cad_expand_settings" hidden>
+                <label class="cad-label" for="cad_lc_expand_layout">รูปแบบแผง</label>
+                <select id="cad_lc_expand_layout">
+                    ${EXPAND_LAYOUTS.map(layout => `<option value="${layout}">${layout[0].toUpperCase() + layout.slice(1)}</option>`).join('')}
+                </select>
+                ${expandRange('expandScale', 'ขนาดแผง')}
+                ${expandRange('expandIconSize', 'ขนาดไอคอน')}
+                <button type="button" class="menu_button cad-btn" id="cad_lc_expand_reset_size">คืนขนาดเดิม</button>
+                <label class="cad-check-row">
+                    <input type="checkbox" id="cad_lc_expand_labels">
+                    <span>แสดงชื่อใต้ไอคอน</span>
+                </label>
+                <label class="cad-label" for="cad_lc_expand_theme">ธีมแผง</label>
+                <select id="cad_lc_expand_theme">
+                    ${HUD_THEMES.map(theme => `<option value="${theme.id}">${esc(theme.label)}</option>`).join('')}
+                </select>
+                ${expandRange('expandBlur', 'เบลอพื้นหลัง')}
+            </div>
+
+            <div class="cad-stack" id="cad_compact_settings">
             <div class="cad-card">
                 <div class="cad-card-title"><i class="fa-solid fa-shapes" aria-hidden="true"></i> รูปทรงปุ่มลอย</div>
                 <div class="cad-tile-grid cad-tile-grid-3">
@@ -1901,10 +1955,6 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                     <input type="range" id="cad_lc_opacity" class="cad-range" min="${LAUNCH_OPACITY.min}" max="${LAUNCH_OPACITY.max}" step="1" value="${esc(s.launcherOpacity)}">
                     <span class="cad-range-val" id="cad_lc_opacity_val">${esc(s.launcherOpacity)}%</span>
                 </div>
-                <label class="cad-check-row">
-                    <input type="checkbox" id="cad_lc_idle_dim" ${s.launcherIdleDim ? 'checked' : ''}>
-                    <span>พักสายตาอัตโนมัติ (หรี่จางลงหลังไม่ได้แตะ 4 วินาที)</span>
-                </label>
             </div>
 
             <div class="cad-card">
@@ -1929,7 +1979,12 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                 <small class="cad-hint" id="cad_lc_auto_hint" ${isCustomColor ? 'hidden' : ''}>คำนวณสีตัดกับพื้นหลังอัตโนมัติตามธีม SillyTavern ที่ใช้อยู่</small>
             </div>
 
+            </div>
             <div class="cad-card">
+                <label class="cad-check-row">
+                    <input type="checkbox" id="cad_lc_idle_dim" ${s.launcherIdleDim ? 'checked' : ''}>
+                    <span>พักสายตาอัตโนมัติ (หรี่จางลงหลังไม่ได้แตะ 4 วินาที)</span>
+                </label>
                 <label class="cad-check-row">
                     <input type="checkbox" id="cad_lc_enabled" ${s.launcher ? 'checked' : ''}>
                     <span>แสดงปุ่มลอย Beat Mode</span>
@@ -1945,6 +2000,20 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
 
     const stageEl = container.querySelector('#cad_launch_stage');
     const previewEl = container.querySelector('#cad_launch_preview');
+    const panel = container.querySelector('#cad_expand_preview');
+    const expandHint = container.querySelector('#cad_expand_size_hint');
+    const modeSelect = container.querySelector('#cad_lc_mode');
+    const layoutSelect = container.querySelector('#cad_lc_expand_layout');
+    const themeSelect = container.querySelector('#cad_lc_expand_theme');
+    const labelsInput = container.querySelector('#cad_lc_expand_labels');
+    const expandSettings = container.querySelector('#cad_expand_settings');
+    const compactSettings = container.querySelector('#cad_compact_settings');
+    const compactBeats = container.querySelector('#cad_compact_preview_beats');
+    const expandInputs = Object.keys(EXPAND_RANGES).map(key => {
+        const input = container.querySelector(`#cad_lc_${key}`);
+        return { key, input, output: input.nextElementSibling, unit: key === 'expandScale' ? '%' : ' px' };
+    });
+    mountExpandPanel(panel, { preview: true });
     const summaryEl = container.querySelector('#cad_launch_summary');
     const autoSwitchHintEl = container.querySelector('#cad_launch_autoswitch_hint');
     const idleToggleBtn = container.querySelector('#cad_lp_idle_toggle');
@@ -1953,8 +2022,44 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
     const bgInput = container.querySelector('#cad_lc_bg_color');
     const fgInput = container.querySelector('#cad_lc_fg_color');
 
+    const syncExpandPreview = () => {
+        if (panel.hidden) return;
+        const st = H.getSettings();
+        applyExpandAppearance(panel, st);
+        const style = getComputedStyle(stageEl);
+        const width = stageEl.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const availableHeight = window.visualViewport?.height ?? window.innerHeight;
+        const icon = sizeExpandPanel(panel, st, width, Math.max(120, availableHeight * 0.55));
+        syncExpandState(panel, launcherPreviewBeat, launcherPreviewDeep);
+        panel.classList.toggle('is-idle', previewIdle);
+        const rect = panel.getBoundingClientRect();
+        summaryEl.textContent = `${st.expandScale}% · ไอคอน ${st.expandIconSize} px · ${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+        expandHint.textContent = icon < st.expandIconSize ? `พื้นที่จำกัด ไอคอนแสดงที่ ${icon} px` : '';
+        expandHint.hidden = !expandHint.textContent;
+    };
+
     const syncControlsInPlace = () => {
         const st = H.getSettings();
+        const expanded = st.launcherMode === 'expand';
+        modeSelect.value = st.launcherMode;
+        layoutSelect.value = st.expandLayout;
+        themeSelect.value = st.expandTheme;
+        labelsInput.checked = st.expandShowLabels;
+        expandSettings.hidden = panel.hidden = !expanded;
+        compactSettings.hidden = compactBeats.hidden = previewEl.hidden = expanded;
+        stageEl.dataset.expandPreview = expanded ? st.expandLayout : '';
+        for (const { key, input, output, unit } of expandInputs) {
+            input.value = st[key];
+            output.value = `${st[key]}${unit}`;
+        }
+        if (expanded) {
+            autoSwitchHintEl.hidden = true;
+            stageEl.classList.remove('is-edge-docked');
+            idleToggleBtn.classList.toggle('is-active', previewIdle);
+            syncExpandPreview();
+            return;
+        }
+        expandHint.hidden = true;
         const customMode = st.launcherColorMode === 'custom';
         const isEdgeFlush = st.launcherShape === 'edge-tab' || st.launcherShape === 'rail';
 
@@ -2015,6 +2120,41 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
     };
 
     syncControlsInPlace();
+    if (typeof ResizeObserver === 'function') {
+        launcherPreviewResize = new ResizeObserver(syncExpandPreview);
+        launcherPreviewResize.observe(stageEl);
+    }
+    panel.addEventListener('click', e => {
+        runExpandAction(e.target.closest('[data-cad-action]')?.dataset.cadAction, {
+            setBeatMode: value => { launcherPreviewBeat = value; },
+            getDeepThinkNext: () => launcherPreviewDeep,
+            setDeepThinkNext: value => { launcherPreviewDeep = value; },
+        });
+        syncExpandPreview();
+    });
+
+    for (const [key, input] of [
+        ['launcherMode', modeSelect], ['expandLayout', layoutSelect],
+        ['expandTheme', themeSelect], ['expandShowLabels', labelsInput],
+    ]) {
+        input.addEventListener('change', () => {
+            H.getSettings()[key] = input.type === 'checkbox' ? input.checked : input.value;
+            syncLive();
+        });
+    }
+    for (const { key, input } of expandInputs) {
+        input.addEventListener('input', () => {
+            H.getSettings()[key] = sanitizeExpandNumber(input.value, EXPAND_RANGES[key]);
+            syncLive(false);
+        });
+        input.addEventListener('change', () => H.saveSettings());
+    }
+    container.querySelector('#cad_lc_expand_reset_size').addEventListener('click', () => {
+        const st = H.getSettings();
+        st.expandScale = EXPAND_RANGES.expandScale.def;
+        st.expandIconSize = EXPAND_RANGES.expandIconSize.def;
+        syncLive();
+    });
 
     container.querySelectorAll('[data-cad-lp-beat]').forEach(btn => {
         btn.addEventListener('click', e => {
