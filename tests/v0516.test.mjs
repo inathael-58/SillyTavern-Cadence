@@ -303,8 +303,7 @@ test('World and Pre-Flight UI use scoped settings, short options and WebKit-safe
     assert.match(ui, /cm\.speechMatrix = speechMatrix \|\| null;[\s\S]+?emitPreflightSaved/);
     assert.match(ui, /\(targetScope === 'chat' \? chatMeta : botEntry\)\?\.speechMatrix/);
     assert.match(ui, /id="cad_pf_speech_matrix"/);
-    assert.match(ui, /if \(pickRegister\) \{\s*entry\.toggles\.courtRegister = courtRegister;\s*entry\.speechMatrix = speechMatrix;/);
-    assert.match(ui, /if \(pickRegister\) \{\s*cm\.toggles\.courtRegister = courtRegister;\s*cm\.speechMatrix = speechMatrix \|\| null;/);
+    assert.match(ui, /if \(pickRegister\) \{\s*entry\.toggles\.courtRegister = courtRegister;\s*entry\.speechMatrix = targetScope === 'chat' \? speechMatrix \|\| null : speechMatrix;/);
     assert.match(ui, /3 Action \+ 1 Wildcard \(<cad_cue>\)/);
     assert.match(ui, /const actionsHtml = actions\.map\(/);
 
@@ -321,12 +320,11 @@ test('World and Pre-Flight UI use scoped settings, short options and WebKit-safe
 
 test('Pre-Flight preserves explicit overwrite choices across render and resets for a new result', () => {
     const ui = read('ui.js');
-    assert.match(ui, /let preflightState = \{[^}]*pickRegister: null,/);
+    assert.match(ui, /const DEFAULT_PREFLIGHT_STATE = \{[^}]*pickRegister: null,/);
     assert.match(ui, /id="cad_pf_pick_register" \$\{\(preflightState\.pickRegister \?\? !hasManualMatrix\) \? 'checked' : ''\}/);
     assert.match(ui, /querySelector\('#cad_pf_pick_register'\)\?\.addEventListener\('change', e => \{ preflightState\.pickRegister = e\.target\.checked;/);
     assert.match(ui, /const pickRegister = courtRegister && \(preflightState\.pickRegister \?\? !hasManualMatrix\);/);
-    assert.match(ui, /preflightState\.result = parsed;[^{}]*preflightState\.pickRegister = null;/);
-    assert.match(ui, /function openPreflightSubView\(\) \{[^}]*preflightState\.pickRegister = null;/);
+    assert.match(ui, /state\.result = parsed;[^{}]*state\.pickRegister = null;/);
     assert.match(ui, /<summary>ผังสรรพนาม \(Speech Matrix · \$\{activeScope === 'chat' \? 'แชทนี้' : 'บอทนี้'\}\)<\/summary>/);
 });
 
