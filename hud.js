@@ -313,15 +313,14 @@ export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, s
  */
 export function extractHudRaw(text, { allowedKeys } = {}) {
     const visible = stripThinkingBlocks(text);
-    const re = /<hud>([\s\S]*?)(?:<\/hud>|$)/gi;
-    let last = null;
-    let match;
-    while ((match = re.exec(visible)) !== null) {
-        last = match[1];
-    }
-    if (last === null) return extractBareTrailingHud(text, { allowedKeys })?.body ?? null;
-    return last
-        .replace(/^\s*(?:```|~~~)[a-z]*\s*\n?/i, '')
+    const re = /(?:<|&lt;)hud\b[^>&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
+    let lastMatch = null;
+    for (const match of visible.matchAll(re)) lastMatch = match;
+    if (!lastMatch) return extractBareTrailingHud(text, { allowedKeys })?.body ?? null;
+
+    const body = /^&lt;hud/i.test(lastMatch[0]) ? decodeBasicHtmlEntities(lastMatch[1]) : lastMatch[1];
+    return body
+        .replace(/^\s*(?:```|~~~)[a-z0-9_-]*\s*\n?/i, '')
         .replace(/\n?\s*(?:```|~~~)\s*$/i, '')
         .trim();
 }
@@ -543,6 +542,7 @@ export function foldChatHudState(chat, schema) {
         scene: { loc: '', time: '', cast: { active: [], ambient: [], raw: '' }, pos: '' },
         vibe: { outfit: '', mood: '', dist: '', note: '' },
         rpg: { hp: null, mp: null, st: [], hand: '', inv: [], gold: null },
+        recordedRpgLists: { st: false, inv: false },
         custom: {},
         lastDiff: {
             hpDelta: 0,
@@ -605,11 +605,13 @@ export function foldChatHudState(chat, schema) {
         if (entries.st) {
             const foldedSt = foldListMetric(state.rpg.st, entries.st);
             state.rpg.st = foldedSt.items;
+            state.recordedRpgLists.st = true;
         }
         if (entries.hand) state.rpg.hand = entries.hand;
         if (entries.inv) {
             const foldedInv = foldListMetric(state.rpg.inv, entries.inv);
             state.rpg.inv = foldedInv.items;
+            state.recordedRpgLists.inv = true;
             turnDiff.invAdded = foldedInv.added;
             turnDiff.invRemoved = foldedInv.removed;
         }
@@ -652,7 +654,7 @@ export function buildHudZoneAInstruction(schema) {
 
     const lines = [
         '# Scene State Block (<hud>)',
-        '- At the very end of every visible reply (always OUTSIDE any thinking/reasoning tags, never inside story prose, and without markdown code fences), append one compact `<hud>...</hud>` block using plain `key: value` lines.',
+        '- On every visible reply (always OUTSIDE any thinking/reasoning tags, never inside story prose, and without markdown code fences), append one compact `<hud>...</hud>` block using plain `key: value` lines.',
         '- Never mention raw numbers or `<hud>` keys inside the narrative prose.',
     ];
 
@@ -670,14 +672,13 @@ export function buildHudZoneAInstruction(schema) {
         }
     }
 
-    const sceneKeys = HUD_MODULES.scene.keys.filter(key => schema.keys.includes(key));
-    const exampleKeys = sceneKeys.length >= 2 ? sceneKeys : schema.keys;
-    lines.push('- Wrap the state in its own tags even after another trailing block (such as character thoughts). Example:', buildHudExample(exampleKeys));
+    const cueOrder = schema.cueEnabled ? ' and before `<cad_cue>`' : '';
+    lines.push(`- Wrap the state in its own tags even after another trailing block (such as character thoughts)${cueOrder}. Example:`, buildHudExample(schema.keys));
     return lines.join('\n');
 }
 
 function buildHudExample(keys) {
-    return ['<hud>', ...keys.slice(0, 2).map(key => key + ': ...'), '</hud>'].join('\n');
+    return ['<hud>', ...keys.map(key => key + ': ...'), '</hud>'].join('\n');
 }
 
 /**
@@ -688,6 +689,11 @@ export function formatCurrentSceneState(folded, schema) {
     if (!schema?.enabled || !schema.keys.length) return '';
 
     const rows = [];
+    const recordedKeys = new Set();
+    const addRow = (key, value) => {
+        rows.push(`${key}: ${value}`);
+        recordedKeys.add(key);
+    };
     const order = Array.isArray(schema.order) && schema.order.length ? schema.order : DEFAULT_HUD_ORDER;
 
     if (folded?.hasData) {
@@ -698,47 +704,56 @@ export function formatCurrentSceneState(folded, schema) {
                     ...sc.cast.active,
                     ...sc.cast.ambient.map(n => `${n} (ambient)`),
                 ].join(', ');
-                if (sc.loc) rows.push(`loc: ${sc.loc}`);
-                if (sc.time) rows.push(`time: ${sc.time}`);
-                if (castStr) rows.push(`cast: ${castStr}`);
-                if (sc.pos) rows.push(`pos: ${sc.pos}`);
+                if (sc.loc) addRow('loc', sc.loc);
+                if (sc.time) addRow('time', sc.time);
+                if (castStr) addRow('cast', castStr);
+                if (sc.pos) addRow('pos', sc.pos);
             } else if (id === 'vibe' && schema.modules.includes('vibe')) {
                 const vb = folded.vibe;
-                if (vb.outfit) rows.push(`outfit: ${vb.outfit}`);
-                if (vb.mood) rows.push(`mood: ${vb.mood}`);
-                if (vb.dist) rows.push(`dist: ${vb.dist}`);
-                if (vb.note) rows.push(`note: ${vb.note}`);
+                if (vb.outfit) addRow('outfit', vb.outfit);
+                if (vb.mood) addRow('mood', vb.mood);
+                if (vb.dist) addRow('dist', vb.dist);
+                if (vb.note) addRow('note', vb.note);
             } else if (id === 'rpg' && schema.modules.includes('rpg')) {
                 const rp = folded.rpg;
-                if (rp.hp) rows.push(`hp: ${rp.hp.current}/${rp.hp.max}`);
-                if (rp.mp && (rp.mp.max > 0 || rp.mp.current > 0)) rows.push(`mp: ${rp.mp.current}/${rp.mp.max}`);
-                if (rp.st.length) rows.push(`st: ${rp.st.join(', ')}`);
-                if (rp.hand) rows.push(`hand: ${rp.hand}`);
-                if (rp.inv.length) rows.push(`inv: ${rp.inv.join(', ')}`);
-                if (rp.gold) rows.push(`gold: ${rp.gold.value}${rp.gold.unit ? ' ' + rp.gold.unit : ''}`);
+                if (rp.hp) addRow('hp', `${rp.hp.current}/${rp.hp.max}`);
+                if (rp.mp && (rp.mp.max > 0 || rp.mp.current > 0)) addRow('mp', `${rp.mp.current}/${rp.mp.max}`);
+                else if (rp.mp) recordedKeys.add('mp');
+                if (rp.st.length) addRow('st', rp.st.join(', '));
+                else if (folded.recordedRpgLists?.st) recordedKeys.add('st');
+                if (rp.hand) addRow('hand', rp.hand);
+                if (rp.inv.length) addRow('inv', rp.inv.join(', '));
+                else if (folded.recordedRpgLists?.inv) recordedKeys.add('inv');
+                if (rp.gold) addRow('gold', `${rp.gold.value}${rp.gold.unit ? ' ' + rp.gold.unit : ''}`);
             } else if (id === 'custom') {
                 for (const f of schema.customFields) {
                     const val = folded.custom?.[f.key];
                     if (!val) continue;
-                    if (f.type === 'bar') rows.push(`${f.key}: ${val.current}/${val.max}`);
-                    else if (f.type === 'counter') rows.push(`${f.key}: ${val.value}${val.unit ? ' ' + val.unit : ''}`);
-                    else if (f.type === 'list' && val.items?.length) rows.push(`${f.key}: ${val.items.join(', ')}`);
-                    else if (f.type === 'text' && val.text) rows.push(`${f.key}: ${val.text}`);
+                    if (f.type === 'bar') addRow(f.key, `${val.current}/${val.max}`);
+                    else if (f.type === 'counter') addRow(f.key, `${val.value}${val.unit ? ' ' + val.unit : ''}`);
+                    else if (f.type === 'list' && val.items?.length) addRow(f.key, val.items.join(', '));
+                    else if (f.type === 'list') recordedKeys.add(f.key);
+                    else if (f.type === 'text' && val.text) addRow(f.key, val.text);
                 }
             }
         }
     }
 
-    const keyList = schema.keys.join(', ');
-    if (rows.length) {
-        return `[Current Scene State]\n${rows.join('\n')}\n(Append updated <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
+    const directive = schema.cueEnabled
+        ? 'output updated <hud>...</hud> after any other trailing blocks and before <cad_cue>'
+        : 'append updated <hud>...</hud> at the end after any other trailing blocks';
+    const requirement = `(Required every reply outside reasoning: ${directive} using keys: ${schema.keys.join(', ')})`;
+    if (!rows.length) return `[Current Scene State]\n(No state recorded yet: establish the initial state.)\n${requirement}`;
+
+    const missingKeys = schema.keys.filter(key => !recordedKeys.has(key));
+    if (missingKeys.length) {
+        rows.push(`Missing keys to establish this turn: ${missingKeys.join(', ')}`);
     }
-    return `[Current Scene State]\n(No state recorded yet: establish and append <hud>...</hud> at the very end outside reasoning using keys: ${keyList})`;
+    return ['[Current Scene State]', ...rows, requirement].join('\n');
 }
 
 /**
- * Compact Zone C tail reminder countering long-context recency bias:
- * keeps <hud> lines wrapped in tags and keeps <cad_cue> appended last.
+ * Zone C tail contract requiring active blocks on every reply in output order.
  * Emits zero <hud> text when status keys are inactive or Auto-Yielded.
  */
 export function buildHudZoneCReminder(schema) {
@@ -747,14 +762,16 @@ export function buildHudZoneCReminder(schema) {
     const hasCue = Boolean(schema.cueEnabled);
     if (!hasStatusHud && !hasCue) return '';
 
-    const lines = ['[Output Format]'];
-    if (hasStatusHud) {
-        lines.push('Wrap updates after other trailing blocks. Never output bare key: value lines.', buildHudExample(schema.keys));
-    }
-    if (hasCue) {
-        lines.push("Last: <cad_cue>...</cad_cue> (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).");
-    }
-    return lines.join('\n');
+    const heading = '[Output Format]';
+    const cue = "Last: <cad_cue>...</cad_cue> (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).";
+    if (!hasStatusHud) return `${heading}\nRequired on EVERY reply after any other trailing blocks. ${cue}`;
+
+    const hud = 'Always output <hud>...</hud> with all active keys (never omit <hud>; never output bare key: value lines):';
+    const example = buildHudExample(schema.keys);
+    const placement = 'after any other trailing blocks (e.g. character thoughts)';
+    if (!hasCue) return `${heading}\nRequired on EVERY reply ${placement}. ${hud}\n${example}`;
+
+    return `${heading}\nRequired on EVERY reply, in exact order ${placement}:\n1. ${hud}\n${example}\n2. ${cue}`;
 }
 
 /**

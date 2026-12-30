@@ -23,7 +23,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 const builtinEngine = { detected: true, reason: 'TavernHelper / MVU' };
 const CUE_PATTERN = /Last: <cad_cue>\.\.\.<\/cad_cue> \(4 lines in the story's language: A\|Move\|Subtext x3, W\|Event\|Subtext x1\)\./;
 
-test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-dash formatting', () => {
+test('buildHudZoneCReminder enforces the full gating matrix and zero-em-dash formatting', () => {
     // Inactive / empty schemas emit nothing
     for (const inactive of [
         null,
@@ -44,7 +44,8 @@ test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-
     ]) {
         const reminder = buildHudZoneCReminder(schema);
         assert.match(reminder, /^\[Output Format\]\n/);
-        assert.match(reminder, /^<hud>\n[^:\n]+: \.\.\.\n[^:\n]+: \.\.\.\n<\/hud>$/m);
+        assert.match(reminder, /Required on EVERY reply/);
+        assert.ok(reminder.includes(['<hud>', ...schema.keys.map(key => `${key}: ...`), '</hud>'].join('\n')));
         assert.match(reminder, /never output bare key: value lines/i);
         assert.doesNotMatch(reminder, /<cad_cue>|A\|Move\|Subtext|W\|Event\|Subtext|\u2014/u);
     }
@@ -56,24 +57,24 @@ test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-
     });
     const cueOnlyReminder = buildHudZoneCReminder(cueOnly);
     assert.match(cueOnlyReminder, /^\[Output Format\]\n/);
+    assert.match(cueOnlyReminder, /Required on EVERY reply/);
     assert.match(cueOnlyReminder, CUE_PATTERN);
     assert.doesNotMatch(cueOnlyReminder, /hud|\[Current Scene State\]|\u2014/iu);
 
-    // Status HUD + Scene Cue (both rules, explicit ordering, compact length)
+    // Status HUD + Scene Cue (both rules in explicit order)
     const statusAndCue = resolveHudSchema({
         bundle: 'custom',
         customModules: { scene: true, vibe: true, rpg: false, cad_cue: true },
     });
     const bothReminder = buildHudZoneCReminder(statusAndCue);
     assert.match(bothReminder, /^\[Output Format\]\n/);
-    assert.match(bothReminder, /^<hud>\n[^:\n]+: \.\.\.\n[^:\n]+: \.\.\.\n<\/hud>$/m);
+    assert.match(bothReminder, /Required on EVERY reply, in exact order/);
+    assert.match(bothReminder, /^1\. Always output <hud>/m);
     assert.match(bothReminder, /never output bare key: value lines/i);
-    assert.match(bothReminder, /after other trailing blocks/);
-    assert.match(bothReminder, /<\/hud>\nLast: <cad_cue>/);
+    assert.match(bothReminder, /after any other trailing blocks/);
+    assert.match(bothReminder, /<\/hud>\n2\. Last: <cad_cue>/);
     assert.match(bothReminder, CUE_PATTERN);
     assert.doesNotMatch(bothReminder, /\u2014/u);
-    assert.equal(bothReminder.split('\n').length, 7);
-    assert.ok(bothReminder.length <= 300, `Expected compact reminder <= 300 chars, got ${bothReminder.length}`);
 });
 
 test('composeZoneC appends reminder at the tail, preserves Zone A cache, and sits after @D1 lorebooks', () => {

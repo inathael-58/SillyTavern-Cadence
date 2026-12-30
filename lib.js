@@ -70,7 +70,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.27';
+export const VERSION = '0.5.28';
 export const INHERIT = 'inherit';
 
 /**
