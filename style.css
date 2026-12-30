@@ -702,7 +702,9 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 
 /* Expand uses one panel-size glass layer. The fixed launcher root remains filter-free. */
 .cad-expand {
-    --cad-ex-surface: var(--cad-p-surface, #29282f);
+    --cad-ex-surface: var(--cad-p-surface2, #29282f);
+    --cad-expand-opacity: 65%;
+    --cad-ex-tint: var(--cad-expand-opacity);
     --cad-ex-fg: var(--cad-p-fg, #f5f1fa);
     --cad-ex-trim: var(--cad-p-line, #8e8998);
     --cad-ex-selected: var(--cad-p-accent-soft, #4b4160);
@@ -787,19 +789,12 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     box-shadow: 0 2px 8px rgb(0 0 0 / 23%);
 }
 
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+@supports (background: color-mix(in srgb, black 50%, transparent)) and
+    ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .cad-expand::before {
-        background: color-mix(in srgb, var(--cad-ex-surface) 89%, transparent);
+        background: color-mix(in srgb, var(--cad-ex-surface) var(--cad-ex-tint), transparent);
         -webkit-backdrop-filter: var(--cad-expand-filter, none);
         backdrop-filter: var(--cad-expand-filter, none);
-    }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-    .cad-expand::before {
-        background: var(--cad-ex-surface);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
     }
 }
 
@@ -811,21 +806,45 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     border-style: dashed;
 }
 
-#cad_launcher.cad-expand {
+/* Override Compact's higher-specificity idle opacity so glass still samples the backdrop. */
+#cad_launcher.cad-expand,
+#cad_launcher.cad-expand.is-idle:not(.cad-dragging) {
     opacity: 1;
+    transition: none;
+}
+
+#cad_launcher.cad-expand {
     scroll-padding: env(safe-area-inset-top) env(safe-area-inset-right)
         env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-#cad_launcher.cad-expand.is-idle:not(.cad-dragging),
-#cad_expand_preview.is-idle {
-    opacity: 0.76;
+.cad-expand.is-idle:not(.cad-dragging) {
+    --cad-ex-tint: calc(var(--cad-expand-opacity) * 0.7);
+}
+
+.cad-expand.is-idle:not(.cad-dragging) > button:not([aria-pressed="true"], :focus-visible) {
+    opacity: 0.82;
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    #cad_launcher.cad-expand.is-idle:not(.cad-dragging),
-    #cad_expand_preview.is-idle {
+    .cad-expand::before {
+        background: var(--cad-ex-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .cad-expand.is-idle:not(.cad-dragging) > button:not([aria-pressed="true"], :focus-visible) {
         opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.reduced-motion) .cad-expand::before {
+        transition: background-color 280ms ease-out;
+    }
+
+    body:not(.reduced-motion) .cad-expand > button {
+        transition: opacity 280ms ease-out;
     }
 }
 
@@ -1972,9 +1991,10 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 
 #cad_expand_preview {
     z-index: 3;
+    opacity: 1;
 }
 
-#cad_expand_preview :disabled {
+:where(#cad_expand_preview) > button:disabled {
     opacity: 1;
     cursor: default;
 }

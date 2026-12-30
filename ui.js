@@ -1917,6 +1917,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                     ${HUD_THEMES.map(theme => `<option value="${theme.id}">${esc(theme.label)}</option>`).join('')}
                 </select>
                 ${expandRange('expandBlur', 'เบลอพื้นหลัง')}
+                ${expandRange('expandOpacity', 'ความทึบพื้นหลัง')}
             </div>
 
             <div class="cad-stack" id="cad_compact_settings">
@@ -2044,7 +2045,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
     const compactBeats = container.querySelector('#cad_compact_preview_beats');
     const expandInputs = Object.keys(EXPAND_RANGES).map(key => {
         const input = container.querySelector(`#cad_lc_${key}`);
-        return { key, input, output: input.nextElementSibling, unit: key === 'expandScale' ? '%' : ' px' };
+        return { key, input, output: input.nextElementSibling, unit: ['expandScale', 'expandOpacity'].includes(key) ? '%' : ' px' };
     });
     mountExpandPanel(panel, { preview: true });
     const summaryEl = container.querySelector('#cad_launch_summary');
