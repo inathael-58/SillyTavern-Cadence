@@ -468,7 +468,6 @@ test('save controls allow narrow wrapping and release metadata agrees', () => {
     assert.match(css, /\.cad-save-actions > \.cad-btn \{[^}]*min-width: 0;[^}]*max-width: 100%;[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
     assert.match(css, /\.cad-save-actions > \.cad-btn > span \{[^}]*min-width: 0;/);
     assert.doesNotMatch(read('ui.js'), /window\s*\.\s*confirm\s*\(/);
-    assert.equal(VERSION, '0.5.26');
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, VERSION);
     assert.ok(read('AGENTS.md').includes(`version **${VERSION}**`));
     assert.equal(read('README.md').split('\n')[0], `# Cadence v${VERSION}`);

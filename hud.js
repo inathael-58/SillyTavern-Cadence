@@ -29,6 +29,8 @@ export const HUD_MODULES = Object.freeze({
     }),
 });
 
+const BUILTIN_HUD_KEYS = Object.values(HUD_MODULES).flatMap(module => module.keys);
+
 export const CUSTOM_FIELD_TYPES = Object.freeze(['bar', 'counter', 'list', 'text']);
 
 const KEY_ALIASES = Object.freeze({
@@ -204,11 +206,112 @@ export function stripThinkingBlocks(text) {
     return String(text ?? '').replace(THINK_BLOCK_RE, '');
 }
 
+const HUD_TAG_RE = /(?:<|&lt;)\/?hud\b[^>&]*(?:>|&gt;)/i;
+const CUE_BLOCK_RE = /(?:<|&lt;)cad_cue\b[^>&]*(?:>|&gt;)([\s\S]*?)((?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
+const PARTIAL_CUE_TAIL_RE = /(?:^|\n)[ \t]*(?:(?:```|~~~)[a-z0-9_-]*[ \t]*\r?\n)?[ \t]*(?:<|&lt;)c(?:a(?:d(?:_(?:c(?:u(?:e)?)?)?)?)?)?$/i;
+const FENCE_LINE_RE = /^[ \t]*(```|~~~)([a-z0-9_-]*)[ \t]*\r?$/gim;
+const CLOSING_FENCE_TAIL_RE = /(?:^|(?<=\n))[ \t]*(```|~~~)[ \t]*$/;
+const HUD_PAIR_RE = /^(\*{1,2})?([a-zA-Z0-9_ -]{1,24})(?:\1\s*[:：]|\s*[:：]\1)\s*([\s\S]*)$/;
+// Split before a new key, leaving literal pipes in values intact.
+const HUD_PIPE_SPLIT_RE = /\s*\|\s*(?=\*{0,2}[a-zA-Z0-9_\u0E00-\u0E7F -]{1,24}\*{0,2}\s*[:：])/;
+
+function findTrailingOpeningFence(text) {
+    const tail = text.trimEnd();
+    if (!/(?:^|\n)[ \t]*(?:```|~~~)[a-z0-9_-]*[ \t]*$/i.test(tail)) return null;
+
+    let open = null;
+    for (const fence of tail.matchAll(FENCE_LINE_RE)) {
+        if (!open) open = fence;
+        else if (open[1] === fence[1] && !fence[2]) open = null;
+    }
+    return open && open.index + open[0].length === tail.length ? open : null;
+}
+
+function canonicalHudKey(key) {
+    const normalized = key.trim().toLowerCase().replace(/\s+/g, '_');
+    return Object.hasOwn(KEY_ALIASES, normalized) ? KEY_ALIASES[normalized] : normalized;
+}
+
+/**
+ * Finds an unwrapped HUD suffix outside reasoning. The body offsets refer to the
+ * original text. Optional strip offsets also include a matching pair of fences.
+ */
+export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, streaming = false } = {}) {
+    if (!Array.isArray(allowedKeys) || !allowedKeys.length) return null;
+    const raw = String(text ?? '');
+    // Blank reasoning at the same offsets so consumers can slice the original message.
+    const visible = raw.replace(THINK_BLOCK_RE, block => block.replace(/[^\r\n]/g, ' '));
+    if (HUD_TAG_RE.test(visible)) return null;
+
+    const allowed = new Set(allowedKeys.map(canonicalHudKey));
+    const keyNames = [...allowed, ...Object.keys(KEY_ALIASES).filter(alias => allowed.has(KEY_ALIASES[alias]))];
+    let tail = visible.trimEnd();
+    if (streaming) tail = tail.replace(PARTIAL_CUE_TAIL_RE, '').trimEnd();
+
+    const cueTail = tail.replace(CLOSING_FENCE_TAIL_RE, '').trimEnd();
+    const lastCue = [...cueTail.matchAll(CUE_BLOCK_RE)].at(-1);
+    if (lastCue && lastCue.index + lastCue[0].length === cueTail.length) {
+        if (!lastCue[2] && !streaming) return null;
+        tail = tail.slice(0, lastCue.index).trimEnd();
+        const cueFence = findTrailingOpeningFence(tail);
+        if (cueFence) tail = tail.slice(0, cueFence.index).trimEnd();
+    }
+
+    const fenceEnd = tail.length;
+    const closingFence = tail.match(CLOSING_FENCE_TAIL_RE);
+    if (closingFence) tail = tail.slice(0, closingFence.index).trimEnd();
+    if (!tail) return null;
+
+    const endIndex = tail.length;
+    let startIndex = endIndex;
+    const distinctKeys = new Set();
+    const lines = [];
+    let hasPartialKey = false;
+    let lineEnd = endIndex;
+
+    while (lineEnd > 0) {
+        const lineStart = tail.lastIndexOf('\n', lineEnd - 1) + 1;
+        const line = tail.slice(lineStart, lineEnd).trim();
+        if (!line || line !== raw.slice(lineStart, lineEnd).trim() || /(?:<|&lt;)\//i.test(line)) break;
+
+        const isStreamingTail = streaming && !lines.length;
+        const parts = line.split(HUD_PIPE_SPLIT_RE);
+        const keys = parts.map((part, index) => {
+            const match = part.trim().match(HUD_PAIR_RE);
+            if (!match || (!match[3].trim() && !(isStreamingTail && index === parts.length - 1))) return null;
+            const key = canonicalHudKey(match[2]);
+            return allowed.has(key) ? key : null;
+        });
+        if (keys.every(key => key !== null)) {
+            keys.forEach(key => distinctKeys.add(key));
+        } else {
+            const prefix = line.replace(/^\*{1,2}|\*{1,2}$/g, '').toLowerCase();
+            if (!isStreamingTail || !prefix || !keyNames.some(key => key.startsWith(prefix))) break;
+            hasPartialKey = true;
+        }
+
+        lines.push(line);
+        startIndex = lineStart;
+        lineEnd = lineStart - 1;
+    }
+
+    if (distinctKeys.size < 2 || (hasPartialKey && lines.length < 3)) return null;
+    const result = { body: raw.slice(startIndex, endIndex).trim(), lines: lines.reverse(), startIndex, endIndex };
+    if (closingFence && !raw.slice(endIndex, closingFence.index).trim()) {
+        const openingFence = findTrailingOpeningFence(raw.slice(0, startIndex));
+        if (openingFence?.[1] === closingFence[1]) {
+            result.stripStartIndex = openingFence.index;
+            result.stripEndIndex = fenceEnd;
+        }
+    }
+    return result;
+}
+
 /**
  * Extracts the inner body of the LAST <hud>...</hud> block outside thinking tags.
- * Tolerates unclosed <hud> at EOF and strips surrounding markdown code fences.
+ * Tolerates unclosed tags and uses a validated bare suffix when the wrapper is absent.
  */
-export function extractHudRaw(text) {
+export function extractHudRaw(text, { allowedKeys } = {}) {
     const visible = stripThinkingBlocks(text);
     const re = /<hud>([\s\S]*?)(?:<\/hud>|$)/gi;
     let last = null;
@@ -216,7 +319,7 @@ export function extractHudRaw(text) {
     while ((match = re.exec(visible)) !== null) {
         last = match[1];
     }
-    if (last === null) return null;
+    if (last === null) return extractBareTrailingHud(text, { allowedKeys })?.body ?? null;
     return last
         .replace(/^\s*(?:```|~~~)[a-z]*\s*\n?/i, '')
         .replace(/\n?\s*(?:```|~~~)\s*$/i, '')
@@ -237,8 +340,7 @@ export function parseHudEntries(raw) {
     for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) continue;
-        // Split on `|` only when followed by a key: value segment
-        const parts = trimmed.split(/\s*\|\s*(?=[a-zA-Z0-9_\u0E00-\u0E7F -]{1,24}\s*[:：])/);
+        const parts = trimmed.split(HUD_PIPE_SPLIT_RE);
         for (const p of parts) {
             const s = p.trim();
             if (s) chunks.push(s);
@@ -247,11 +349,10 @@ export function parseHudEntries(raw) {
 
     let lastKey = null;
     for (const chunk of chunks) {
-        const m = chunk.match(/^([a-zA-Z0-9_ -]{1,24})\s*[:：]\s*([\s\S]*)$/);
+        const m = chunk.match(HUD_PAIR_RE);
         if (m) {
-            const rawKey = m[1].trim().toLowerCase().replace(/\s+/g, '_');
-            const key = KEY_ALIASES[rawKey] || rawKey;
-            const val = m[2].trim();
+            const key = canonicalHudKey(m[2]);
+            const val = m[3].trim();
             out[key] = val;
             lastKey = key;
         } else if (lastKey) {
@@ -459,8 +560,8 @@ export function foldChatHudState(chat, schema) {
 
     for (let i = 0; i < chat.length; i++) {
         const msg = chat[i];
-        if (!msg || msg.is_user || msg.is_system) continue;
-        const raw = extractHudRaw(msg.mes);
+        if (!msg || msg.is_user || msg.is_system || (msg.role && msg.role !== 'assistant')) continue;
+        const raw = extractHudRaw(msg.mes, { allowedKeys: schema?.keys });
         if (!raw) continue;
 
         const entries = parseHudEntries(raw);
@@ -569,7 +670,14 @@ export function buildHudZoneAInstruction(schema) {
         }
     }
 
+    const sceneKeys = HUD_MODULES.scene.keys.filter(key => schema.keys.includes(key));
+    const exampleKeys = sceneKeys.length >= 2 ? sceneKeys : schema.keys;
+    lines.push('- Wrap the state in its own tags even after another trailing block (such as character thoughts). Example:', buildHudExample(exampleKeys));
     return lines.join('\n');
+}
+
+function buildHudExample(keys) {
+    return ['<hud>', ...keys.slice(0, 2).map(key => key + ': ...'), '</hud>'].join('\n');
 }
 
 /**
@@ -641,11 +749,10 @@ export function buildHudZoneCReminder(schema) {
 
     const lines = ['[Output Format]'];
     if (hasStatusHud) {
-        lines.push('- Wrap updated state lines in <hud>...</hud> tags; never output bare key: value lines.');
+        lines.push('Wrap updates after other trailing blocks. Never output bare key: value lines.', buildHudExample(schema.keys));
     }
     if (hasCue) {
-        const afterClause = hasStatusHud ? 'after <hud> and any trailing blocks' : 'after any trailing blocks';
-        lines.push(`- Append <cad_cue>...</cad_cue> as the very last block ${afterClause} (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).`);
+        lines.push("Last: <cad_cue>...</cad_cue> (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).");
     }
     return lines.join('\n');
 }
@@ -662,12 +769,11 @@ export function maskHudTextForDisplay(text, { streaming = false } = {}) {
 /**
  * Extracts non-empty lines from the LAST <hud> and/or <cad_cue> block in raw message text (outside thinking tags).
  * Supports both closed and unclosed blocks at EOF (normal or HTML-escaped) so DOMPurify-unwrapped lines are masked.
- * Returns `null` when neither block exists so DOM masking never guesses on normal prose.
+ * Also accepts a validated bare HUD suffix when bareHudKeys is configured.
  */
-export function extractHudMaskLines(rawText, { streaming = false } = {}) {
+export function extractHudMaskLines(rawText, { streaming = false, bareHudKeys = null } = {}) {
     const visible = stripThinkingBlocks(rawText);
     const hudRe = /(?:<|&lt;)hud\b[^>\&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
-    const cueRe = /(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
 
     let lastHud = null;
     let match;
@@ -675,10 +781,13 @@ export function extractHudMaskLines(rawText, { streaming = false } = {}) {
         lastHud = match[1];
     }
     let lastCue = null;
-    while ((match = cueRe.exec(visible)) !== null) {
-        lastCue = match[1];
+    for (const cue of visible.matchAll(CUE_BLOCK_RE)) {
+        lastCue = cue[1];
     }
-    if (lastHud === null && lastCue === null) return null;
+    const bare = lastHud === null && Array.isArray(bareHudKeys) && bareHudKeys.length
+        ? extractBareTrailingHud(rawText, { allowedKeys: bareHudKeys, streaming })
+        : null;
+    if (lastHud === null && lastCue === null && !bare) return null;
 
     const out = [];
     const seen = new Set();
@@ -713,8 +822,12 @@ export function extractHudMaskLines(rawText, { streaming = false } = {}) {
         }
     };
 
+    if (bare) bare.lines.forEach(pushUnique);
     collectBlock(lastHud, { isCue: false });
     collectBlock(lastCue, { isCue: true });
+    for (const line of bare?.lines ?? []) {
+        if (line.includes('|')) line.split(HUD_PIPE_SPLIT_RE).forEach(pushUnique);
+    }
 
     return out;
 }
@@ -778,16 +891,34 @@ export function isDomTextPartOfHud(domText, rawHudLines, { streaming = false } =
  * Cache-Safe API Strip: strips <hud>...</hud> and <cad_cue>...</cad_cue> from ALL chat history
  * messages in the API payload (keeping [Scene Cue: ...] intact for the model) so Zone B prefix
  * stays byte-identical across turns and avoids Choice Bleed.
- * Must run BEFORE Zone A / Zone C sentinel replacement.
+ * Optionally strips bare HUD from assistant history. Run before Zone A / Zone C sentinel replacement.
  */
-export function stripHudFromPromptMessages(messages) {
+export function stripHudFromPromptMessages(messages, { bareHudKeys = null } = {}) {
     if (!Array.isArray(messages)) return { strippedCount: 0 };
     let strippedCount = 0;
 
     for (const msg of messages) {
         if (typeof msg?.content !== 'string') continue;
-        if (!/(?:<|&lt;)(?:hud|cad_cue)\b/i.test(msg.content)) continue;
-        const cleaned = msg.content.replace(HUD_FINAL_HIDE_RE, '').trimEnd();
+        const stripBare = msg.role === 'assistant' && Array.isArray(bareHudKeys) && bareHudKeys.length > 0;
+        let cleaned = msg.content;
+        if (/(?:<|&lt;)(?:hud|cad_cue)\b/i.test(cleaned)) {
+            // A cue match can consume the closing fence of the bare HUD just above it.
+            // Keep that fence until the bare strip can remove the whole pair.
+            const fenceEnd = stripBare ? extractBareTrailingHud(cleaned, { allowedKeys: bareHudKeys })?.stripEndIndex : null;
+            cleaned = cleaned.replace(HUD_FINAL_HIDE_RE, (block, offset) => {
+                if (fenceEnd && offset < fenceEnd && offset + block.length > fenceEnd) {
+                    return block.slice(0, fenceEnd - offset);
+                }
+                return '';
+            }).trimEnd();
+        }
+        if (stripBare) {
+            const bare = extractBareTrailingHud(cleaned, { allowedKeys: bareHudKeys });
+            if (bare) {
+                const { startIndex, endIndex, stripStartIndex = startIndex, stripEndIndex = endIndex } = bare;
+                cleaned = (cleaned.slice(0, stripStartIndex).trimEnd() + cleaned.slice(stripEndIndex)).trimEnd();
+            }
+        }
         if (cleaned !== msg.content) {
             msg.content = cleaned;
             strippedCount++;
@@ -1017,7 +1148,7 @@ export function createChatSurfaceHudParticipant({
         if (typeof shouldSkip === 'function' && shouldSkip(mesid, payload)) return;
         const rawText = typeof getRawText === 'function' ? String(getRawText(mesid, payload) ?? '') : '';
         if (typeof maskElement === 'function') {
-            maskElement(content, { streaming: false, rawText });
+            maskElement(content, { streaming: false, rawText }, payload);
         }
     };
 

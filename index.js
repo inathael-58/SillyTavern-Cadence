@@ -502,7 +502,7 @@ async function cleanRetryOocRefusal() {
     }
 }
 
-function getCurrentResolved() {
+function getCurrentResolved({ includeHudState = true } = {}) {
     const s = getSettings();
     const bot = currentBotInfo();
     const botEntry = getBotEntry(bot.key, { create: false });
@@ -525,8 +525,8 @@ function getCurrentResolved() {
         resolved,
         builtinEngine,
     });
-    const hudState = foldChatHudState(chat, hud.schema);
-    const sceneCues = hud.schema.cueEnabled
+    const hudState = includeHudState ? foldChatHudState(chat, hud.schema) : null;
+    const sceneCues = includeHudState && hud.schema.cueEnabled
         ? extractLatestSceneCues(chat, { isGenerating })
         : { actions: [], wildcard: null, closed: false, hasTag: false, count: 0, messageIndex: -1 };
     const ouroborosTiming = checkOuroborosTiming(ctx().chatMetadata);
@@ -987,7 +987,13 @@ function closeTagStripRegex(tag) {
         : /^[\s\S]*?(?:<|&lt;)\/hud(?:>|&gt;)(?:\s*(?:```|~~~))?/i;
 }
 
-function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
+function getActiveBareHudKeys() {
+    if (!isCadenceActiveOnPreset()) return null;
+    const { hud } = getCurrentResolved({ includeHudState: false });
+    return hud.schema.enabled && hud.schema.keys.length ? hud.schema.keys : null;
+}
+
+function maskHudInElement(mesTextEl, { streaming = false, rawText = '', bareHudKeys = null } = {}) {
     if (!mesTextEl) return;
 
     // Step 1: Hide literal <hud> / <cad_cue> elements if present
@@ -1041,7 +1047,7 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
     }
 
     // Step 4: Raw-guided DOMPurify-unwrapped mask (ST's DOMPurify strips <hud></hud> tags, leaving inner lines as plain <p>/<br>)
-    const rawHudLines = rawText ? extractHudMaskLines(rawText, { streaming }) : null;
+    const rawHudLines = rawText ? extractHudMaskLines(rawText, { streaming, bareHudKeys }) : null;
     if (!rawHudLines || !rawHudLines.length) return;
 
     const directChildren = [...mesTextEl.children];
@@ -1301,12 +1307,15 @@ function resolveRawTextForElement(mesTextEl, { streaming = false, isLast = false
     return '';
 }
 
-function maskHudElementSync(el, { streaming = false, rawText = '' } = {}) {
+function maskHudElementSync(el, { streaming = false, rawText = '', bareHudKeys = getActiveBareHudKeys(), mesid } = {}) {
     if (!el) return;
     const target = el.classList?.contains?.('mes_text')
         ? el
         : (el.querySelector?.('.mes_text') || el);
-    maskHudInElement(target, { streaming, rawText });
+    const id = mesid ?? target.closest?.('.mes')?.getAttribute?.('mesid');
+    const message = id != null && id !== '' ? ctx().chat?.[Number(id)] : null;
+    const isNonAssistant = message?.is_system || message?.is_user || (message?.role && message.role !== 'assistant');
+    maskHudInElement(target, { streaming, rawText, bareHudKeys: isNonAssistant ? null : bareHudKeys });
 }
 
 function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
@@ -1315,20 +1324,21 @@ function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
     if (!chatRoot) return;
     const all = chatRoot.querySelectorAll('.mes:not([is_user="true"]) .mes_text');
     if (!all.length) return;
+    const bareHudKeys = getActiveBareHudKeys();
     isMaskingDom = true;
     try {
         if (onlyLast) {
             const last = all[all.length - 1];
             if (last) {
                 const rawText = resolveRawTextForElement(last, { streaming, isLast: true });
-                maskHudElementSync(last, { streaming, rawText });
+                maskHudElementSync(last, { streaming, rawText, bareHudKeys });
             }
             return;
         }
         const lastIdx = all.length - 1;
         all.forEach((el, idx) => {
             const rawText = resolveRawTextForElement(el, { streaming, isLast: idx === lastIdx });
-            maskHudElementSync(el, { streaming, rawText });
+            maskHudElementSync(el, { streaming, rawText, bareHudKeys });
         });
     } finally {
         isMaskingDom = false;
@@ -1378,7 +1388,7 @@ function ensureChatSurfaceParticipant() {
         win: globalThis,
         shouldSkip: isUserMessageByMesId,
         getRawText: resolveRawTextByMesId,
-        maskElement: (content, opts) => {
+        maskElement: (content, opts, payload) => {
             // Strictly synchronous per TauriTavern ChatSurface v1 contract
             const prevMasking = isMaskingDom;
             isMaskingDom = true;
@@ -1386,6 +1396,8 @@ function ensureChatSurfaceParticipant() {
                 maskHudElementSync(content, {
                     streaming: false,
                     rawText: opts?.rawText || '',
+                    mesid: payload?.mesid,
+                    bareHudKeys: payload?.isSystem ? null : getActiveBareHudKeys(),
                 });
             } finally {
                 isMaskingDom = prevMasking;
@@ -1594,6 +1606,8 @@ function onChatCompletionPromptReady(data) {
         });
 
         const presetInfo = getPresetStatus();
+        const bareHudKeys = shouldCadenceBeActive({ enabled: s.enabled, presetStatus: presetInfo })
+            && hud.schema.enabled && hud.schema.keys.length ? hud.schema.keys : null;
 
         if (isImpersonate) {
             const zoneC = composeZoneC(resolved, {
@@ -1604,6 +1618,7 @@ function onChatCompletionPromptReady(data) {
                 zoneA,
                 zoneC,
                 stripHud: true,
+                bareHudKeys,
                 allowPresetFallback: presetInfo.hasCadencePreset,
                 fallbackZoneA: presetInfo.zoneAEnabled,
                 fallbackZoneC: presetInfo.zoneCEnabled,
@@ -1745,6 +1760,7 @@ function onChatCompletionPromptReady(data) {
             zoneA,
             zoneC,
             stripHud: true,
+            bareHudKeys,
             allowPresetFallback: presetInfo.hasCadencePreset,
             fallbackZoneA: presetInfo.zoneAEnabled,
             fallbackZoneC: presetInfo.zoneCEnabled,
