@@ -239,7 +239,8 @@ test('Zone B strips bare state only from assistant strings and still strips expl
 
 test('Zone A and Zone C illustrate active keys with literal tags and preserve gating', () => {
     const rpg = hud.resolveHudSchema({ bundle: 'custom', customModules: { scene: false, rpg: true } });
-    for (const [schema, example] of [[scene, 'loc: ...\ntime: ...'], [rpg, 'hp: ...\nmp: ...']]) {
+    for (const schema of [scene, rpg]) {
+        const example = schema.keys.map(key => `${key}: ...`).join('\n');
         const zoneA = hud.buildHudZoneAInstruction(schema);
         const zoneC = hud.buildHudZoneCReminder(schema);
         for (const prompt of [zoneA, zoneC]) {
@@ -247,7 +248,7 @@ test('Zone A and Zone C illustrate active keys with literal tags and preserve ga
             assert.doesNotMatch(prompt, /\u2014/u);
         }
         assert.match(zoneA, /after another trailing block/);
-        assert.match(zoneC, /^\[Output Format\]\n.*after other trailing blocks/);
+        assert.match(zoneC, /^\[Output Format\]\n.*after any other trailing blocks/);
     }
     const resolved = resolveEffectiveConfig({ global: { hudBundle: 'custom' } });
     const yielded = resolveEffectiveHud({
@@ -349,10 +350,9 @@ test('the DOM mask and synchronous ChatSurface participant gate bare HUD by pres
     assert.match(indexFunction('onChatCompletionPromptReady'), /applyCadenceToPromptMessages\(data\.chat, \{[\s\S]*?\bbareHudKeys,/);
 });
 
-test('release metadata uses version 0.5.27', () => {
-    assert.equal(VERSION, '0.5.27');
+test('release metadata matches VERSION', () => {
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, VERSION);
-    assert.ok(read('AGENTS.md').includes('version **0.5.27**'));
-    assert.ok(read('AGENTS.md').includes('version: "0.5.27"'));
-    assert.equal(read('README.md').split('\n')[0], '# Cadence v0.5.27');
+    assert.ok(read('AGENTS.md').includes(`version **${VERSION}**`));
+    assert.ok(read('AGENTS.md').includes(`version: "${VERSION}"`));
+    assert.equal(read('README.md').split('\n')[0], `# Cadence v${VERSION}`);
 });

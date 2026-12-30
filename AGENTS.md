@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.27** · default branch `main` · handoff updated 2026-12-29.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.28** · default branch `main` · handoff updated 2026-12-30.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -29,7 +29,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` contains the ST extension manifest (`version: "0.5.27"`, `hooks.activate: "activate"`).
+- `manifest.json` contains the ST extension manifest (`version: "0.5.28"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
@@ -77,6 +77,8 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 - Never use `window.confirm()`, `window.prompt()`, or native `<dialog>`.
 
 ## Latest changes (newest first)
+
+- 2026-12-30 Require all active HUD keys on every reply and place the Scene Cue last (#76). Show missing enabled keys in the scene snapshot and fold attributed or HTML-escaped HUD blocks (0.5.28).
 
 - 2026-12-30 Add literal HUD examples to Zone A and Zone C and recover trailing unwrapped HUD in state folding, DOM masking, and assistant prompt history (#69). Bare masking and stripping use the active HUD schema and pause in Full Standby and Auto-Yield (0.5.27).
 
