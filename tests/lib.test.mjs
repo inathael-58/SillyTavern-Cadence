@@ -21,7 +21,7 @@ import {
     STANDARD_TAGS,
     collectBotTagNames,
 } from '../lib.js';
-import { SENTINEL_A, SENTINEL_C, PROVIDER_SAMPLING, buildProviderPreset } from '../prompts.js';
+import { SENTINEL_A, SENTINEL_C, PROVIDER_SAMPLING, MODEL_ADAPTERS, buildProviderPreset } from '../prompts.js';
 
 test('detectModelProfile handles all 5 families, provider prefixes, and Flash-tier', () => {
     const g = detectModelProfile('google/gemini-3.6-flash');
@@ -123,7 +123,7 @@ test('Zone C includes Beat Mode directive, 1-line adapter gate, Flash gate, and 
 
     const zoneCAuto = composeZoneC(resolved, { beatMode: 'auto' });
     assert.ok(!zoneCAuto.includes('[Scene Director:'));
-    assert.ok(zoneCAuto.includes('Keep energy grounded'));
+    assert.ok(zoneCAuto.includes(MODEL_ADAPTERS.gemini.zoneCGate));
     assert.ok(zoneCAuto.includes('Press demands once'));
     assert.ok(zoneCAuto.includes('never writing for {{user}}'));
 
@@ -476,7 +476,7 @@ test('composeZoneA and composeZoneC swap in Gemini Helium adapter and omit base 
     const zoneC = composeZoneC(resolvedHelium);
     assert.ok(zoneA.includes('# Model Craft Calibration (Gemini · Helium)'));
     assert.ok(!zoneA.includes('# Model Craft Calibration (Gemini)\n'), 'Base Gemini adapter must not be injected alongside Helium');
-    assert.ok(!zoneC.includes('Keep energy grounded'), 'Base Gemini Zone C gate must be replaced by Helium gate');
+    assert.ok(!zoneC.includes(MODEL_ADAPTERS.gemini.zoneCGate), 'Base Gemini Zone C gate must be replaced by Helium gate');
     assert.ok(zoneC.includes('Let character emotion, voice, and sensory texture breathe fully'));
 
     const resolvedOff = resolveEffectiveConfig({
