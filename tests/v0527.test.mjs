@@ -116,6 +116,86 @@ test('streaming masks an empty last value or a partial key after two valid lines
     assert.equal(hud.extractBareTrailingHud(reply + '\n' + cue.replaceAll('<', '&lt;').replaceAll('>', '&gt;')).body, body);
 });
 
+test('Zone B removes matching bare HUD fences and detects bare HUD above a fenced Scene Cue', () => {
+    for (const [fence, language] of [['```', 'yaml'], ['~~~', 'text'], ['```', '']]) {
+        const fencedHud = [story, '', fence + language, body, fence].join('\r\n');
+        const bare = hud.extractBareTrailingHud(fencedHud, { allowedKeys: bareHudKeys });
+        assert.deepEqual(bare.lines, sceneLines);
+        assert.equal(bare.body, body);
+        const messages = ['', '\n' + cue, '\n\n```xml\n' + cue + '\n```'].map(suffix => ({
+            role: 'assistant',
+            content: fencedHud + suffix,
+        }));
+        assert.equal(hud.stripHudFromPromptMessages(messages, { bareHudKeys }).strippedCount, 3);
+        assert.deepEqual(messages.map(message => message.content), [story, story, story]);
+    }
+
+    const fencedCue = ['```xml', cue, '```'].join('\n');
+    const withCue = reply + '\n\n' + fencedCue;
+    assert.equal(hud.extractBareTrailingHud(withCue, { allowedKeys: bareHudKeys })?.body, body);
+    const masked = hud.extractHudMaskLines(withCue, { bareHudKeys });
+    for (const line of [...sceneLines, ...cueLines]) assert.ok(masked.includes(line));
+    const messages = [{ role: 'assistant', content: withCue }];
+    hud.stripHudFromPromptMessages(messages, { bareHudKeys });
+    assert.equal(messages[0].content, story);
+});
+
+test('partial Scene Cue tags keep the bare HUD masked throughout streaming', () => {
+    for (const tag of ['<c', '<ca', '<cad', '<cad_', '<cad_c', '<cad_cu', '<cad_cue', '&lt;cad_cue']) {
+        for (const fence of ['', '```xml\n', '~~~text\r\n']) {
+            const partial = reply + '\n\n' + fence + tag;
+            assert.equal(hud.extractBareTrailingHud(partial), null);
+            assert.equal(hud.extractBareTrailingHud(partial, { streaming: true })?.body, body);
+            assert.deepEqual(hud.extractHudMaskLines(partial, { streaming: true, bareHudKeys }), sceneLines);
+        }
+    }
+});
+
+test('literal value pipes survive folding and stay together in the DOM mask', () => {
+    const schema = hud.resolveHudSchema({ bundle: 'romance' });
+    const mood = 'ตึงเครียด | ระแวดระวัง';
+    const moodLine = 'mood: ' + mood;
+    const pipes = 'loc: Hall | ' + moodLine;
+    const options = { bareHudKeys: schema.keys };
+    for (const [status, mask] of [
+        ['loc: Hall\n' + moodLine, ['loc: Hall', moodLine]],
+        [pipes, [pipes, 'loc: Hall', moodLine]],
+    ]) {
+        const raw = story + '\n\n' + status;
+        assert.equal(hud.extractBareTrailingHud(raw, { allowedKeys: schema.keys })?.body, status);
+        const folded = hud.foldChatHudState([{ mes: raw }], schema);
+        assert.equal(folded.scene.loc, 'Hall');
+        assert.equal(folded.vibe.mood, mood);
+        assert.deepEqual(hud.extractHudMaskLines(raw, options), mask);
+        const messages = [{ role: 'assistant', content: raw }];
+        assert.equal(hud.stripHudFromPromptMessages(messages, options).strippedCount, 1);
+        assert.equal(messages[0].content, story);
+    }
+
+    const disallowed = 'loc: Hall | note: hidden | time: noon';
+    assert.equal(hud.extractBareTrailingHud(disallowed, { allowedKeys: bareHudKeys }), null);
+    assert.equal(hud.extractHudMaskLines(disallowed, { bareHudKeys }), null);
+    const messages = [{ role: 'assistant', content: disallowed }];
+    assert.equal(hud.stripHudFromPromptMessages(messages, { bareHudKeys }).strippedCount, 0);
+    assert.equal(messages[0].content, disallowed);
+});
+
+test('Markdown keys with colons inside the markers fold, mask, and strip', () => {
+    const lines = ['**loc:** ห้องนอน', '*time:* 08:02'];
+    for (const status of [lines.join('\n'), lines.join(' | ')]) {
+        const raw = story + '\n\n' + status;
+        assert.equal(hud.extractBareTrailingHud(raw)?.body, status);
+        const { scene: folded } = hud.foldChatHudState([{ mes: raw }], scene);
+        assert.equal(folded.loc, 'ห้องนอน');
+        assert.equal(folded.time, '08:02');
+        const mask = hud.extractHudMaskLines(raw, { bareHudKeys });
+        for (const line of lines) assert.ok(mask.includes(line));
+        const messages = [{ role: 'assistant', content: raw }];
+        assert.equal(hud.stripHudFromPromptMessages(messages, { bareHudKeys }).strippedCount, 1);
+        assert.equal(messages[0].content, story);
+    }
+});
+
 test('the detector requires two distinct active keys in a contiguous suffix outside thinking', () => {
     for (const text of [
         'เวลา: เช้า\nเขาพูดว่า: รอก่อน',

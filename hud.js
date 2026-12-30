@@ -208,7 +208,24 @@ export function stripThinkingBlocks(text) {
 
 const HUD_TAG_RE = /(?:<|&lt;)\/?hud\b[^>&]*(?:>|&gt;)/i;
 const CUE_BLOCK_RE = /(?:<|&lt;)cad_cue\b[^>&]*(?:>|&gt;)([\s\S]*?)((?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
-const HUD_PAIR_RE = /^(\*{1,2})?([a-zA-Z0-9_ -]{1,24})\1\s*[:：]\s*([\s\S]*)$/;
+const PARTIAL_CUE_TAIL_RE = /(?:^|\n)[ \t]*(?:(?:```|~~~)[a-z0-9_-]*[ \t]*\r?\n)?[ \t]*(?:<|&lt;)c(?:a(?:d(?:_(?:c(?:u(?:e)?)?)?)?)?)?$/i;
+const FENCE_LINE_RE = /^[ \t]*(```|~~~)([a-z0-9_-]*)[ \t]*\r?$/gim;
+const CLOSING_FENCE_TAIL_RE = /(?:^|(?<=\n))[ \t]*(```|~~~)[ \t]*$/;
+const HUD_PAIR_RE = /^(\*{1,2})?([a-zA-Z0-9_ -]{1,24})(?:\1\s*[:：]|\s*[:：]\1)\s*([\s\S]*)$/;
+// Split before a new key, leaving literal pipes in values intact.
+const HUD_PIPE_SPLIT_RE = /\s*\|\s*(?=\*{0,2}[a-zA-Z0-9_\u0E00-\u0E7F -]{1,24}\*{0,2}\s*[:：])/;
+
+function findTrailingOpeningFence(text) {
+    const tail = text.trimEnd();
+    if (!/(?:^|\n)[ \t]*(?:```|~~~)[a-z0-9_-]*[ \t]*$/i.test(tail)) return null;
+
+    let open = null;
+    for (const fence of tail.matchAll(FENCE_LINE_RE)) {
+        if (!open) open = fence;
+        else if (open[1] === fence[1] && !fence[2]) open = null;
+    }
+    return open && open.index + open[0].length === tail.length ? open : null;
+}
 
 function canonicalHudKey(key) {
     const normalized = key.trim().toLowerCase().replace(/\s+/g, '_');
@@ -216,8 +233,8 @@ function canonicalHudKey(key) {
 }
 
 /**
- * Finds an unwrapped HUD suffix outside reasoning. Offsets refer to the original text
- * and exclude any trailing Scene Cue block or closing code fence.
+ * Finds an unwrapped HUD suffix outside reasoning. The body offsets refer to the
+ * original text. Optional strip offsets also include a matching pair of fences.
  */
 export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, streaming = false } = {}) {
     if (!Array.isArray(allowedKeys) || !allowedKeys.length) return null;
@@ -228,13 +245,21 @@ export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, s
 
     const allowed = new Set(allowedKeys.map(canonicalHudKey));
     const keyNames = [...allowed, ...Object.keys(KEY_ALIASES).filter(alias => allowed.has(KEY_ALIASES[alias]))];
-    const trimTail = value => value.replace(/(?:^|\n)[ \t]*(?:```|~~~)[ \t]*$/, '').trimEnd();
-    let tail = trimTail(visible.trimEnd());
-    const lastCue = [...tail.matchAll(CUE_BLOCK_RE)].at(-1);
-    if (lastCue && lastCue.index + lastCue[0].length === tail.length) {
+    let tail = visible.trimEnd();
+    if (streaming) tail = tail.replace(PARTIAL_CUE_TAIL_RE, '').trimEnd();
+
+    const cueTail = tail.replace(CLOSING_FENCE_TAIL_RE, '').trimEnd();
+    const lastCue = [...cueTail.matchAll(CUE_BLOCK_RE)].at(-1);
+    if (lastCue && lastCue.index + lastCue[0].length === cueTail.length) {
         if (!lastCue[2] && !streaming) return null;
-        tail = trimTail(tail.slice(0, lastCue.index).trimEnd());
+        tail = tail.slice(0, lastCue.index).trimEnd();
+        const cueFence = findTrailingOpeningFence(tail);
+        if (cueFence) tail = tail.slice(0, cueFence.index).trimEnd();
     }
+
+    const fenceEnd = tail.length;
+    const closingFence = tail.match(CLOSING_FENCE_TAIL_RE);
+    if (closingFence) tail = tail.slice(0, closingFence.index).trimEnd();
     if (!tail) return null;
 
     const endIndex = tail.length;
@@ -250,7 +275,7 @@ export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, s
         if (!line || line !== raw.slice(lineStart, lineEnd).trim() || /(?:<|&lt;)\//i.test(line)) break;
 
         const isStreamingTail = streaming && !lines.length;
-        const parts = line.split('|');
+        const parts = line.split(HUD_PIPE_SPLIT_RE);
         const keys = parts.map((part, index) => {
             const match = part.trim().match(HUD_PAIR_RE);
             if (!match || (!match[3].trim() && !(isStreamingTail && index === parts.length - 1))) return null;
@@ -271,7 +296,15 @@ export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, s
     }
 
     if (distinctKeys.size < 2 || (hasPartialKey && lines.length < 3)) return null;
-    return { body: raw.slice(startIndex, endIndex).trim(), lines: lines.reverse(), startIndex, endIndex };
+    const result = { body: raw.slice(startIndex, endIndex).trim(), lines: lines.reverse(), startIndex, endIndex };
+    if (closingFence && !raw.slice(endIndex, closingFence.index).trim()) {
+        const openingFence = findTrailingOpeningFence(raw.slice(0, startIndex));
+        if (openingFence?.[1] === closingFence[1]) {
+            result.stripStartIndex = openingFence.index;
+            result.stripEndIndex = fenceEnd;
+        }
+    }
+    return result;
 }
 
 /**
@@ -307,8 +340,7 @@ export function parseHudEntries(raw) {
     for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) continue;
-        // Split on `|` only when followed by a key: value segment
-        const parts = trimmed.split(/\s*\|\s*(?=\*{0,2}[a-zA-Z0-9_\u0E00-\u0E7F -]{1,24}\*{0,2}\s*[:：])/);
+        const parts = trimmed.split(HUD_PIPE_SPLIT_RE);
         for (const p of parts) {
             const s = p.trim();
             if (s) chunks.push(s);
@@ -794,7 +826,7 @@ export function extractHudMaskLines(rawText, { streaming = false, bareHudKeys = 
     collectBlock(lastHud, { isCue: false });
     collectBlock(lastCue, { isCue: true });
     for (const line of bare?.lines ?? []) {
-        if (line.includes('|')) line.split('|').forEach(pushUnique);
+        if (line.includes('|')) line.split(HUD_PIPE_SPLIT_RE).forEach(pushUnique);
     }
 
     return out;
@@ -867,13 +899,25 @@ export function stripHudFromPromptMessages(messages, { bareHudKeys = null } = {}
 
     for (const msg of messages) {
         if (typeof msg?.content !== 'string') continue;
+        const stripBare = msg.role === 'assistant' && Array.isArray(bareHudKeys) && bareHudKeys.length > 0;
         let cleaned = msg.content;
         if (/(?:<|&lt;)(?:hud|cad_cue)\b/i.test(cleaned)) {
-            cleaned = cleaned.replace(HUD_FINAL_HIDE_RE, '').trimEnd();
+            // A cue match can consume the closing fence of the bare HUD just above it.
+            // Keep that fence until the bare strip can remove the whole pair.
+            const fenceEnd = stripBare ? extractBareTrailingHud(cleaned, { allowedKeys: bareHudKeys })?.stripEndIndex : null;
+            cleaned = cleaned.replace(HUD_FINAL_HIDE_RE, (block, offset) => {
+                if (fenceEnd && offset < fenceEnd && offset + block.length > fenceEnd) {
+                    return block.slice(0, fenceEnd - offset);
+                }
+                return '';
+            }).trimEnd();
         }
-        if (msg.role === 'assistant' && Array.isArray(bareHudKeys) && bareHudKeys.length) {
+        if (stripBare) {
             const bare = extractBareTrailingHud(cleaned, { allowedKeys: bareHudKeys });
-            if (bare) cleaned = (cleaned.slice(0, bare.startIndex).trimEnd() + cleaned.slice(bare.endIndex)).trimEnd();
+            if (bare) {
+                const { startIndex, endIndex, stripStartIndex = startIndex, stripEndIndex = endIndex } = bare;
+                cleaned = (cleaned.slice(0, stripStartIndex).trimEnd() + cleaned.slice(stripEndIndex)).trimEnd();
+            }
         }
         if (cleaned !== msg.content) {
             msg.content = cleaned;

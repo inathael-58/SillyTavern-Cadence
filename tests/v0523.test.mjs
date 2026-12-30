@@ -188,7 +188,7 @@ test('Impersonate suppresses all HUD and Scene Cue reminders, and Full Standby l
         thinkingHygiene: false,
     });
     assert.equal(impZoneC, composeImpersonateZoneC({ thinkingHygiene: false }));
-    assert.doesNotMatch(impZoneC, /<hud>\\n|<cad_cue>|\[Current Scene State\]|\[Output Format\]/i);
+    assert.doesNotMatch(impZoneC, /<hud>\n|<cad_cue>|\[Current Scene State\]|\[Output Format\]/i);
 
     const nonCadence = [{ role: 'system', content: 'Other preset' }];
     const standby = applyCadenceToPromptMessages(nonCadence, {
