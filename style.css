@@ -290,6 +290,17 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     line-height: 1.4;
 }
 
+.cad-pill,
+.cad-scene-time,
+.cad-chip {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+
 .cad-pill {
     display: inline-flex;
     align-items: center;
@@ -516,6 +527,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 .cad-content {
     flex: 1 1 auto;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     padding: 12px;
@@ -1585,16 +1597,14 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 }
 
 .cad-scene-time {
-    display: inline-flex;
-    align-items: center;
+    flex: 0 1 auto;
     padding: 2px 8px;
-    border-radius: var(--cad-r-pill);
+    border-radius: var(--cad-r-ctl);
     border: 1px solid var(--cad-line);
     background: var(--cad-surface);
     color: var(--cad-muted);
     font-size: 0.78em;
     font-weight: 600;
-    flex: none;
 }
 
 .cad-chip-cast-active {
@@ -1716,7 +1726,7 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     display: inline-flex;
     align-items: center;
     padding: 2px 8px;
-    border-radius: var(--cad-r-pill);
+    border-radius: var(--cad-r-ctl);
     border: 1px solid var(--cad-line);
     background: var(--cad-surface);
     color: var(--cad-fg);
@@ -2873,14 +2883,14 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
       background: var(--cad-rc-blush);
       color: var(--cad-fg);
       border: 1px solid var(--cad-line);
-      border-radius: 999px;
+      border-radius: 12px;
       padding: 2px 11px;
     }
 
     :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="romcom"] .cad-chip {
       background: var(--cad-rc-blush);
       border: 1px solid var(--cad-line);
-      border-radius: 999px;
+      border-radius: 12px;
       color: var(--cad-fg);
     }
 
@@ -3053,14 +3063,12 @@ html:not([data-cad-scheme="light"]) :is(.cad-hud-sheet, .cad-hud-preview-stage, 
       background: color-mix(in srgb, var(--cad-fn-gold) 18%, var(--cad-surface));
       color: var(--cad-fg);
       border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 70%, transparent);
-      border-radius: 999px;
       padding: 2px 11px;
     }
 
     :is(.cad-hud-sheet, .cad-hud-preview-stage)[data-hud-theme="fantasy"] .cad-chip {
       background: var(--cad-surface);
       border: 1px solid color-mix(in srgb, var(--cad-fn-brass) 70%, transparent);
-      border-radius: 999px;
       color: var(--cad-fg);
     }
 

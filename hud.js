@@ -661,7 +661,7 @@ export function buildHudZoneAInstruction(schema) {
     const order = Array.isArray(schema.order) && schema.order.length ? schema.order : DEFAULT_HUD_ORDER;
     for (const id of order) {
         if (id === 'scene' && schema.modules.includes('scene')) {
-            lines.push('- Scene keys (snapshot): `loc` (location), `time` (in-story time & weather), `cast` (present characters, tag background ones as `(ambient)`), `pos` (physical staging/posture).');
+            lines.push('- Scene keys (snapshot): `loc` (location), `time` (short phrase for in-story time & weather), `cast` (present characters, tag background ones as `(ambient)`), `pos` (physical staging/posture).');
         } else if (id === 'vibe' && schema.modules.includes('vibe')) {
             lines.push('- Vibe keys (snapshot): `outfit` (current attire & condition), `mood` (scene/character emotional weather), `dist` (physical proximity), `note` (one concrete detail to keep steady).');
         } else if (id === 'rpg' && schema.modules.includes('rpg')) {
