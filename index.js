@@ -342,7 +342,7 @@ function saveChatMeta() {
     const c = ctx();
     try {
         if (hasChat() && typeof c.saveMetadata === 'function') {
-            Promise.resolve(c.saveMetadata()).catch(() => null);
+            return Promise.resolve(c.saveMetadata()).catch(() => null);
         }
     } catch { /* ignore */ }
 }
@@ -684,13 +684,13 @@ async function runPreflightProfiler({ scanPacket, profileId, signal } = {}) {
     return { parsed, profileLabel };
 }
 
-async function runOppositionGenerator({ kind, depth, userHint, profileId, signal } = {}) {
-    const { bot, world } = getCurrentResolved();
+async function runOppositionGenerator({ kind, depth, userHint, profileId, targetScope, signal } = {}) {
+    const { bot, botEntry, world } = getCurrentResolved();
     const { packet } = await runLocalPreScan({ scope: 'core' });
     const { system, user } = buildOppositionPrompts({
         kind,
         depth,
-        grounding: world.grounding,
+        grounding: targetScope === 'bot' ? resolveWorldData(botEntry, null).grounding : world.grounding,
         charName: bot.name,
         charSummary: packet.packetText.slice(0, 2200),
         userHint,
@@ -710,6 +710,7 @@ async function runOppositionGenerator({ kind, depth, userHint, profileId, signal
 
 // Greeting changes are persisted together with their per-chat backups.
 const savingGreetings = new WeakSet();
+const matchedGreetingTemplates = new WeakMap();
 
 export function getActiveGreeting() {
     const c = ctx();
@@ -745,14 +746,62 @@ function requireActiveGreeting(expected) {
     return active;
 }
 
+function getRawCardGreeting(char, swipeId) {
+    return swipeId === 0
+        ? char?.first_mes ?? char?.data?.first_mes
+        : char?.data?.alternate_greetings?.[swipeId - 1];
+}
+
+export function isRevertedToOriginalGreeting({ currentText, backupOriginal, rawCardGreeting, substituteParams }) {
+    if (typeof currentText !== 'string') return false;
+    const originals = [rawCardGreeting, backupOriginal].filter(text => typeof text === 'string');
+    if (originals.includes(currentText)) return true;
+    for (const original of new Set(originals)) {
+        try {
+            if (substituteParams?.(original) === currentText) return true;
+        } catch { /* A host macro failure does not prove the text reverted. */ }
+    }
+    return false;
+}
+
+function substituteGreetingNames(c, char, text) {
+    return text.replace(/\{\{(user|char)\}\}/gi, (macro, name) => {
+        const currentName = name.toLowerCase() === 'user' ? c.name1 : c.name2 ?? char?.name;
+        return currentName ?? c.substituteParams?.(macro) ?? macro;
+    });
+}
+
+function substituteGreeting(c, char, text) {
+    return typeof c.substituteParams === 'function'
+        ? c.substituteParams(text) : substituteGreetingNames(c, char, text);
+}
+
+function resolveGreetingOriginal(active, char, { forPreview = false } = {}) {
+    if (active.backup) return active.backup.original;
+    const rawCardGreeting = getRawCardGreeting(char, active.swipeId);
+    const match = matchedGreetingTemplates.get(active.message);
+    if (match && match.rawCardGreeting === rawCardGreeting && matchesActiveGreeting(match.active, active)) {
+        return rawCardGreeting;
+    }
+
+    const c = ctx();
+    const substituteParams = forPreview ? substituteGreeting : substituteGreetingNames;
+    if (!isRevertedToOriginalGreeting({
+        currentText: active.text, rawCardGreeting, substituteParams: text => substituteParams(c, char, text),
+    })) return active.text;
+
+    // Apply can reuse a template match from the preview without running functional macros again.
+    if (forPreview) matchedGreetingTemplates.set(active.message, { active, rawCardGreeting });
+    return rawCardGreeting;
+}
+
 export async function runGreetingTranslation(expected, {
     grounding, worldFabric, courtRegister, speechMatrix, toggles, signal,
 } = {}) {
     const active = requireActiveGreeting(expected);
-    const sourceText = active.backup?.original ?? active.text;
-    if (analyzeGreetingSource(sourceText).isEmpty) throw new Error('Greeting ว่าง');
-
     const char = currentChar();
+    const sourceText = resolveGreetingOriginal(active, char, { forPreview: true });
+    if (analyzeGreetingSource(sourceText).isEmpty) throw new Error('Greeting ว่าง');
     const cardContext = [
         char?.name, char?.description || char?.data?.description,
         char?.personality || char?.data?.personality, char?.scenario || char?.data?.scenario,
@@ -820,7 +869,8 @@ export async function applyGreetingTranslation(expected, { text, profileLabel } 
     const active = requireActiveGreeting(expected);
     if (typeof text !== 'string' || !text.trim()) throw new Error('ผลแปลว่าง');
     await saveGreetingChange(active, text, {
-        original: active.backup?.original ?? active.text,
+        original: resolveGreetingOriginal(active, currentChar()),
+        translated: text,
         appliedHash: hashGreetingText(text),
         profileLabel: String(profileLabel ?? ''),
         translatedAt: Date.now(),
@@ -833,6 +883,72 @@ export async function restoreGreetingBackup(expected, { confirmed = false } = {}
     if (active.isModifiedSinceApply && !confirmed) return false;
     await saveGreetingChange(active, active.backup.original, null);
     return true;
+}
+
+export async function reconcileTranslatedGreeting() {
+    const c = ctx();
+    const message = c.chat?.[0];
+    if (!hasChat() || isGenerating || !message || message.is_user || message.is_system
+        || savingGreetings.has(message) || typeof c.saveChat !== 'function') return;
+
+    const meta = getChatMeta();
+    const oldBackups = meta?.greetingBackups;
+    const backups = sanitizeGreetingBackups(oldBackups);
+    const swipeId = Number.isSafeInteger(message.swipe_id) && message.swipe_id >= 0 ? message.swipe_id : 0;
+    const swipes = Array.isArray(message.swipes) ? message.swipes : [];
+    const char = currentChar();
+    const substituteParams = text => substituteGreeting(c, char, text);
+    const matchesOriginal = (currentText, id, backup) => (
+        typeof currentText === 'string' && currentText !== backup.translated
+        && hashGreetingText(currentText) !== backup.appliedHash
+        && isRevertedToOriginalGreeting({
+            currentText, backupOriginal: backup.original, rawCardGreeting: getRawCardGreeting(char, id), substituteParams,
+        })
+    );
+    const activeBackup = backups[swipeId];
+    const activeChanged = Boolean(activeBackup?.translated && matchesOriginal(message.mes, swipeId, activeBackup));
+    const swipeChanges = [];
+    for (const [key, backup] of Object.entries(backups)) {
+        const id = Number(key);
+        if (!backup.translated || (id === swipeId && !activeChanged) || !matchesOriginal(swipes[id], id, backup)) continue;
+        swipeChanges.push({ id, original: swipes[id], translated: backup.translated });
+    }
+    if (!activeChanged && !swipeChanges.length) return;
+
+    const original = message.mes;
+    const chatId = c.getCurrentChatId();
+    savingGreetings.add(message);
+    try {
+        if (activeChanged) {
+            message.mes = activeBackup.translated;
+            activeBackup.appliedHash = hashGreetingText(message.mes);
+        }
+        for (const { id, translated } of swipeChanges) {
+            swipes[id] = translated;
+            backups[id].appliedHash = hashGreetingText(translated);
+        }
+        meta.greetingBackups = backups;
+        try {
+            await c.saveChat();
+        } catch (err) {
+            if (activeChanged && (message.swipe_id ?? 0) === swipeId && message.mes === activeBackup.translated) message.mes = original;
+            for (const change of swipeChanges) {
+                if (swipes[change.id] === change.translated) swipes[change.id] = change.original;
+            }
+            if (meta.greetingBackups === backups) meta.greetingBackups = oldBackups;
+            throw err;
+        }
+        if (activeChanged && ctx().chat?.[0] === message && ctx().getCurrentChatId?.() === chatId) {
+            c.updateMessageBlock?.(0, message);
+            refreshUI();
+        }
+    } finally {
+        savingGreetings.delete(message);
+    }
+}
+
+function onGreetingChanged() {
+    return reconcileTranslatedGreeting().catch(err => diagnostics?.reportError('กู้คืนผลแปล Greeting ไม่สำเร็จ', err));
 }
 
 // ───────────────────────── 3-Layer Zero-Flash DOM Masking ─────────────────────────
@@ -2244,6 +2360,15 @@ function init() {
         if (E.MESSAGE_RECEIVED) {
             eventSource.on(E.MESSAGE_RECEIVED, onMessageReceived);
         }
+        const onGreetingMessageChanged = mesId => {
+            if (mesId == null || String(mesId) === '0') return onGreetingChanged();
+        };
+        for (const event of new Set([E.CHARACTER_MESSAGE_RENDERED, E.MESSAGE_UPDATED, E.MESSAGE_RENDERED])) {
+            if (event) eventSource.on(event, onGreetingMessageChanged);
+        }
+        for (const event of new Set([E.MESSAGE_SWIPED, E.USER_AVATAR_CHANGED, E.PERSONA_CHANGED, E.SETTINGS_UPDATED])) {
+            if (event) eventSource.on(event, onGreetingChanged);
+        }
         for (const evName of ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
             if (E[evName]) {
                 eventSource.on(E[evName], onChatTimelineChanged);
@@ -2291,6 +2416,7 @@ function init() {
                 oocAutoRetryCount = 0;
                 syncPresetStandby({ forceReset: true });
                 checkVersion();
+                return onGreetingChanged();
             });
         }
     }

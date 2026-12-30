@@ -1,6 +1,6 @@
 # Cadence — handoff for coding agents
 
-Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.25** · default branch `main` · handoff updated 2026-12-29.
+Repo `inathael-58/SillyTavern-Cadence` (public) · SillyTavern & TauriTavern extension · version **0.5.26** · default branch `main` · handoff updated 2026-12-29.
 
 The README is the user guide (Thai). This file is for whoever changes the code.
 
@@ -29,7 +29,7 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 ## Files
 
 - `README.md` — User guide (Thai).
-- `manifest.json` — ST extension manifest (`version: "0.5.25"`, `hooks.activate: "activate"`).
+- `manifest.json` — ST extension manifest (`version: "0.5.26"`, `hooks.activate: "activate"`).
 - `package.json` — `npm test` runs `node --test tests/*.test.mjs`.
 - `presets/Cadence v0.4.json` — Universal Cache-First Chat Completion preset with `[[CADENCE:ZONE_A]]` and `[[CADENCE:ZONE_C]]` sentinels (both `character_id: 100000` and `100001` orders; no locked `chat_completion_source`; `openai_max_tokens: 8192`; `"verbosity": "high"`; 4 embedded Preset Regex scripts for `<hud>`, `<cad_cue>`, and `[Scene Cue: ...]`).
 - `prompts.js` — Pure prompt templates (Core Prompt, Epistemic Boundary, Physical Continuity & Blocking, Thinking Hygiene, `LUST_CHOREOGRAPHY_BLOCK`, `IMPERSONATE_OVERRIDE_PROMPT`, `RAW_LANGUAGE_PROMPTS`, `SCENE_CUE_PROMPT`), 5-family adapters + `MODEL_VARIANT_ADAPTERS` (`gemini:helium`) + Flash-tier patch, `MODEL_REASONING_TIERS`, Thai Prose Guard (Pro-drop, Vocative Guard, Pronoun & Register Lock, Cultural Gate), Adult Fiction Frame / Strategic Intimacy / Cross-Turn Lexical Rotation / `buildLustCraftAnchor` / DOT-CONTINUE / Fresh Swipe (`[Variance: ...]`) helpers, provider/variant sampling tables, `PRESET_REGEX_SCRIPTS` (`HUD_DISPLAY_REGEX_SCRIPT`, `CUE_HIDE_DISPLAY_REGEX_SCRIPT`, `CUE_STRIP_PROMPT_REGEX_SCRIPT`, `SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT`), and `buildProviderPreset()`.
@@ -77,6 +77,8 @@ Companion preset engine (Type A: Universal `Cadence v0.4.json` sentinels + 4 emb
 - Never use `window.confirm()`, `window.prompt()`, or native `<dialog>`.
 
 ## Latest changes (newest first)
+
+- 2026-12-29 Preserve translated greetings across Persona switches, save selected Pre-Flight results before opening Opposition, and clarify World save scopes (#67) (0.5.26).
 
 - 2026-12-29 Make Deep a sticky per-chat toggle (#65), add its Compact and Quick Dock ring, and tune Zone C `[Deep Scene Craft]` for tactical multi-turn scenes. OOC retries temporarily take priority over Deep (0.5.25).
 

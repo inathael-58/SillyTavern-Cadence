@@ -58,7 +58,7 @@ function createSession({ mode = 'hold', modelName = 'gemini-4-helium', deep = tr
         isCadenceActiveOnPreset: () => true,
         getPresetStatus: () => ({ hasCadencePreset: true }),
         diagnostics: { diag() {}, reportError: (_, error) => { throw error; } },
-        ensureChatMaskObserver() {}, scheduleFinalHudMask() {}, updateLauncher() {}, refreshUI() {},
+        ensureChatMaskObserver() {}, scheduleFinalHudMask() {}, updateLauncher() {}, refreshUI() {}, onGreetingChanged() {},
         isAsYouCommandActive: () => false, isOuroborosPresent: () => false,
         getSlopGuardLineCount: () => 0, getBotTagNames: () => [],
         genQuiet: false, currentGenType: 'normal',
@@ -279,10 +279,10 @@ test('the Compact ring is shape and surface independent, and idle opacity keeps 
     }
 });
 
-test('the five release version references agree at 0.5.25', () => {
-    assert.equal(lib.VERSION, '0.5.25');
+test('release version references agree and the Deep change stays in the handoff', () => {
+    const version = lib.VERSION.replaceAll('.', '\\.');
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, lib.VERSION);
-    assert.match(read('README.md'), /^# Cadence v0\.5\.25$/m);
-    assert.match(read('AGENTS.md'), /version \*\*0\.5\.25\*\*/);
+    assert.match(read('README.md'), new RegExp(`^# Cadence v${version}$`, 'm'));
+    assert.ok(read('AGENTS.md').includes(`version **${lib.VERSION}**`));
     assert.match(read('AGENTS.md'), /sticky per-chat toggle \(#65\)/);
 });

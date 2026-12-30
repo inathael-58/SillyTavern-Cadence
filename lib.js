@@ -70,7 +70,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.25';
+export const VERSION = '0.5.26';
 export const INHERIT = 'inherit';
 
 /**
@@ -631,10 +631,11 @@ export function sanitizeGreetingBackups(raw) {
     for (const [key, entry] of Object.entries(raw)) {
         if (!/^(0|[1-9][0-9]*)$/.test(key) || !Number.isSafeInteger(Number(key))) continue;
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-        const { original, appliedHash, profileLabel, translatedAt } = entry;
+        const { original, appliedHash, profileLabel, translatedAt, translated } = entry;
         if (typeof original !== 'string' || typeof appliedHash !== 'string' || !/^[0-9a-f]{8}$/.test(appliedHash)) continue;
         if (typeof profileLabel !== 'string' || !Number.isSafeInteger(translatedAt) || translatedAt < 0) continue;
         backups[key] = { original, appliedHash, profileLabel, translatedAt };
+        if (typeof translated === 'string') backups[key].translated = translated;
     }
     return backups;
 }

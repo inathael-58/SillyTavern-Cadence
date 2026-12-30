@@ -113,7 +113,13 @@ let launcherPreviewDeep = false;
 let launcherPreviewResize = null;
 
 // Transient in-panel sub-view state
-let preflightState = {
+const DEFAULT_PREFLIGHT_STATE = {
+    botKey: '',
+    saved: false,
+    savedTarget: null,
+    saving: false,
+    revision: 0,
+    localScan: null,
     loadingScan: false,
     scanPacket: null,
     scanBooks: [],
@@ -128,7 +134,8 @@ let preflightState = {
     pickTags: true,
 };
 
-let oppGenState = {
+const DEFAULT_OPPOSITION_STATE = {
+    botKey: '',
     kind: 'person',
     depth: 'active',
     userHint: '',
@@ -140,6 +147,24 @@ let oppGenState = {
     result: null,
     usedProfile: '',
 };
+
+let preflightState = { ...DEFAULT_PREFLIGHT_STATE };
+let oppGenState = { ...DEFAULT_OPPOSITION_STATE };
+
+function syncScanBot(botKey) {
+    if (preflightState.botKey !== botKey) {
+        preflightState.abortCtrl?.abort();
+        preflightState = { ...DEFAULT_PREFLIGHT_STATE, botKey };
+    }
+    if (oppGenState.botKey !== botKey) {
+        oppGenState.abortCtrl?.abort();
+        oppGenState = { ...DEFAULT_OPPOSITION_STATE, botKey };
+    }
+}
+
+function preflightContinueLabel(savedForTarget) {
+    return savedForTarget ? 'สร้างฝ่ายตรงข้ามต่อ' : 'บันทึกแล้วสร้างฝ่ายตรงข้าม';
+}
 
 let greetingState = null;
 
@@ -1552,6 +1577,7 @@ function exitSubView() {
     if (greetingState) greetingState.controller = null;
     preflightState.runningAi = false;
     oppGenState.runningAi = false;
+    if (activeSubView === 'preflight' || activeSubView === 'opposition') activeTab = 'world';
     activeSubView = null;
     safeRenderOverlay();
 }
@@ -1598,11 +1624,7 @@ export function openOverlay(tab, subView = null) {
         // Force live preset inspection every time the panel opens (TauriTavern / profile switch safe)
         H.getPresetStatus?.();
         if (activeSubView === 'preflight') {
-            preflightState.pickRegister = null;
-            preflightState.error = '';
-            preflightState.loadingScan = true;
-            safeRenderOverlay();
-            refreshLocalPreScan();
+            openPreflightSubView();
         } else {
             safeRenderOverlay();
         }
@@ -1631,6 +1653,15 @@ export function closeOverlay() {
 }
 
 export function refreshUI() {
+    if (H?.currentBotInfo) {
+        const { key } = H.currentBotInfo();
+        const changedBot = preflightState.botKey !== key;
+        syncScanBot(key);
+        if (changedBot && ['preflight', 'opposition'].includes(activeSubView)) {
+            activeSubView = null;
+            activeTab = 'world';
+        }
+    }
     if (greetingState) syncGreetingTranslator();
     refreshSettingsDrawer();
     if (isOverlayOpen()) safeRenderOverlay();
@@ -1666,6 +1697,7 @@ function renderOverlay() {
     if (!ov) return;
 
     const { s, bot, botEntry, chatMeta, modelName, resolved, world, beatMode, hud, hudState, sceneCues, ouroborosTiming } = H.getCurrentResolved();
+    syncScanBot(bot.key);
     const chatReady = H.hasChat();
     const botReady = Boolean(bot.key);
 
@@ -2492,34 +2524,46 @@ function renderRhythmTab(body, data) {
 // ───────────────────────── Tab 2: World & Opposition (+ Sub-View Launchers) ─────────────────────────
 
 function openPreflightSubView() {
+    syncScanBot(H.currentBotInfo().key);
+    activeTab = 'world';
     activeSubView = 'preflight';
-    preflightState.pickRegister = null;
-    preflightState.error = '';
-    preflightState.loadingScan = true;
-    safeRenderOverlay();
-    refreshLocalPreScan();
+    if (preflightState.scanPacket || preflightState.loadingScan) safeRenderOverlay();
+    else refreshLocalPreScan();
 }
 
 async function refreshLocalPreScan() {
-    preflightState.loadingScan = true;
+    const state = preflightState;
+    const request = Symbol();
+    state.localScan = request;
+    state.loadingScan = true;
+    state.error = '';
     safeRenderOverlay();
+    const isCurrent = () => state === preflightState && state.localScan === request
+        && state.botKey === H.currentBotInfo().key;
     try {
         const s = H.getSettings();
         const { packet, books } = await H.runLocalPreScan({
             scope: s.scanScope,
             customCharLimit: s.scanCharLimit,
         });
-        preflightState.scanPacket = packet;
-        preflightState.scanBooks = books;
-        preflightState.loadingScan = false;
+        if (!isCurrent()) return;
+        state.scanPacket = packet;
+        state.scanBooks = books;
     } catch (err) {
-        preflightState.loadingScan = false;
-        preflightState.error = `สแกนเครื่องไม่สำเร็จ: ${err?.message || err}`;
+        if (!isCurrent()) return;
+        state.error = `สแกนเครื่องไม่สำเร็จ: ${err?.message || err}`;
+    } finally {
+        if (isCurrent()) {
+            state.loadingScan = false;
+            state.localScan = null;
+            if (isOverlayOpen() && activeSubView === 'preflight') safeRenderOverlay();
+        }
     }
-    if (isOverlayOpen() && activeSubView === 'preflight') safeRenderOverlay();
 }
 
 function openOppositionSubView(initialDepth) {
+    syncScanBot(H.currentBotInfo().key);
+    activeTab = 'world';
     activeSubView = 'opposition';
     oppGenState.error = '';
     oppGenState.blindPeek = false;
@@ -2702,6 +2746,7 @@ function mountGreetingTranslator(root, { settings, getContext, inPreflight = fal
 
 
 function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, ouroborosTiming }) {
+    syncScanBot(bot.key);
     if (activeScope === 'global') {
         body.innerHTML = `
             <div class="cad-empty">
@@ -2713,6 +2758,7 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
         return;
     }
 
+    const scopeLabel = activeScope === 'chat' ? 'แชทนี้' : 'บอทนี้';
     const editGrounding = activeScope === 'chat'
         ? (chatMeta?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' })
         : (botEntry?.grounding || { theme_tone: '', period_era: '', setting: '', logic_boundaries: '' });
@@ -2826,6 +2872,16 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
 
     body.innerHTML = `
         <div class="cad-stack">
+            ${preflightState.result && !preflightState.saved && preflightState.botKey === bot.key ? `
+                <div class="cad-card">
+                    <small class="cad-hint">มีผลสแกน Pre-Flight ที่ยังไม่ได้บันทึก</small>
+                    <div class="cad-actions-row cad-save-actions">
+                        <button type="button" class="menu_button cad-btn" id="cad_pf_reopen_btn">
+                            <span>เปิดดู / บันทึกผลสแกน</span>
+                        </button>
+                    </div>
+                </div>
+            ` : ''}
             <div class="cad-card">
                 <div class="cad-card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> ผู้ช่วยวิเคราะห์การ์ดและสร้างฝ่ายตรงข้าม (AI)</div>
                 <small class="cad-hint">กรอกมือข้างล่างได้ฟรี 100% หรือใช้ผู้ช่วย AI สแกนการ์ด (วัดความครอบคลุม 0 โทเค็นก่อนยิงจริง) และสร้างฝ่ายตรงข้าม 3×3</small>
@@ -2927,9 +2983,9 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
 
                     ${seedFieldHtml}
                 </div>
-                <div class="cad-actions-row">
+                <div class="cad-actions-row cad-save-actions">
                     <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_save_world_btn">
-                        <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                        <i class="fa-solid fa-floppy-disk"></i> <span>บันทึกโลกและฝ่ายตรงข้าม (${scopeLabel})</span>
                     </button>
                     ${!isBlindHidden ? `
                         <button type="button" class="menu_button cad-btn" id="cad_copy_seed_btn">
@@ -2961,6 +3017,8 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
         worldBlindPeekStep = 2;
         safeRenderOverlay();
     });
+
+    body.querySelector('#cad_pf_reopen_btn')?.addEventListener('click', openPreflightSubView);
 
     body.querySelector('#cad_open_preflight_btn')?.addEventListener('click', e => {
         e.preventDefault();
@@ -3031,7 +3089,7 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
         H.emitOppositionUpdated?.(nextOpp);
         H.emitPreflightSaved?.(bot.key);
         refreshUI();
-        globalThis.toastr?.success('บันทึกข้อมูลโลกและฝ่ายตรงข้ามแล้ว', 'Cadence', { timeOut: 1800 });
+        globalThis.toastr?.success(`บันทึกข้อมูลโลกและฝ่ายตรงข้ามลง${scopeLabel}แล้ว`, 'Cadence', { timeOut: 1800 });
     });
 
     body.querySelector('#cad_copy_seed_btn')?.addEventListener('click', async e => {
@@ -3099,10 +3157,60 @@ function renderWorldTab(body, { s, bot, botEntry, chatMeta, resolved, world, our
 
 // ───────────────────────── In-Panel Sub-View A: Pre-Flight Profiler ─────────────────────────
 
+async function applyPreflightResult({ bot, targetScope, hasManualMatrix }) {
+    const r = preflightState.result;
+    const nextGrounding = {
+        theme_tone: String(r.grounding?.theme_tone ?? '').trim(),
+        period_era: String(r.grounding?.period_era ?? '').trim(),
+        setting: String(r.grounding?.setting ?? '').trim(),
+        logic_boundaries: String(r.grounding?.logic_boundaries ?? '').trim(),
+    };
+    const nextWorldFabric = sanitizeWorldFabric({
+        card_kind: r.world_fabric?.card_kind || 'character',
+        social_strata: String(r.world_fabric?.social_strata ?? '').trim(),
+        culture_naming: String(r.world_fabric?.culture_naming ?? '').trim(),
+        protagonist_hooks: String(r.world_fabric?.protagonist_hooks ?? '').trim(),
+    });
+
+    const { courtRegister, ...otherToggles } = r.toggles;
+    const pickRegister = courtRegister && (preflightState.pickRegister ?? !hasManualMatrix);
+    const speechMatrix = courtRegister === 'off' ? '' : sanitizeSpeechMatrix(r.speech_matrix);
+    const entry = targetScope === 'chat' ? H.getChatMeta({ create: true }) : H.getBotEntry(bot.key, { create: true });
+    if (!entry) throw new Error('ไม่พบขอบเขตที่จะบันทึกผลสแกน');
+    if (preflightState.pickToggles) Object.assign(entry.toggles, otherToggles);
+    if (pickRegister) {
+        entry.toggles.courtRegister = courtRegister;
+        entry.speechMatrix = targetScope === 'chat' ? speechMatrix || null : speechMatrix;
+    }
+    if (preflightState.pickGrounding) {
+        entry.grounding = nextGrounding;
+        entry.worldFabric = nextWorldFabric;
+    }
+    const saveWorld = targetScope === 'chat' ? H.saveChatMeta() : H.saveSettings();
+    const saveTags = preflightState.pickTags && r.tags.length && bot.char
+        ? H.applyCardTagChanges(r.tags, []) : undefined;
+    await Promise.all([saveWorld, saveTags]);
+
+    H.emitPreflightSaved?.(bot.key);
+    return entry;
+}
+
 function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
+    const state = preflightState;
+    const isCurrent = () => state === preflightState && bot.key === H.currentBotInfo().key;
+    const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+    const currentTarget = targetScope === 'chat' ? chatMeta : botEntry;
+    const isSavedForTarget = () => Boolean(state.saved && state.savedTarget === currentTarget);
+    const markEdited = () => {
+        state.saved = false;
+        state.revision++;
+        const label = body.querySelector('#cad_pf_goto_opp_btn span');
+        if (label) label.textContent = preflightContinueLabel(isSavedForTarget());
+    };
     const p = preflightState.scanPacket;
     const res = preflightState.result;
-    const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+    const scopeLabel = targetScope === 'chat' ? 'แชทนี้' : 'บอทนี้';
+    const saveDisabled = state.saving || state.runningAi ? 'disabled' : '';
     const hasManualMatrix = Boolean(sanitizeSpeechMatrix(
         (targetScope === 'chat' ? chatMeta : botEntry)?.speechMatrix,
     ));
@@ -3220,13 +3328,13 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
             </div>
             ${res.opposition_note_th ? `<small class="cad-hint">${esc(res.opposition_note_th)}</small>` : ''}
 
-            <div class="cad-actions-row">
-                <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_pf_apply_btn">
-                    <i class="fa-solid fa-floppy-disk"></i> บันทึก
+            <div class="cad-actions-row cad-save-actions">
+                <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_pf_apply_btn" ${saveDisabled}>
+                    <i class="fa-solid fa-floppy-disk"></i> <span>บันทึกผลสแกน (${scopeLabel})</span>
                 </button>
                 ${res.opposition_status !== 'found' ? `
-                    <button type="button" class="menu_button cad-btn" id="cad_pf_goto_opp_btn">
-                        <i class="fa-solid fa-chess-knight"></i> สร้างฝ่ายตรงข้าม
+                    <button type="button" class="menu_button cad-btn" id="cad_pf_goto_opp_btn" ${saveDisabled}>
+                        <i class="fa-solid fa-chess-knight"></i> <span>${preflightContinueLabel(isSavedForTarget())}</span>
                     </button>
                 ` : ''}
             </div>
@@ -3257,7 +3365,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
                     ${preflightState.runningAi
                         ? `<button type="button" class="menu_button cad-btn" id="cad_pf_cancel_btn"><i class="fa-solid fa-stop"></i> ยกเลิก</button>
                            <small class="cad-hint"><i class="fa-solid fa-spinner fa-spin"></i> กำลังวิเคราะห์การ์ด…</small>`
-                        : `<button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_pf_run_btn" ${!p || preflightState.loadingScan ? 'disabled' : ''}>
+                        : `<button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_pf_run_btn" ${!p || state.loadingScan || state.saving ? 'disabled' : ''}>
                                <i class="fa-solid fa-play"></i> ${res ? 'ลองใหม่' : 'เริ่ม'}
                            </button>`}
                 </div>
@@ -3295,30 +3403,34 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
 
     body.querySelector('#cad_pf_run_btn')?.addEventListener('click', async e => {
         e.preventDefault();
-        if (!preflightState.scanPacket) return;
+        if (!isCurrent() || !state.scanPacket || state.loadingScan || state.saving || state.runningAi) return;
         const ac = new AbortController();
-        preflightState.abortCtrl = ac;
-        preflightState.runningAi = true;
-        preflightState.error = '';
+        state.abortCtrl = ac;
+        state.runningAi = true;
+        state.error = '';
         safeRenderOverlay();
         try {
             const { parsed, profileLabel } = await H.runPreflightProfiler({
-                scanPacket: preflightState.scanPacket,
+                scanPacket: state.scanPacket,
                 profileId: H.getSettings().preflightProfile,
                 signal: ac.signal,
             });
-            preflightState.result = parsed;
-            preflightState.usedProfile = profileLabel;
-            preflightState.pickToggles = true;
-            preflightState.pickRegister = null;
-            preflightState.pickGrounding = true;
-            preflightState.pickTags = true;
+            if (!isCurrent() || ac.signal.aborted || state.abortCtrl !== ac) return;
+            markEdited();
+            state.result = parsed;
+            state.usedProfile = profileLabel;
+            state.pickToggles = true;
+            state.pickRegister = null;
+            state.pickGrounding = true;
+            state.pickTags = true;
         } catch (err) {
-            preflightState.error = err?.message || String(err);
+            if (isCurrent() && state.abortCtrl === ac && !ac.signal.aborted) state.error = err?.message || String(err);
         } finally {
-            preflightState.runningAi = false;
-            preflightState.abortCtrl = null;
-            if (isOverlayOpen() && activeSubView === 'preflight') safeRenderOverlay();
+            if (isCurrent() && state.abortCtrl === ac) {
+                state.runningAi = false;
+                state.abortCtrl = null;
+                if (isOverlayOpen() && activeSubView === 'preflight') safeRenderOverlay();
+            }
         }
     });
 
@@ -3327,18 +3439,20 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
         preflightState.abortCtrl?.abort();
     });
 
-    body.querySelector('#cad_pf_pick_toggles')?.addEventListener('change', e => { preflightState.pickToggles = e.target.checked; });
-    body.querySelector('#cad_pf_pick_register')?.addEventListener('change', e => { preflightState.pickRegister = e.target.checked; });
-    body.querySelector('#cad_pf_pick_grounding')?.addEventListener('change', e => { preflightState.pickGrounding = e.target.checked; });
-    body.querySelector('#cad_pf_pick_tags')?.addEventListener('change', e => { preflightState.pickTags = e.target.checked; });
+    body.querySelector('#cad_pf_pick_toggles')?.addEventListener('change', e => { preflightState.pickToggles = e.target.checked; markEdited(); });
+    body.querySelector('#cad_pf_pick_register')?.addEventListener('change', e => { preflightState.pickRegister = e.target.checked; markEdited(); });
+    body.querySelector('#cad_pf_pick_grounding')?.addEventListener('change', e => { preflightState.pickGrounding = e.target.checked; markEdited(); });
+    body.querySelector('#cad_pf_pick_tags')?.addEventListener('change', e => { preflightState.pickTags = e.target.checked; markEdited(); });
     body.querySelector('#cad_pf_hud_theme')?.addEventListener('change', e => {
         if (preflightState.result?.toggles) {
             preflightState.result.toggles.hudTheme = e.target.value;
+            markEdited();
         }
     });
 
     body.querySelector('#cad_pf_speech_matrix')?.addEventListener('input', e => {
         preflightState.result.speech_matrix = e.target.value;
+        markEdited();
     });
 
     body.querySelectorAll('[data-cad-pf-grounding]').forEach(el => {
@@ -3346,6 +3460,7 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
             const field = e.target.getAttribute('data-cad-pf-grounding');
             if (field && preflightState.result?.grounding) {
                 preflightState.result.grounding[field] = e.target.value;
+                markEdited();
             }
         });
     });
@@ -3359,71 +3474,49 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
                     preflightState.result.world_fabric = { ...DEFAULT_WORLD_FABRIC };
                 }
                 preflightState.result.world_fabric[field] = e.target.value;
+                markEdited();
             }
         });
     });
 
-    body.querySelector('#cad_pf_apply_btn')?.addEventListener('click', async e => {
+    const savePreflight = async (e, continueToOpposition) => {
         e.preventDefault();
-        const r = preflightState.result;
-        if (!r) return;
-
-        const nextGrounding = {
-            theme_tone: String(r.grounding?.theme_tone ?? '').trim(),
-            period_era: String(r.grounding?.period_era ?? '').trim(),
-            setting: String(r.grounding?.setting ?? '').trim(),
-            logic_boundaries: String(r.grounding?.logic_boundaries ?? '').trim(),
-        };
-        const nextWorldFabric = sanitizeWorldFabric({
-            card_kind: r.world_fabric?.card_kind || 'character',
-            social_strata: String(r.world_fabric?.social_strata ?? '').trim(),
-            culture_naming: String(r.world_fabric?.culture_naming ?? '').trim(),
-            protagonist_hooks: String(r.world_fabric?.protagonist_hooks ?? '').trim(),
-        });
-
-        const { courtRegister, ...otherToggles } = r.toggles;
-        const pickRegister = courtRegister && (preflightState.pickRegister ?? !hasManualMatrix);
-        const speechMatrix = courtRegister === 'off' ? '' : sanitizeSpeechMatrix(r.speech_matrix);
-        if (targetScope === 'bot' && bot.key) {
-            const entry = H.getBotEntry(bot.key, { create: true });
-            if (preflightState.pickToggles) Object.assign(entry.toggles, otherToggles);
-            if (pickRegister) {
-                entry.toggles.courtRegister = courtRegister;
-                entry.speechMatrix = speechMatrix;
-            }
-            if (preflightState.pickGrounding) {
-                entry.grounding = nextGrounding;
-                entry.worldFabric = nextWorldFabric;
-            }
-            H.saveSettings();
-        } else if (targetScope === 'chat') {
-            const cm = H.getChatMeta({ create: true });
-            if (preflightState.pickToggles) Object.assign(cm.toggles, otherToggles);
-            if (pickRegister) {
-                cm.toggles.courtRegister = courtRegister;
-                cm.speechMatrix = speechMatrix || null;
-            }
-            if (preflightState.pickGrounding) {
-                cm.grounding = nextGrounding;
-                cm.worldFabric = nextWorldFabric;
-            }
-            H.saveChatMeta();
+        if (!isCurrent() || !state.result || state.saving || state.runningAi) return;
+        if (continueToOpposition && isSavedForTarget()) {
+            openOppositionSubView('active');
+            return;
         }
-
-        if (preflightState.pickTags && r.tags.length && bot.char) {
-            await H.applyCardTagChanges(r.tags, []);
+        const revision = state.revision;
+        state.saving = true;
+        state.error = '';
+        safeRenderOverlay();
+        let applied = false;
+        try {
+            const entry = await applyPreflightResult({ bot, targetScope, hasManualMatrix });
+            if (isCurrent() && revision === state.revision) {
+                state.savedTarget = entry;
+                state.saved = true;
+                const activeTarget = activeScope === 'chat' && H.hasChat() ? H.getChatMeta() : H.getBotEntry(bot.key);
+                applied = entry === activeTarget;
+                globalThis.toastr?.success(`บันทึกผลวิเคราะห์ Pre-Flight ลง${scopeLabel}แล้ว`, 'Cadence', { timeOut: 2000 });
+            }
+        } catch (err) {
+            if (isCurrent()) state.error = err?.message || String(err);
+        } finally {
+            state.saving = false;
         }
-
-        H.emitPreflightSaved?.(bot.key);
-        activeSubView = null;
+        if (applied && isOverlayOpen() && activeSubView === 'preflight') {
+            if (continueToOpposition) {
+                openOppositionSubView('active');
+                refreshSettingsDrawer();
+                return;
+            }
+            activeSubView = null;
+        }
         refreshUI();
-        globalThis.toastr?.success('บันทึกผลวิเคราะห์ Pre-Flight แล้ว', 'Cadence', { timeOut: 2000 });
-    });
-
-    body.querySelector('#cad_pf_goto_opp_btn')?.addEventListener('click', e => {
-        e.preventDefault();
-        openOppositionSubView('active');
-    });
+    };
+    body.querySelector('#cad_pf_apply_btn')?.addEventListener('click', e => savePreflight(e, false));
+    body.querySelector('#cad_pf_goto_opp_btn')?.addEventListener('click', e => savePreflight(e, true));
 
     bindAutoGrow(body);
     if (res) {
@@ -3456,6 +3549,10 @@ function renderPreflightSubView(body, { s, bot, botEntry, chatMeta }) {
 // ───────────────────────── In-Panel Sub-View B: Opposition Generator (3x3) ─────────────────────────
 
 function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
+    const state = oppGenState;
+    const isCurrent = () => state === oppGenState && bot.key === H.currentBotInfo().key;
+    const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
+    const scopeLabel = targetScope === 'chat' ? 'แชทนี้' : 'บอทนี้';
     const res = oppGenState.result;
     const hasOuroboros = Boolean(H.isOuroborosPresent?.());
     const seedTerm = hasOuroboros ? 'Ouroboros Seed' : 'ปมลับรอจุดชนวน (Hidden Thread)';
@@ -3537,7 +3634,7 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
                     ${res.depth !== 'surface' ? (
                         isResultBlindHidden
                             ? `
-                                <small class="cad-hint">เนื้อหา${esc(seedTerm)}ถูกซ่อนไว้ในโหมดปิดตา กด <b>บันทึก</b> เพื่อเปิดใช้งานได้ทันทีโดยไม่โดนสปอยล์</small>
+                                <small class="cad-hint">เนื้อหา${esc(seedTerm)}ถูกซ่อนไว้ในโหมดปิดตา กด <b>บันทึกฝ่ายตรงข้าม</b> เพื่อเปิดใช้งานได้ทันทีโดยไม่โดนสปอยล์</small>
                                 <div class="cad-actions-row">
                                     <button type="button" class="menu_button cad-btn" id="cad_og_peek_btn">
                                         <i class="fa-solid fa-eye"></i> แอบดูปมลับ
@@ -3550,9 +3647,9 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
                             `
                     ) : `<small class="cad-hint">ระดับตื้น (Surface) จะไม่สร้าง ${esc(seedTerm)}</small>`}
 
-                    <div class="cad-actions-row">
+                    <div class="cad-actions-row cad-save-actions">
                         <button type="button" class="menu_button cad-btn cad-btn-primary" id="cad_og_save_btn">
-                            <i class="fa-solid fa-floppy-disk"></i> บันทึก
+                            <i class="fa-solid fa-floppy-disk"></i> <span>บันทึกฝ่ายตรงข้าม (${scopeLabel})</span>
                         </button>
                         ${res.ouroboros_seed_en && !isResultBlindHidden ? `
                             <button type="button" class="menu_button cad-btn" id="cad_og_copy_btn">
@@ -3599,28 +3696,33 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
 
     body.querySelector('#cad_og_run_btn')?.addEventListener('click', async e => {
         e.preventDefault();
+        if (!isCurrent() || state.runningAi) return;
         const ac = new AbortController();
-        oppGenState.abortCtrl = ac;
-        oppGenState.runningAi = true;
-        oppGenState.error = '';
-        oppGenState.blindPeek = false;
+        state.abortCtrl = ac;
+        state.runningAi = true;
+        state.error = '';
+        state.blindPeek = false;
         safeRenderOverlay();
         try {
             const { parsed, profileLabel } = await H.runOppositionGenerator({
-                kind: oppGenState.kind,
-                depth: oppGenState.depth,
-                userHint: oppGenState.userHint,
+                kind: state.kind,
+                depth: state.depth,
+                userHint: state.userHint,
                 profileId: H.getSettings().oppositionProfile,
+                targetScope,
                 signal: ac.signal,
             });
-            oppGenState.result = parsed;
-            oppGenState.usedProfile = profileLabel;
+            if (!isCurrent() || ac.signal.aborted || state.abortCtrl !== ac) return;
+            state.result = parsed;
+            state.usedProfile = profileLabel;
         } catch (err) {
-            oppGenState.error = err?.message || String(err);
+            if (isCurrent() && state.abortCtrl === ac && !ac.signal.aborted) state.error = err?.message || String(err);
         } finally {
-            oppGenState.runningAi = false;
-            oppGenState.abortCtrl = null;
-            if (isOverlayOpen() && activeSubView === 'opposition') safeRenderOverlay();
+            if (isCurrent() && state.abortCtrl === ac) {
+                state.runningAi = false;
+                state.abortCtrl = null;
+                if (isOverlayOpen() && activeSubView === 'opposition') safeRenderOverlay();
+            }
         }
     });
 
@@ -3631,7 +3733,7 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
 
     body.querySelector('#cad_og_save_btn')?.addEventListener('click', e => {
         e.preventDefault();
-        if (!oppGenState.result) return;
+        if (!isCurrent() || !oppGenState.result) return;
         const seedField = body.querySelector('#cad_og_out_seed');
         const nextOpp = {
             kind: oppGenState.result.kind,
@@ -3643,7 +3745,6 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
             blindSealed: oppGenState.result.depth !== 'surface' && Boolean(oppGenState.blindSealed),
         };
 
-        const targetScope = activeScope === 'chat' && H.hasChat() ? 'chat' : 'bot';
         if (targetScope === 'bot' && bot.key) {
             const entry = H.getBotEntry(bot.key, { create: true });
             entry.opposition = nextOpp;
@@ -3657,7 +3758,7 @@ function renderOppositionSubView(body, { s, bot, ouroborosTiming }) {
         H.emitOppositionUpdated?.(nextOpp);
         activeSubView = null;
         refreshUI();
-        globalThis.toastr?.success('บันทึกฝ่ายตรงข้ามแล้ว', 'Cadence', { timeOut: 1800 });
+        globalThis.toastr?.success(`บันทึกฝ่ายตรงข้ามลง${scopeLabel}แล้ว`, 'Cadence', { timeOut: 1800 });
     });
 
     body.querySelector('#cad_og_copy_btn')?.addEventListener('click', async e => {

@@ -191,6 +191,18 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
     align-items: center;
 }
 
+.cad-save-actions > .cad-btn {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.cad-save-actions > .cad-btn > span {
+    min-width: 0;
+}
+
 .cad-btn {
     display: inline-flex;
     align-items: center;
