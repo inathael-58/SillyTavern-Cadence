@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { DEFAULTS, BEAT_MODES, EXPAND_LAYOUTS, sanitizeSettings, sanitizeChatMeta, beatModeSignal, nextBeatModeAfterReply } from '../lib.js';
-import { applyExpandAppearance, expandBounds, expandGeometry, expandPosition, runExpandAction, syncExpandState } from '../launcher-expand.js';
+import { applyExpandAppearance, expandBounds, expandGeometry, expandPosition, runExpandAction, syncExpandState,
+    visibleTypingBarRect } from '../launcher-expand.js';
 
 test('legacy and fresh settings start Compact, and legacy thin rail keeps its appearance and position', () => {
     const legacy = { launcherShape: 'rail', launcherSize: 28, launcherIconScale: 150,
@@ -116,6 +117,61 @@ test('safe areas, visual viewport offset and composer growth bound the whole pan
     const shorter = expandBounds(viewport, safe, { ...composer, top: 200 });
     assert.deepEqual(expandPosition('rail', saved, shorter, 33, 207), { left: 31, top: 51 });
     assert.equal(saved.y, 0.9);
+});
+
+test('Expand reserves one gap above the visible Typing Buddy bar and ignores out-of-view or empty bars', () => {
+    const viewport = { x: 7, y: 31, w: 390, h: 510 };
+    const safe = { left: 24, top: 20, right: 10, bottom: 34 };
+    const composer = { top: 450, bottom: 541, left: 12, right: 392, width: 380, height: 91 };
+    const bar = { top: 414, bottom: 446, left: 12, right: 392, width: 380, height: 32 };
+    const area = expandBounds(viewport, safe, composer);
+    const usable = expandBounds(viewport, safe, composer, bar);
+    assert.deepEqual(usable, { ...area, h: bar.top - area.y - 8 });
+    for (const absent of [undefined, { ...bar, height: 0 }, { ...bar, width: 0 },
+        { ...bar, top: 541, bottom: 573 }, { ...bar, top: -1, bottom: 31 },
+        { ...bar, left: 397, right: 777 }, { ...bar, left: -373, right: 7 }]) {
+        assert.deepEqual(expandBounds(viewport, safe, composer, absent), area);
+    }
+    const lowBar = { ...bar, top: 460, bottom: 492 };
+    assert.deepEqual(expandBounds(viewport, safe, composer, lowBar), area);
+});
+
+test('Expand reads the Typing Buddy rect only while the bar is connected and shown', () => {
+    const rect = { top: 414, bottom: 446, left: 12, right: 392, width: 380, height: 32 };
+    const style = { visibility: 'visible', opacity: '1' };
+    let reads = 0;
+    const bar = {
+        isConnected: true,
+        hidden: false,
+        ownerDocument: { defaultView: { getComputedStyle: () => style } },
+        getBoundingClientRect: () => { reads++; return rect; },
+    };
+    assert.equal(visibleTypingBarRect(bar), rect);
+    assert.equal(visibleTypingBarRect(undefined), undefined);
+    assert.equal(visibleTypingBarRect({ ...bar, isConnected: false }), undefined);
+    assert.equal(visibleTypingBarRect({ ...bar, hidden: true }), undefined);
+    style.visibility = 'hidden';
+    assert.equal(visibleTypingBarRect(bar), undefined);
+    Object.assign(style, { visibility: 'visible', opacity: '0' });
+    assert.equal(visibleTypingBarRect(bar), undefined);
+    assert.equal(reads, 1);
+});
+
+test('the Typing Buddy limit clamps low positions while preserving higher saved and default positions', () => {
+    const area = { x: 8, y: 8, w: 374, h: 480 };
+    const usable = { ...area, h: 444 };
+    for (const [layout, width, height] of [['bar', 338, 54], ['rail', 54, 338], ['pad', 186, 98]]) {
+        const low = Object.freeze({ x: 0.5, y: 1 });
+        const high = Object.freeze({ x: 0.5, y: 0.3 });
+        const normal = expandPosition(layout, low, area, width, height);
+        const avoiding = expandPosition(layout, low, area, width, height, usable);
+        assert.deepEqual(avoiding, { ...normal, top: usable.y + usable.h - height });
+        assert.deepEqual(expandPosition(layout, high, area, width, height, usable),
+            expandPosition(layout, high, area, width, height));
+        assert.equal(low.y, 1);
+    }
+    assert.deepEqual(expandPosition('rail', null, area, 54, 338, usable),
+        expandPosition('rail', null, area, 54, 338));
 });
 
 test('Expand routes only one action and syncs independent Beat/Deep pressed state per chat', () => {
