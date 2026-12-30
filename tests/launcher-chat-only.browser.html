@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence Expand Chat Only regression tests</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+    .closedDrawer { display: none; }
+    #send_form { position: fixed; inset: auto 0 0; }
+    .covers-chat { position: fixed; inset: 0; background: white; }
+</style>
+<div id="chat"></div>
+<div id="right-nav-panel" class="drawer-content closedDrawer covers-chat"><input aria-label="Character name"></div>
+<div id="cad_overlay" class="cad-hidden" role="dialog"><div id="cad_expand_preview"></div></div>
+<div id="qd_panel"></div>
+<form id="send_form"><textarea id="send_textarea"></textarea></form>
+<output id="result">Running</output>
+<script type="module">
+import { sanitizeSettings } from '../lib.js';
+import { initLauncher, renderLauncher } from '../launcher.js';
+import { mountExpandPanel } from '../launcher-expand.js';
+
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const byId = id => document.getElementById(id);
+const launcher = () => byId('cad_launcher');
+const drawer = byId('right-nav-panel');
+const overlay = byId('cad_overlay');
+const preview = byId('cad_expand_preview');
+const composer = byId('send_textarea');
+const settings = sanitizeSettings({ launcherMode: 'expand' });
+let activeChat;
+let eligiblePreset = true;
+let saves = 0;
+let beat = 'auto';
+let deep = false;
+let assertions = 0;
+let holds = 0;
+
+function check(condition, message) {
+    if (!condition) throw new Error(message);
+    assertions++;
+}
+
+function visibility(expected, scenario) {
+    const panel = launcher();
+    check(panel && panel.inert === !expected, scenario);
+    check(panel.getAttribute('aria-hidden') === (expected ? null : 'true'), scenario + ' accessibility');
+    if (!expected) {
+        const button = panel.querySelector('button');
+        if (button) check(getComputedStyle(button).pointerEvents === 'none', scenario + ' pointer events');
+    }
+}
+
+function setDrawer(open) {
+    drawer.classList.toggle('openDrawer', open);
+    drawer.classList.toggle('closedDrawer', !open);
+}
+
+function selectChat(id) {
+    activeChat = id;
+    renderLauncher();
+}
+
+try {
+    initLauncher({
+        settings: () => settings,
+        isVisible: () => settings.launcher && eligiblePreset,
+        hasChat: () => Boolean(activeChat),
+        beatMode: () => beat,
+        getDeepThinkNext: () => deep,
+        title: () => 'Cadence',
+        save: () => saves++,
+        openLongPress: () => holds++,
+    });
+    mountExpandPanel(preview, { preview: true });
+    selectChat();
+    visibility(false, 'Startup before paint');
+    check(getComputedStyle(launcher()).opacity === '0', 'Startup starts at zero opacity');
+    selectChat('new-empty-character-chat');
+    visibility(true, 'Empty character chat');
+    const original = launcher();
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    check(getComputedStyle(original).transitionDuration === (reducedMotion ? '0s' : '0.15s, 0.15s'),
+        'Fade respects reduced motion');
+    const welcome = document.createElement('div');
+    welcome.className = 'welcomePanel';
+    byId('chat').append(welcome);
+    await frame();
+    visibility(false, 'Welcome, even with a stale chat ID');
+    welcome.remove();
+
+    composer.focus();
+    const toast = document.createElement('div');
+    toast.id = 'toast-container';
+    toast.innerHTML = '<div role="alert">Passive notification</div><span role="tooltip">Tooltip</span>';
+    document.body.append(toast);
+    await frame();
+    visibility(true, 'Composer focus and passive notices');
+    const editor = document.createElement('textarea');
+    editor.id = 'curEditTextarea';
+    byId('chat').append(editor);
+    await frame();
+    visibility(false, 'Message editor opens without changing chat');
+    editor.remove();
+    await frame();
+    visibility(true, 'Closing the message editor restores Expand');
+
+    for (const layout of ['bar', 'rail', 'pad']) {
+        settings.expandLayout = layout;
+        settings.expandPositions[layout] = { x: 0.2, y: 0.3 };
+        renderLauncher();
+        launcher().classList.add('is-idle');
+        setDrawer(true);
+        await frame();
+        visibility(false, layout + ' management drawer');
+        const popup = document.createElement('dialog');
+        document.body.append(popup);
+        popup.showModal();
+        await frame();
+        popup.close();
+        await frame();
+        visibility(false, 'Closing the child dialog leaves its drawer open');
+        popup.remove();
+        overlay.classList.remove('cad-hidden');
+        setDrawer(false);
+        await frame();
+        visibility(false, 'Switching blockers without revealing Expand');
+        check(!preview.inert, 'Only the live Expand panel is suppressed');
+        overlay.classList.add('cad-hidden');
+        composer.focus();
+        await frame();
+        visibility(true, 'Closing the final blocker restores Expand');
+        check(document.activeElement === composer, 'Return keeps composer focus');
+        check(original === launcher() && launcher().classList.contains('is-idle'), 'Return keeps the same sleeping panel');
+        check(settings.expandPositions[layout].y === 0.3 && saves === 0, 'Return does not save a position');
+    }
+
+    const grip = launcher().querySelector('.cad-expand-grip');
+    const pointer = (type, x) => new PointerEvent(type, {
+        bubbles: true, pointerId: 4, isPrimary: true, button: 0, clientX: x, clientY: 250,
+    });
+    grip.dispatchEvent(pointer('pointerdown', 100));
+    window.dispatchEvent(pointer('pointermove', 135));
+    check(launcher().classList.contains('cad-dragging'), 'Grip starts a drag');
+    setDrawer(true);
+    await frame();
+    visibility(false, 'Drawer interrupts a drag');
+    check(!launcher().classList.contains('cad-dragging'), 'Hiding resets drag state');
+    window.dispatchEvent(pointer('pointerup', 135));
+    check(saves === 0, 'Interrupted drag does not save coordinates');
+
+    setDrawer(false);
+    await frame();
+    grip.dispatchEvent(pointer('pointerdown', 100));
+    setDrawer(true);
+    await frame();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    check(holds === 0, 'Hiding cancels the pending long press');
+    beat = 'drive';
+    deep = true;
+    selectChat('group-chat');
+    visibility(false, 'Group chat switch under open drawer');
+    check(launcher().querySelector('[data-cad-action="deep"]').ariaPressed === 'true', 'Deep refreshes while hidden');
+    check(launcher().querySelector('[data-cad-action="drive"]').ariaPressed === 'true', 'Beat refreshes while hidden');
+    settings.launcherMode = 'compact';
+    renderLauncher();
+    visibility(true, 'Compact is unaffected');
+    await frame();
+    await frame();
+    check(Number(getComputedStyle(launcher()).opacity) > 0, 'Compact is painted under the drawer');
+    settings.launcherMode = 'expand';
+    renderLauncher();
+    visibility(false, 'Returning to Expand honors open drawer');
+    check(getComputedStyle(launcher()).opacity === '0', 'Switching from Compact under a drawer never flashes Expand');
+    byId('qd_panel').append(launcher());
+    await frame();
+    visibility(true, 'Quick Dock takes precedence');
+    document.body.append(launcher());
+    await frame();
+    visibility(false, 'Undocking honors the open drawer');
+    settings.expandChatOnly = false;
+    selectChat();
+    visibility(true, 'Opt-out restores legacy visibility without a chat');
+    settings.expandChatOnly = true;
+    selectChat('character-chat');
+    visibility(false, 'Re-enabling restores suppression immediately');
+    settings.launcher = false;
+    renderLauncher();
+    setDrawer(false);
+    await frame();
+    check(!launcher(), 'Closing the drawer never restores a disabled launcher');
+    settings.launcher = true;
+    eligiblePreset = false;
+    renderLauncher();
+    check(!launcher(), 'An inactive preset never mounts Expand');
+
+    byId('result').textContent = `PASS (${assertions} assertions)`;
+} catch (error) {
+    byId('result').textContent = `FAIL: ${error.message}`;
+    throw error;
+}
+</script>
+</html>

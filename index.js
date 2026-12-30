@@ -120,6 +120,7 @@ const FILES = [
     'ai.js',
     'launcher.js',
     'launcher-expand.js',
+    'launcher-chat-only.js',
     'ui.js',
     'style.css',
     'theme-palette.js',
@@ -2249,6 +2250,7 @@ function init() {
     initLauncher({
         settings: getSettings,
         save: saveSettings,
+        hasChat,
         isVisible: () => Boolean(getSettings().launcher) && isCadenceActiveOnPreset(),
         open: () => openHudSheet(),
         openLongPress: () => openOverlay(),

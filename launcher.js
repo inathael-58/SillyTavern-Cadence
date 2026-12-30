@@ -8,6 +8,7 @@
 
 import { BEAT_MODES } from './lib.js';
 import { floatColors } from './float-colors.js';
+import { watchExpandBlockers } from './launcher-chat-only.js';
 import {
     mountExpandPanel, applyExpandAppearance, syncExpandState, runExpandAction, sizeExpandPanel,
     expandBounds, expandPosition, visibleTypingBarRect,
@@ -191,7 +192,7 @@ function expandAreas(el) {
 }
 
 export function placeLauncher(el = document.getElementById(ID)) {
-    if (!host || !el || el.classList.contains('cad-dragging') || el.closest('#qd_panel, #qd_arc')) return;
+    if (!host || !el || mounted?.chatHidden || el.classList.contains('cad-dragging') || el.closest('#qd_panel, #qd_arc')) return;
     const s = host.settings();
     if (el.classList.contains('cad-expand')) {
         const { area, usable } = expandAreas(el);
@@ -238,18 +239,23 @@ function clearIdleTimer() {
     }
 }
 
-export function wakeLauncher(el = document.getElementById(ID)) {
+function armIdleTimer(el) {
     clearIdleTimer();
-    if (!el || !host) return;
-    el.classList.remove('is-idle');
     const look = launcherLook(host.settings());
     if (!look.idleDim || el.classList.contains('cad-dragging')) return;
     idleTimer = setTimeout(() => {
+        idleTimer = null;
         if (!el.isConnected || el.classList.contains('cad-dragging')) return;
         if (launcherLook(host?.settings()).idleDim) {
             el.classList.add('is-idle');
         }
     }, IDLE_DIM_MS);
+}
+
+export function wakeLauncher(el = document.getElementById(ID)) {
+    if (!el || !host || mounted?.chatHidden) return;
+    el.classList.remove('is-idle');
+    armIdleTimer(el);
 }
 
 function applyContent(el) {
@@ -258,9 +264,9 @@ function applyContent(el) {
     const deep = Boolean(host.getDeepThinkNext?.());
     const expanded = s.launcherMode === 'expand' && !isDockHosted(el);
     const modeChanged = expanded !== mounted.expanded;
+    const restoreFocus = modeChanged && el.contains(document.activeElement);
     if (modeChanged) {
         mounted.cancelGesture();
-        const restoreFocus = el.contains(document.activeElement);
         mounted.expanded = expanded;
         el.classList.remove('cad-launch', 'cad-expand');
 
@@ -283,7 +289,11 @@ function applyContent(el) {
             ].join('');
         }
         mounted.watchComposer();
-        if (restoreFocus) (expanded ? el.querySelector('[data-cad-action="auto"]') : el).focus({ preventScroll: true });
+    }
+
+    mounted.syncChatVisibility(modeChanged);
+    if (restoreFocus && !mounted.chatHidden) {
+        (expanded ? el.querySelector('[data-cad-action="auto"]') : el).focus({ preventScroll: true });
     }
 
     if (expanded) {
@@ -305,7 +315,9 @@ function applyContent(el) {
         clearIdleTimer();
         el.classList.remove('is-idle');
     } else if (modeChanged || mounted.beat !== mode || mounted.deep !== deep || !mounted.idleDim) {
-        wakeLauncher(el);
+        if (mounted.chatHidden) {
+            if (!el.classList.contains('is-idle') && idleTimer === null) armIdleTimer(el);
+        } else wakeLauncher(el);
     }
     Object.assign(mounted, { beat: mode, deep, idleDim: s.launcherIdleDim });
 }
@@ -354,6 +366,7 @@ function bindLauncher(el) {
     let clickTarget = null;
     let longPressTimer = null;
     let viewportTimer = null;
+    let blockerWatch = null;
     let hosted = isDockHosted(el);
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSoon) : null;
     const composerMutation = new MutationObserver(records => {
@@ -425,17 +438,51 @@ function bindLauncher(el) {
         if (capture?.hasPointerCapture(pointerId)) capture.releasePointerCapture(pointerId);
     }
 
+    function syncChatVisibility(modeChanged = false) {
+        const chatOnly = mounted.expanded && host.settings().expandChatOnly !== false;
+        if (chatOnly) {
+            blockerWatch ??= watchExpandBlockers(() => {
+                if (syncChatVisibility() && !mounted.chatHidden) placeLauncher(el);
+            });
+        } else if (blockerWatch) {
+            blockerWatch.disconnect();
+            blockerWatch = null;
+        }
+        const hidden = Boolean(blockerWatch && (!host.hasChat() || blockerWatch.hasBlocker()));
+        if (hidden === mounted.chatHidden) return false;
+        mounted.chatHidden = hidden;
+        if (hidden) {
+            const wasDragging = el.classList.contains('cad-dragging');
+            cancelGesture();
+            if (wasDragging) armIdleTimer(el);
+        }
+        el.inert = hidden;
+        if (hidden) {
+            // Entering Expand while blocked must not fade out the previous Compact button's opacity.
+            el.setAttribute('data-cad-chat-hidden', modeChanged ? 'initial' : '');
+            if (el.contains(document.activeElement)) document.activeElement.blur();
+            el.setAttribute('aria-hidden', 'true');
+        } else {
+            el.removeAttribute('data-cad-chat-hidden');
+            el.removeAttribute('aria-hidden');
+        }
+        return true;
+    }
+
     mounted = {
         el,
         composer: null,
         typingBar: null,
         expanded: null,
+        chatHidden: false,
         cancelGesture,
+        syncChatVisibility,
         watchComposer,
         unmount() {
             controller.abort();
             mutation.disconnect();
             composerMutation.disconnect();
+            blockerWatch?.disconnect();
             resize?.disconnect();
             cancelGesture();
             clearIdleTimer();
@@ -452,7 +499,13 @@ function bindLauncher(el) {
     window.visualViewport?.addEventListener('resize', onViewportChange, options);
     window.visualViewport?.addEventListener('scroll', onViewportChange, options);
     window.addEventListener('resize', onViewportChange, options);
-    el.addEventListener('pointerenter', () => wakeLauncher(el), options);
+    el.addEventListener('pointerenter', () => {
+        if (!mounted.expanded) wakeLauncher(el);
+    }, options);
+    el.addEventListener('pointermove', () => {
+        // Showing Expand under a stationary pointer should not wake it.
+        if (mounted.expanded && el.classList.contains('is-idle')) wakeLauncher(el);
+    }, options);
     el.addEventListener('focusin', () => wakeLauncher(el), options);
     el.addEventListener('contextmenu', e => e.preventDefault(), options);
 
@@ -464,6 +517,7 @@ function bindLauncher(el) {
 
     // Run actions on click so a newly opened sheet cannot receive the pointer release.
     el.addEventListener('click', e => {
+        if (mounted.chatHidden) return;
         const expanded = mounted.expanded;
         const target = expanded ? e.target.closest('[data-cad-action]') : el;
         e.stopPropagation();
@@ -481,7 +535,7 @@ function bindLauncher(el) {
     }, options);
 
     el.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || e.isPrimary === false || start) return;
+        if (mounted.chatHidden || e.button !== 0 || e.isPrimary === false || start) return;
         const expanded = mounted.expanded;
         const target = expanded ? e.target.closest('[data-cad-action]') : el;
         if (!target) return;
