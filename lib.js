@@ -70,7 +70,7 @@ import {
 
 export { sanitizeSpeechMatrix };
 
-export const VERSION = '0.5.26';
+export const VERSION = '0.5.27';
 export const INHERIT = 'inherit';
 
 /**
@@ -1527,7 +1527,7 @@ export function inspectCadencePresetUpdate(
  * Strips <hud> from chat history BEFORE replacing Zone A / Zone C sentinels or running fallback injection.
  *
  * @param {Array<{role?:string, content?:string|Array}>} messages
- * @param {{ zoneA?: string, zoneC?: string, stripHud?: boolean, allowPresetFallback?: boolean, fallbackZoneA?: boolean, fallbackZoneC?: boolean, appendMessages?: Array<{role:string, content:string}> }} payload
+ * @param {{ zoneA?: string, zoneC?: string, stripHud?: boolean, bareHudKeys?: string[]|null, allowPresetFallback?: boolean, fallbackZoneA?: boolean, fallbackZoneC?: boolean, appendMessages?: Array<{role:string, content:string}> }} payload
  */
 export function applyCadenceToPromptMessages(
     messages,
@@ -1535,6 +1535,7 @@ export function applyCadenceToPromptMessages(
         zoneA = '',
         zoneC = '',
         stripHud = true,
+        bareHudKeys = null,
         allowPresetFallback = false,
         fallbackZoneA = true,
         fallbackZoneC = true,
@@ -1560,7 +1561,7 @@ export function applyCadenceToPromptMessages(
     if (!hasSentinel) {
         if (allowPresetFallback) {
             // Strip all <hud> blocks from Zone B chat history BEFORE fallback injection (keeps Zone A/C untouched)
-            const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages) : { strippedCount: 0 };
+            const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages, { bareHudKeys }) : { strippedCount: 0 };
             let replacedA = 0;
             let replacedC = 0;
             const trimmedA = String(zoneA ?? '').trim();
@@ -1594,7 +1595,7 @@ export function applyCadenceToPromptMessages(
     }
 
     // Strip all <hud> blocks from Zone B chat history BEFORE sentinel replacement (keeps Zone A/C untouched)
-    const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages) : { strippedCount: 0 };
+    const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages, { bareHudKeys }) : { strippedCount: 0 };
 
     let replacedA = 0;
     let replacedC = 0;

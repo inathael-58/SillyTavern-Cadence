@@ -21,7 +21,7 @@ import { SENTINEL_A, SENTINEL_C } from '../prompts.js';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const builtinEngine = { detected: true, reason: 'TavernHelper / MVU' };
-const CUE_PATTERN = /Append <cad_cue>\.\.\.<\/cad_cue> as the very last block .* \(4 lines in the story's language: A\|Move\|Subtext x3, W\|Event\|Subtext x1\)\./;
+const CUE_PATTERN = /Last: <cad_cue>\.\.\.<\/cad_cue> \(4 lines in the story's language: A\|Move\|Subtext x3, W\|Event\|Subtext x1\)\./;
 
 test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-dash formatting', () => {
     // Inactive / empty schemas emit nothing
@@ -44,7 +44,7 @@ test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-
     ]) {
         const reminder = buildHudZoneCReminder(schema);
         assert.match(reminder, /^\[Output Format\]\n/);
-        assert.match(reminder, /<hud>\.\.\.<\/hud>/);
+        assert.match(reminder, /^<hud>\n[^:\n]+: \.\.\.\n[^:\n]+: \.\.\.\n<\/hud>$/m);
         assert.match(reminder, /never output bare key: value lines/i);
         assert.doesNotMatch(reminder, /<cad_cue>|A\|Move\|Subtext|W\|Event\|Subtext|\u2014/u);
     }
@@ -56,7 +56,6 @@ test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-
     });
     const cueOnlyReminder = buildHudZoneCReminder(cueOnly);
     assert.match(cueOnlyReminder, /^\[Output Format\]\n/);
-    assert.match(cueOnlyReminder, /after any trailing blocks/);
     assert.match(cueOnlyReminder, CUE_PATTERN);
     assert.doesNotMatch(cueOnlyReminder, /hud|\[Current Scene State\]|\u2014/iu);
 
@@ -67,12 +66,13 @@ test('buildHudZoneCReminder enforces the full gating matrix and compact zero-em-
     });
     const bothReminder = buildHudZoneCReminder(statusAndCue);
     assert.match(bothReminder, /^\[Output Format\]\n/);
-    assert.match(bothReminder, /<hud>\.\.\.<\/hud>/);
+    assert.match(bothReminder, /^<hud>\n[^:\n]+: \.\.\.\n[^:\n]+: \.\.\.\n<\/hud>$/m);
     assert.match(bothReminder, /never output bare key: value lines/i);
-    assert.match(bothReminder, /after <hud> and any trailing blocks/);
+    assert.match(bothReminder, /after other trailing blocks/);
+    assert.match(bothReminder, /<\/hud>\nLast: <cad_cue>/);
     assert.match(bothReminder, CUE_PATTERN);
     assert.doesNotMatch(bothReminder, /\u2014/u);
-    assert.equal(bothReminder.split('\n').length, 3);
+    assert.equal(bothReminder.split('\n').length, 7);
     assert.ok(bothReminder.length <= 300, `Expected compact reminder <= 300 chars, got ${bothReminder.length}`);
 });
 
@@ -188,7 +188,7 @@ test('Impersonate suppresses all HUD and Scene Cue reminders, and Full Standby l
         thinkingHygiene: false,
     });
     assert.equal(impZoneC, composeImpersonateZoneC({ thinkingHygiene: false }));
-    assert.doesNotMatch(impZoneC, /<hud>\.\.\.<\/hud>|<cad_cue>|\[Current Scene State\]|\[Output Format\]/i);
+    assert.doesNotMatch(impZoneC, /<hud>\\n|<cad_cue>|\[Current Scene State\]|\[Output Format\]/i);
 
     const nonCadence = [{ role: 'system', content: 'Other preset' }];
     const standby = applyCadenceToPromptMessages(nonCadence, {
