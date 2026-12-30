@@ -127,11 +127,11 @@ test('retry suspends Deep for one real turn and Impersonate omits its craft', ()
     }
 });
 
-test('Deep craft uses conditional callbacks, character-true tactics and a clean player handoff', () => {
+test('Deep craft uses conditional callbacks, character-true tactics or conviction and a clean player handoff', () => {
     const prompt = DEEP_SCENE_CRAFT_PROMPT;
     assert.match(prompt, /spoken words, hidden agenda or leverage, and involuntary physical tells.*same beat/);
     assert.match(prompt, /Earned callback:.*earlier turns or lore only when.*Skip forced recaps and flashbacks/);
-    assert.match(prompt, /Sharp character move:.*true to the character.*Test, withhold, bargain, press, or make a decisive break.*shift leverage, pressure, or stakes/);
+    assert.match(prompt, /Sharp character move:.*true to the character.*shift leverage \(test, withhold, bargain, press\) or cut through with raw conviction/);
     assert.match(prompt, /Hand off when the response or counter belongs to \{\{user\}\}/);
     assert.doesNotMatch(prompt, /\u2014|\bexplicit\b|\p{Script=Thai}/iu);
     assert.ok(prompt.split(/\s+/).length <= 95);

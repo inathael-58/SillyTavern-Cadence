@@ -191,9 +191,8 @@ test('Off, cue-only, Auto-Yield, Impersonate, and Full Standby retain their gate
     assert.deepEqual(messages, original);
 });
 
-test('v0.5.28 release metadata agrees across the extension and docs', () => {
+test('release metadata agrees across the extension and docs', () => {
     const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-    assert.equal(VERSION, '0.5.28');
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, VERSION);
     assert.ok(read('AGENTS.md').includes(`version **${VERSION}**`));
     assert.ok(read('AGENTS.md').includes(`version: "${VERSION}"`));
