@@ -10,7 +10,7 @@ import { BEAT_MODES } from './lib.js';
 import { floatColors } from './float-colors.js';
 import {
     mountExpandPanel, applyExpandAppearance, syncExpandState, runExpandAction, sizeExpandPanel,
-    expandBounds, expandPosition,
+    expandBounds, expandPosition, visibleTypingBarRect,
 } from './launcher-expand.js';
 
 export const LAUNCH_POS_DEFAULT = Object.freeze({ x: 1, y: 0.48, edge: 'right' });
@@ -174,7 +174,7 @@ export function applyLauncherLook(el, s, modeId, palette = null) {
     }
 }
 
-function expandArea(el) {
+function expandAreas(el) {
     const style = getComputedStyle(el);
     const safe = {
         left: parseFloat(style.scrollPaddingLeft) || 0,
@@ -182,17 +182,22 @@ function expandArea(el) {
         top: parseFloat(style.scrollPaddingTop) || 0,
         bottom: parseFloat(style.scrollPaddingBottom) || 0,
     };
-    return expandBounds(visibleArea(), safe, mounted?.composer?.getBoundingClientRect());
+    const viewport = visibleArea();
+    const composer = mounted?.composer?.getBoundingClientRect();
+    const barRect = visibleTypingBarRect(mounted?.typingBar);
+    const area = expandBounds(viewport, safe, composer);
+    const usable = barRect ? expandBounds(viewport, safe, composer, barRect) : area;
+    return { area, usable };
 }
 
 export function placeLauncher(el = document.getElementById(ID)) {
     if (!host || !el || el.classList.contains('cad-dragging') || el.closest('#qd_panel, #qd_arc')) return;
     const s = host.settings();
     if (el.classList.contains('cad-expand')) {
-        const area = expandArea(el);
-        sizeExpandPanel(el, s, area.w, area.h);
+        const { area, usable } = expandAreas(el);
+        sizeExpandPanel(el, s, usable.w, usable.h);
         const { width, height } = el.getBoundingClientRect();
-        const { left, top } = expandPosition(s.expandLayout, s.expandPositions[s.expandLayout], area, width, height);
+        const { left, top } = expandPosition(s.expandLayout, s.expandPositions[s.expandLayout], area, width, height, usable);
         el.style.left = `${left}px`;
         el.style.top = `${top}px`;
         return;
@@ -313,7 +318,8 @@ export function updateLauncher() {
 
 function saveDrag(el, expanded) {
     const s = host.settings();
-    const area = expanded ? expandArea(el) : visibleArea();
+    // Save against the composer bounds so a drag with the toolbar open keeps its position.
+    const area = expanded ? expandAreas(el).area : visibleArea();
     const { left, top, width, height } = el.getBoundingClientRect();
     const dist = {
         left: left - area.x,
@@ -350,6 +356,17 @@ function bindLauncher(el) {
     let viewportTimer = null;
     let hosted = isDockHosted(el);
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSoon) : null;
+    const composerMutation = new MutationObserver(records => {
+        const form = mounted.composer;
+        const bar = findTypingBar(form);
+        if (bar !== mounted.typingBar) {
+            if (mounted.typingBar) resize?.unobserve(mounted.typingBar);
+            watchTypingBar(form, bar);
+            placeSoon();
+        } else if (records.some(record => record.type === 'attributes')) {
+            placeSoon();
+        }
+    });
     const mutation = new MutationObserver(() => {
         if (!el.isConnected) {
             mounted.unmount();
@@ -361,10 +378,8 @@ function bindLauncher(el) {
             mounted.cancelGesture();
             updateLauncher();
         }
-        if (mounted.expanded && !mounted.composer?.isConnected) {
-            watchComposer();
-            if (mounted.composer) placeSoon();
-        }
+        if (mounted.expanded && (!mounted.composer?.isConnected || mounted.composer.id !== 'send_form')
+            && watchComposer()) placeSoon();
     });
 
     function onViewportChange() {
@@ -374,14 +389,30 @@ function bindLauncher(el) {
         viewportTimer = setTimeout(placeSoon, 350);
     }
 
+    function findTypingBar(composer) {
+        return composer?.id === 'send_form' ? composer.querySelector('#aq_bar') : null;
+    }
+
+    function watchTypingBar(composer, bar) {
+        composerMutation.disconnect();
+        mounted.typingBar = bar;
+        if (composer?.id === 'send_form') composerMutation.observe(composer, { childList: true, subtree: true });
+        if (bar) {
+            composerMutation.observe(bar, { attributes: true, attributeFilter: ['hidden', 'style'] });
+            resize?.observe(bar);
+        }
+    }
+
     function watchComposer() {
         const composer = mounted.expanded
             ? document.getElementById('send_form') || document.getElementById('send_textarea')
             : null;
-        if (mounted.composer === composer) return;
+        if (mounted.composer === composer) return false;
         resize?.disconnect();
         mounted.composer = composer;
         if (composer) resize?.observe(composer);
+        watchTypingBar(composer, findTypingBar(composer));
+        return true;
     }
 
     function cancelGesture() {
@@ -397,12 +428,14 @@ function bindLauncher(el) {
     mounted = {
         el,
         composer: null,
+        typingBar: null,
         expanded: null,
         cancelGesture,
         watchComposer,
         unmount() {
             controller.abort();
             mutation.disconnect();
+            composerMutation.disconnect();
             resize?.disconnect();
             cancelGesture();
             clearIdleTimer();
@@ -481,9 +514,18 @@ function bindLauncher(el) {
         clearIdleTimer();
         el.classList.remove('is-idle');
         el.classList.add('cad-dragging');
-        const area = mounted.expanded ? expandArea(el) : visibleArea();
-        el.style.left = `${clamp(start.left + dx, area.x, area.x + Math.max(0, area.w - el.offsetWidth))}px`;
-        el.style.top = `${clamp(start.top + dy, area.y, area.y + Math.max(0, area.h - el.offsetHeight))}px`;
+        let area, width, height;
+        if (mounted.expanded) {
+            area = expandAreas(el).usable;
+            sizeExpandPanel(el, host.settings(), area.w, area.h);
+            ({ width, height } = el.getBoundingClientRect());
+        } else {
+            area = visibleArea();
+            width = el.offsetWidth;
+            height = el.offsetHeight;
+        }
+        el.style.left = `${clamp(start.left + dx, area.x, area.x + Math.max(0, area.w - width))}px`;
+        el.style.top = `${clamp(start.top + dy, area.y, area.y + Math.max(0, area.h - height))}px`;
     }, options);
 
     window.addEventListener('pointerup', e => {

@@ -86,19 +86,30 @@ export function sizeExpandPanel(el, s, width, height) {
     return size.icon;
 }
 
-export function expandBounds(viewport, safe, composer) {
+function visibleRect(rect, left, top, right, bottom) {
+    return rect?.width > 0 && rect.height > 0 && rect.bottom > top
+        && rect.top < bottom && rect.right > left && rect.left < right;
+}
+
+export function visibleTypingBarRect(bar) {
+    if (!bar?.isConnected || bar.hidden) return;
+    const { visibility, opacity } = bar.ownerDocument.defaultView.getComputedStyle(bar);
+    if (visibility === 'visible' && opacity !== '0') return bar.getBoundingClientRect();
+}
+
+export function expandBounds(viewport, safe, composer, typingBar) {
     const left = viewport.x + Math.max(8, safe.left);
     const right = viewport.x + viewport.w - Math.max(8, safe.right);
     const top = viewport.y + Math.max(8, safe.top);
     const bottom = viewport.y + viewport.h - Math.max(8, safe.bottom);
-    // Offscreen or hidden composers already lie outside the usable visual viewport.
-    const composerVisible = composer?.width > 0 && composer.height > 0 && composer.bottom > top
-        && composer.top < bottom && composer.right > left && composer.left < right;
-    const usableBottom = composerVisible ? Math.min(bottom, composer.top - 8) : bottom;
+    const composerTop = visibleRect(composer, left, top, right, bottom) ? composer.top - 8 : bottom;
+    const barTop = visibleRect(typingBar, viewport.x, viewport.y, viewport.x + viewport.w, viewport.y + viewport.h)
+        ? typingBar.top - 8 : bottom;
+    const usableBottom = Math.min(bottom, composerTop, barTop);
     return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, usableBottom - top) };
 }
 
-export function expandPosition(layout, saved, area, width, height) {
+export function expandPosition(layout, saved, area, width, height, usableArea = area) {
     const defaults = {
         bar: { x: 0.5, y: 1 },
         rail: { x: 1, y: 0.5 },
@@ -107,6 +118,7 @@ export function expandPosition(layout, saved, area, width, height) {
     const { x, y } = saved || defaults[layout];
     return {
         left: area.x + x * Math.max(0, area.w - width),
-        top: area.y + y * Math.max(0, area.h - height),
+        top: Math.min(area.y + y * Math.max(0, area.h - height),
+            usableArea.y + Math.max(0, usableArea.h - height)),
     };
 }
