@@ -319,6 +319,7 @@ export const EXPAND_RANGES = Object.freeze({
     expandScale: Object.freeze({ min: 60, max: 130, step: 5, def: 100 }),
     expandIconSize: Object.freeze({ min: 14, max: 28, step: 1, def: 18 }),
     expandBlur: Object.freeze({ min: 0, max: 20, step: 2, def: 12 }),
+    expandOpacity: Object.freeze({ min: 40, max: 100, step: 1, def: 65 }),
 });
 
 /** 5 Beat Modes shown on floating launcher and Quick Beat Bar. */
@@ -437,6 +438,7 @@ export const DEFAULTS = Object.freeze({
     expandShowLabels: true,
     expandTheme: DEFAULT_HUD_THEME,
     expandBlur: EXPAND_RANGES.expandBlur.def,
+    expandOpacity: EXPAND_RANGES.expandOpacity.def,
     expandPositions: {},
     launcherSize: 44,            // integer 28..64 (px)
     launcherShape: 'circle',     // 'circle' | 'squircle' | 'pill' | 'drop' | 'edge-tab' | 'rail'
@@ -771,6 +773,7 @@ export function sanitizeSettings(raw) {
         expandShowLabels: src.expandShowLabels !== false,
         expandTheme: sanitizeHudTheme(src.expandTheme),
         expandBlur: sanitizeExpandNumber(src.expandBlur, EXPAND_RANGES.expandBlur),
+        expandOpacity: sanitizeExpandNumber(src.expandOpacity, EXPAND_RANGES.expandOpacity),
         expandPositions: sanitizeExpandPositions(src.expandPositions),
         launcherSize: Number.isFinite(rawSize) ? Math.min(64, Math.max(28, Math.round(rawSize))) : DEFAULTS.launcherSize,
         launcherShape: sanitizeLauncherShape(src.launcherShape),

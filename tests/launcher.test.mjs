@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { DEFAULTS, BEAT_MODES, EXPAND_LAYOUTS, sanitizeSettings, sanitizeChatMeta, beatModeSignal, nextBeatModeAfterReply } from '../lib.js';
-import { expandBounds, expandGeometry, expandPosition, runExpandAction, syncExpandState } from '../launcher-expand.js';
+import { applyExpandAppearance, expandBounds, expandGeometry, expandPosition, runExpandAction, syncExpandState } from '../launcher-expand.js';
 
 test('legacy and fresh settings start Compact, and legacy thin rail keeps its appearance and position', () => {
     const legacy = { launcherShape: 'rail', launcherSize: 28, launcherIconScale: 150,
@@ -17,6 +17,7 @@ test('legacy and fresh settings start Compact, and legacy thin rail keeps its ap
         assert.equal(settings.expandShowLabels, true);
         assert.equal(settings.expandTheme, 'clean');
         assert.equal(settings.expandBlur, 12);
+        assert.equal(settings.expandOpacity, 65);
         assert.deepEqual(settings.expandPositions, {});
     }
     const upgraded = sanitizeSettings(legacy);
@@ -26,7 +27,7 @@ test('legacy and fresh settings start Compact, and legacy thin rail keeps its ap
 test('Expand settings round by their own step, allow 60% and zero blur, and preserve independent positions', () => {
     const expand = sanitizeSettings({
         launcherMode: 'expand', launcherShape: 'rail', expandLayout: 'pad', expandTheme: 'oriental',
-        expandScale: '60', expandIconSize: 52, expandBlur: 0, expandShowLabels: false,
+        expandScale: '60', expandIconSize: 52, expandBlur: 0, expandOpacity: '74', expandShowLabels: false,
         expandPositions: { bar: { x: -1, y: 2 }, rail: { x: 0, y: 0.21 }, pad: { x: 0.8, y: 0.9 }, fake: {} },
     });
     assert.equal(expand.launcherMode, 'expand');
@@ -34,6 +35,7 @@ test('Expand settings round by their own step, allow 60% and zero blur, and pres
     assert.equal(expand.expandScale, 60);
     assert.equal(expand.expandIconSize, 28);
     assert.equal(expand.expandBlur, 0);
+    assert.equal(expand.expandOpacity, 74);
     assert.equal(expand.expandShowLabels, false);
     assert.deepEqual(expand.expandPositions, { bar: { x: 0, y: 1 }, rail: { x: 0, y: 0.21 }, pad: { x: 0.8, y: 0.9 } });
     assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(expand))), expand);
@@ -48,6 +50,40 @@ test('Expand settings round by their own step, allow 60% and zero blur, and pres
     assert.equal(sanitizeSettings({ expandScale: -1 }).expandScale, 60);
     assert.equal(sanitizeSettings({ expandScale: 140 }).expandScale, 130);
     assert.equal(sanitizeSettings({ expandBlur: '11' }).expandBlur, 12);
+});
+
+test('Expand background opacity defaults for invalid values and clamps to 40–100%', () => {
+    for (const value of [null, '', false, '65%', Infinity]) {
+        assert.equal(sanitizeSettings({ expandOpacity: value }).expandOpacity, 65);
+    }
+    for (const [value, expected] of [[0, 40], [75.5, 76], [120, 100]]) {
+        assert.equal(sanitizeSettings({ expandOpacity: value }).expandOpacity, expected);
+    }
+});
+
+test('shared Expand appearance writes independent tint and blur properties', () => {
+    const grip = {};
+    const properties = new Map();
+    const panel = {
+        dataset: {},
+        style: { setProperty: (key, value) => properties.set(key, value) },
+        firstElementChild: grip,
+        querySelector: () => grip,
+    };
+    for (const [expandOpacity, expandBlur, filter] of [
+        [65, 0, 'none'], [65, 12, 'blur(12px)'], [80, 12, 'blur(12px)'], [80, 20, 'blur(20px)'],
+    ]) {
+        applyExpandAppearance(panel, sanitizeSettings({ expandOpacity, expandBlur }));
+        assert.equal(properties.get('--cad-expand-opacity'), `${expandOpacity}%`);
+        assert.equal(properties.get('--cad-expand-filter'), filter);
+    }
+});
+
+test('Expand overrides Compact idle opacity and leaves backdrop blur on the glass', () => {
+    const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    assert.match(css, /#cad_launcher\.cad-expand\.is-idle:not\(\.cad-dragging\)\s*\{\s*opacity: 1;/);
+    assert.match(css, /#cad_expand_preview\s*\{[^}]*opacity: 1;/);
+    assert.match(css, /\.cad-expand::before\s*\{[^}]*-webkit-backdrop-filter: var\(--cad-expand-filter, none\);[^}]*\sbackdrop-filter: var\(--cad-expand-filter, none\);/);
 });
 
 test('60% preserves 18px icon-only glyphs, and fitting a long axis leaves requested size intact', () => {

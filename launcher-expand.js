@@ -34,6 +34,7 @@ export function applyExpandAppearance(el, s) {
     el.dataset.theme = s.expandTheme;
     el.dataset.labels = String(s.expandShowLabels);
     el.style.setProperty('--cad-expand-filter', s.expandBlur ? `blur(${s.expandBlur}px)` : 'none');
+    el.style.setProperty('--cad-expand-opacity', `${s.expandOpacity}%`);
 
     // Match keyboard order to visual order, preserving the focused action across layouts.
     const grip = el.querySelector('.cad-expand-grip');
