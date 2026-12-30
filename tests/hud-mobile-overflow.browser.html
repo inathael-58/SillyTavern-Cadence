@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence HUD mobile overflow regression test</title>
+<link rel="stylesheet" href="../style.css">
+<div class="cad-content" id="overlay-content"><span class="cad-pill"></span></div>
+<output id="result">Running</output>
+<script type="module">
+import { foldChatHudState, resolveHudSchema } from '../hud.js';
+import { HUD_THEME_IDS } from '../hud-themes.js';
+import { closeHudSheet, initUI, openHudSheet } from '../ui.js';
+
+const result = document.getElementById('result');
+const schema = resolveHudSchema({ bundle: 'romance' });
+const longTime = 'ยามใกล้รุ่งหมอกลอยต่ำเหนือผิวน้ำฝนโปรยลงมาไม่ขาดสาย'.repeat(4);
+const longName = 'UnbrokenCharacterName'.repeat(10);
+const hudState = foldChatHudState([{ mes: `<hud>
+loc: ท่าน้ำ
+time: ${longTime}
+cast: ${longName}, ${longName} (ambient)
+mood: เงียบสงบ
+</hud>` }], schema);
+
+let theme = 'clean';
+initUI({
+    getSettings: () => ({}),
+    getCurrentResolved: () => ({
+        s: {},
+        bot: { name: 'HUD test' },
+        beatMode: 'auto',
+        resolved: { raw: { hudBundle: schema.bundle } },
+        hud: { theme, schema },
+        hudState,
+    }),
+});
+
+function check(condition, message) {
+    if (!condition) throw new Error(message);
+}
+
+function checkWrapped(label, text) {
+    check(label?.textContent === text, 'Full label text must render');
+    const cardRect = label.closest('.cad-hud-card').getBoundingClientRect();
+    const rect = label.getBoundingClientRect();
+    check(rect.left >= cardRect.left && rect.right <= cardRect.right, 'Label extends past its card');
+    check(label.scrollWidth <= label.clientWidth, 'Text extends past its label');
+    check(rect.height > parseFloat(getComputedStyle(label).lineHeight) * 2, 'Label should wrap to multiple lines');
+}
+
+const failures = [];
+const overlayContent = document.getElementById('overlay-content');
+const pill = overlayContent.querySelector('.cad-pill');
+pill.textContent = longName;
+if (pill.scrollWidth > pill.clientWidth || overlayContent.scrollWidth > overlayContent.clientWidth) {
+    failures.push('Long pill text extends past its container');
+}
+
+for (theme of HUD_THEME_IDS) {
+    try {
+        openHudSheet();
+        const body = document.getElementById('cad_hud_body');
+        const time = body.querySelector('.cad-scene-time');
+        checkWrapped(time, longTime);
+        checkWrapped(body.querySelector('.cad-chip-cast-active'), longName);
+        checkWrapped(body.querySelector('.cad-chip-dim'), longName);
+        if (theme === 'oriental') {
+            check(getComputedStyle(time, '::before').content === '"「"' &&
+                getComputedStyle(time, '::after').content === '"」"', 'Oriental brackets should surround the time text');
+        }
+        check(body.scrollWidth <= body.clientWidth, 'HUD body overflows horizontally');
+        check(getComputedStyle(body).overflowX === 'hidden', 'HUD body allows horizontal scrolling');
+        check(getComputedStyle(body).overflowY === 'auto', 'HUD body should still scroll vertically');
+    } catch (error) {
+        failures.push(`${theme}: ${error.message}`);
+    } finally {
+        closeHudSheet();
+    }
+}
+
+result.textContent = failures.length
+    ? `FAIL at ${innerWidth}px. ${failures.join(' | ')}`
+    : `PASS at ${innerWidth}px across ${HUD_THEME_IDS.length} HUD themes`;
+</script>
