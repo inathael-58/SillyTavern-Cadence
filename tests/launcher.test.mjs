@@ -62,6 +62,15 @@ test('Expand background opacity defaults for invalid values and clamps to 40–1
     }
 });
 
+test('Expand Chat Only defaults on and preserves an explicit opt-out after saving', () => {
+    assert.equal(DEFAULTS.expandChatOnly, true);
+    for (const expandChatOnly of [undefined, null, '', 'false', 0, {}, true]) {
+        assert.equal(sanitizeSettings({ expandChatOnly }).expandChatOnly, true);
+    }
+    const saved = JSON.stringify(sanitizeSettings({ launcherMode: 'expand', expandChatOnly: false }));
+    assert.equal(sanitizeSettings(JSON.parse(saved)).expandChatOnly, false);
+});
+
 test('shared Expand appearance writes independent tint and blur properties', () => {
     const grip = {};
     const properties = new Map();

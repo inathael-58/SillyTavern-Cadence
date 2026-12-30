@@ -179,7 +179,7 @@ test('Deep toggles once across Expand and both beat bars, and Compact follows th
     Object.assign(context, {
         document: { activeElement: {} },
         applyLauncherLook, applyExpandAppearance, mountExpandPanel, syncExpandState,
-        mounted: { cancelGesture() {}, watchComposer() {} },
+        mounted: { cancelGesture() {}, watchComposer() {}, syncChatVisibility() {} },
         clearIdleTimer() {}, wakeLauncher() {},
         H: controls, esc: String,
         lastPresetSig: 'cadence',

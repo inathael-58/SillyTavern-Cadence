@@ -1912,6 +1912,11 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
                     <input type="checkbox" id="cad_lc_expand_labels">
                     <span>แสดงชื่อใต้ไอคอน</span>
                 </label>
+                <label class="cad-check-row">
+                    <input type="checkbox" id="cad_lc_expand_chat_only" aria-describedby="cad_lc_expand_chat_only_hint">
+                    <span>แสดงเฉพาะหน้าแชท (Chat Only)</span>
+                </label>
+                <small class="cad-hint" id="cad_lc_expand_chat_only_hint">ซ่อนแผง Expand ชั่วคราวเมื่อเปิดเมนูหรือหน้าต่างอื่น แล้วแสดงอีกครั้งเมื่อกลับมาแชท</small>
                 <label class="cad-label" for="cad_lc_expand_theme">ธีมแผง</label>
                 <select id="cad_lc_expand_theme">
                     ${HUD_THEMES.map(theme => `<option value="${theme.id}">${esc(theme.label)}</option>`).join('')}
@@ -2040,6 +2045,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
     const layoutSelect = container.querySelector('#cad_lc_expand_layout');
     const themeSelect = container.querySelector('#cad_lc_expand_theme');
     const labelsInput = container.querySelector('#cad_lc_expand_labels');
+    const chatOnlyInput = container.querySelector('#cad_lc_expand_chat_only');
     const expandSettings = container.querySelector('#cad_expand_settings');
     const compactSettings = container.querySelector('#cad_compact_settings');
     const compactBeats = container.querySelector('#cad_compact_preview_beats');
@@ -2079,6 +2085,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
         layoutSelect.value = st.expandLayout;
         themeSelect.value = st.expandTheme;
         labelsInput.checked = st.expandShowLabels;
+        chatOnlyInput.checked = st.expandChatOnly;
         expandSettings.hidden = panel.hidden = !expanded;
         compactSettings.hidden = compactBeats.hidden = previewEl.hidden = expanded;
         stageEl.dataset.expandPreview = expanded ? st.expandLayout : '';
@@ -2169,7 +2176,7 @@ function renderLauncherCustomizer(container, { compact = false } = {}) {
 
     for (const [key, input] of [
         ['launcherMode', modeSelect], ['expandLayout', layoutSelect],
-        ['expandTheme', themeSelect], ['expandShowLabels', labelsInput],
+        ['expandTheme', themeSelect], ['expandShowLabels', labelsInput], ['expandChatOnly', chatOnlyInput],
     ]) {
         input.addEventListener('change', () => {
             H.getSettings()[key] = input.type === 'checkbox' ? input.checked : input.value;

@@ -810,7 +810,22 @@ html.cad-pal :where(#cad_settings, #cad_overlay, #cad_hud) :is(.text_pole, texta
 #cad_launcher.cad-expand,
 #cad_launcher.cad-expand.is-idle:not(.cad-dragging) {
     opacity: 1;
-    transition: none;
+    transition: var(--cad-expand-transition, opacity 150ms ease, visibility 150ms);
+}
+
+#cad_launcher.cad-expand[data-cad-chat-hidden],
+#cad_launcher.cad-expand[data-cad-chat-hidden].is-idle:not(.cad-dragging) {
+    opacity: 0;
+    visibility: hidden;
+}
+
+#cad_launcher.cad-expand[data-cad-chat-hidden],
+#cad_launcher.cad-expand[data-cad-chat-hidden] * {
+    pointer-events: none;
+}
+
+#cad_launcher.cad-expand[data-cad-chat-hidden="initial"] {
+    --cad-expand-transition: none;
 }
 
 #cad_launcher.cad-expand {
