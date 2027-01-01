@@ -30,6 +30,7 @@ const [{ auto, defaults }, captures] = await Promise.all([
     readJson('./fixtures/immersive-host-dom.json'),
 ]);
 const cases = new Map(auto.map(entry => [entry.id, entry]));
+const phoneExample = 'โทรศัพท์สั่นเบา ๆ บนโต๊ะ\n\nข้อความจากธามระบุว่า “ถึงสถานีแล้ว”';
 let mounted;
 
 function check(condition, description) {
@@ -421,6 +422,11 @@ function s04() {
             raw: 'ในจดหมายเขียนว่า “ข้อความทดสอบภาษาไทยยาวๆ ที่ไม่มีช่องว่างมากนักเพื่อให้ตัดบรรทัดได้สวยงามบนหน้าจอกว้าง 320px โดยไม่ล้นแนวนอน”',
             mapItems: items => items,
         },
+        {
+            name: 'phone',
+            raw: phoneExample,
+            mapItems: items => items,
+        },
     ];
     const themes = ['clean', 'fantasy', 'oriental', 'romcom', 'gothic'];
     const prevScheme = document.documentElement.dataset.cadScheme;
@@ -458,6 +464,26 @@ function s04() {
     }
 }
 
+function phoneNotification() {
+    const [intro, notification] = phoneExample.split('\n\n');
+    const original = quoteParagraph(notification, 'quote');
+    const view = sample(phoneExample, [element('p', intro), original]);
+    view.reconcile();
+    const [card] = view.cards();
+    check(view.cards().length === 1 && card.dataset.kind === 'phone', 'one phone notification from the exact host paragraph');
+    const button = card.querySelector('button');
+    const panel = card.querySelector('.cad-imm-panel');
+    check(panel.hidden && panel.textContent === '', 'closed notification has an empty panel');
+    check(!button.textContent.includes('ธาม'), 'sender appears only after opening');
+    check(button.getBoundingClientRect().height >= 44, 'notification has a 44px tap target');
+    button.click();
+    check(panel.textContent === 'ถึงสถานีแล้ว' && button.textContent.includes('จากธาม'),
+        'opening reveals the original sender and notification');
+    view.originalButton().click();
+    check(displayed(original) && original.querySelector('q').textContent === 'ถึงสถานีแล้ว',
+        'returning to original restores the same paragraph and quote node');
+}
+
 function run() {
     results.replaceChildren();
     let passed = 0;
@@ -470,6 +496,7 @@ function run() {
         ['ชื่อผู้พูดผิดรูปแบบและการคืนต้นฉบับ', malformedSpeaker],
         ['S03 · คีย์บอร์ดและลดการเคลื่อนไหว', s03],
         ['S04 · 5 ธีม สว่าง/มืด บนจอ 320px', s04],
+        ['IS-08a · เปิดการแจ้งเตือนและคืนต้นฉบับ', phoneNotification],
     ];
     for (const [name, test] of tests) {
         try {
@@ -485,7 +512,7 @@ function run() {
     result.value = `ผ่าน ${passed} · ล้มเหลว ${failed}`;
     result.dataset.passed = passed;
     result.dataset.failed = failed;
-    sample(cases.get('A01').raw).reconcile();
+    sample(phoneExample).reconcile();
 }
 
 document.querySelector('#run').addEventListener('click', run);

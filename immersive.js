@@ -66,7 +66,7 @@ export const FX1_PRESET_REGEX_SCRIPTS = Object.freeze([
 
 /**
  * @typedef {{speaker: string, player: string, allowThought: boolean, bareHudKeys: string[] | null}} Context
- * @typedef {{source: 'auto' | 'fx1', kind: 'thought' | 'letter' | 'ticket', speaker: string | null,
+ * @typedef {{source: 'auto' | 'fx1', kind: 'thought' | 'letter' | 'ticket' | 'phone', speaker: string | null,
  *   text: string, start: number, end: number}} Item
  * @typedef {{items: Item[], reasons: string[], reservedLines: [number, number][]}} Plan
  */
@@ -307,7 +307,7 @@ function safeField(value, maxPoints) {
 }
 
 function getSpeaker(context) {
-    if (context?.allowThought !== true || typeof context.speaker !== 'string'
+    if (typeof context?.speaker !== 'string'
         || typeof context.player !== 'string') return null;
     const speaker = context.speaker.trim().normalize('NFC');
     const player = context.player.trim().normalize('NFC');
@@ -323,7 +323,7 @@ export function readImmersiveQuote(paragraph) {
     return match ? { before: paragraph.slice(0, quote), text: match[1] ?? match[2] } : null;
 }
 
-function parseParagraph(line, speaker) {
+function parseParagraph(line, speaker, allowThought) {
     const trimmedStart = line.value.trimStart();
     const paragraph = trimmedStart.trimEnd();
     const quote = readImmersiveQuote(paragraph);
@@ -334,17 +334,18 @@ function parseParagraph(line, speaker) {
     let kind;
     if (prefix === 'ในจดหมายเขียนว่า') kind = 'letter';
     else if (prefix === 'บนตั๋วรถไฟเขียนว่า') kind = 'ticket';
-    else if (speaker && (prefix === `${speaker}คิดในใจว่า` || prefix === `${speaker}นึกในใจว่า`)) kind = 'thought';
+    else if (speaker && prefix === `ข้อความจาก${speaker}ระบุว่า`) kind = 'phone';
+    else if (allowThought && speaker && (prefix === `${speaker}คิดในใจว่า` || prefix === `${speaker}นึกในใจว่า`)) kind = 'thought';
     else return null;
 
     if (!safeField(text, kind === 'letter' ? 500 : 180)) return null;
     const start = line.start + line.value.length - trimmedStart.length;
-    const item = { source: 'auto', kind, speaker: kind === 'thought' ? speaker : null,
+    const item = { source: 'auto', kind, speaker: kind === 'thought' || kind === 'phone' ? speaker : null,
         text, start, end: start + paragraph.length };
     return { item, key: JSON.stringify([prefix, text.normalize('NFC')]) };
 }
 
-function collectCandidates(lines, speaker) {
+function collectCandidates(lines, speaker, allowThought) {
     const candidates = [];
     let last = lines.length - 1;
     while (last >= 0 && (lines[last].kind === 'excluded' || lines[last].kind === 'blank')) last--;
@@ -355,7 +356,7 @@ function collectCandidates(lines, speaker) {
         const line = lines[index];
         if (index > last || line.kind === 'blank') {
             if (lineCount === 1 && paragraph.kind === 'prose') {
-                const candidate = parseParagraph(paragraph, speaker);
+                const candidate = parseParagraph(paragraph, speaker, allowThought);
                 if (candidate) candidates.push(candidate);
             }
             lineCount = 0;
@@ -531,7 +532,8 @@ export function parseImmersive(raw, context) {
     }
 
     const speaker = getSpeaker(context);
-    const fxResult = parseFxThought(raw, lines, speaker, validBareHudKeys);
+    const allowThought = context?.allowThought === true;
+    const fxResult = parseFxThought(raw, lines, allowThought ? speaker : null, validBareHudKeys);
     const used = new Set();
     if (fxResult.item) {
         used.add('thought');
@@ -540,7 +542,7 @@ export function parseImmersive(raw, context) {
         plan.reasons.push('invalid_fx');
     }
 
-    const candidates = collectCandidates(lines, speaker);
+    const candidates = collectCandidates(lines, speaker, allowThought);
     const counts = new Map();
     for (const { key } of candidates) counts.set(key, (counts.get(key) ?? 0) + 1);
     for (const { item, key } of candidates) {
@@ -594,7 +596,7 @@ export function getFxTurnReason({
     genType, hasTurnOverride, allowThought, chatForTurn = [],
 } = {}) {
     if (!enabled || mode !== 'immersive') return 'mode_inactive';
-    const replyingName = getSpeaker({ speaker, player, allowThought: true });
+    const replyingName = getSpeaker({ speaker, player });
     if (!singleChat || !replyingName || replyingName.includes('|') || !lastUserMessage?.trim()) {
         return 'chat_ineligible';
     }

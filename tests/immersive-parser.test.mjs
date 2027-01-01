@@ -33,6 +33,63 @@ function parse(raw, overrides) {
     return parseImmersive(raw, { ...cases.defaults, ...overrides });
 }
 
+test('IS-08a: recognizes 15 precise phone paragraphs and preserves 15 ambiguous or unsafe passages', () => {
+    const notifications = [
+        ['ถึงสะพานแล้ว', 'curly'], ['ฝากเก็บร่มให้ด้วย', 'straight'],
+        ['รถออก 06:10', 'curly'], ['รอที่แผงหนังสือ 3', 'straight'],
+        ['เจอกันวันจันทร์นะ', 'curly'], ['ฝนเริ่มเบาลงแล้ว', 'straight'],
+        ['กุญแจอยู่ในลิ้นชัก', 'curly'], ['คนขับเปลี่ยนจุดรับ', 'straight'],
+        ['ชั้น 4 | ห้องริมหน้าต่าง', 'curly'], ['เอาชาอุ่นไหม 🍵', 'straight'],
+        ['ป้ายถัดไปคือสวนสาธารณะ', 'curly'], ['ขอบคุณสำหรับหนังสือ', 'straight'],
+        ['  ถึงตอนเย็น  ', 'curly'], ['ห้องซ้อมเปิดแล้ว', 'straight'],
+        ['ก'.repeat(180), 'curly'],
+    ];
+    for (const [text, quoteStyle] of notifications) {
+        const quote = quoteStyle === 'curly' ? `“${text}”` : `"${text}"`;
+        const paragraph = 'ข้อความจากธามระบุว่า ' + quote;
+        const raw = '🌧️ รินวางโทรศัพท์ลง\r\n\r\n  ' + paragraph + '\r\n\r\nหน้าจอดับลง';
+        const [item, ...others] = parse(raw).items;
+        assert.deepEqual(others, []);
+        assert.equal(item.kind, 'phone', paragraph);
+        assert.equal(item.source, 'auto');
+        assert.equal(item.speaker, 'ธาม');
+        assert.equal(item.text, text);
+        assert.equal(raw.slice(item.start, item.end), paragraph);
+    }
+
+    const rejected = [
+        'ธามอ่านข้อความว่า “มาถึงแล้ว”',
+        'ข้อความจากมาลีระบุว่า “มาถึงแล้ว”',
+        'ข้อความจากรินระบุว่า “มาถึงแล้ว”',
+        'ข้อความจากเขาระบุว่า “มาถึงแล้ว”',
+        'ข้อความจาก{{user}}ระบุว่า “มาถึงแล้ว”',
+        'ข้อความจากธามระบุว่า “ฝนหยุดแล้ว"',
+        'ข้อความจากธามระบุว่า “เขาบอกว่า “รอก่อน””',
+        'ข้อความจากธามระบุว่า“ฝนหยุดแล้ว”',
+        'ข้อความจากธามระบุว่า “มาแล้ว” แล้วรินหยิบกระเป๋า',
+        'ข้อความจากธามระบุว่า “   ”',
+        'ข้อความจากธามระบุว่า “https://example.invalid”',
+        'ข้อความจากธามระบุว่า “{{user}}”',
+        '> ข้อความจากธามระบุว่า “ยืมร่มหน่อย”',
+        'ข้อความจากธามระบุว่า “รอที่\nประตูเหนือ”',
+        `ข้อความจากธามระบุว่า “${'ก'.repeat(181)}”`,
+    ];
+    for (const raw of rejected) assert.deepEqual(parse(raw).items, [], raw);
+});
+
+test('IS-08a: trusts the replying name and shares the existing object slot', () => {
+    const phone = 'ข้อความจากธามระบุว่า “ออกไปก่อนเลย”';
+    const secondPhone = 'ข้อความจากธามระบุว่า “รออยู่ที่บ้าน”';
+    assert.equal(parse(phone, { allowThought: false }).items[0].kind, 'phone');
+    assert.deepEqual(parse(phone, { speaker: '' }).items, []);
+    assert.deepEqual(parse(phone, { player: 'ธาม' }).items, []);
+    assert.deepEqual(parse('<think>\n' + phone + '\n</think>').items, []);
+    assert.deepEqual(parse(phone + '\n\n' + phone.replace(/[“”]/g, '"')).items, []);
+    assert.deepEqual(parse([thought, phone, secondPhone, letter].join('\n\n')).items.map(item => item.kind), ['thought', 'phone']);
+    assert.deepEqual(parse([ticket, phone].join('\n\n')).items.map(item => item.kind), ['ticket']);
+    assert.equal(parse('ข้อความจากCafe\u0301 (A.*)ระบุว่า “มาถึงแล้ว”', { speaker: 'Café (A.*)' }).items[0].speaker, 'Café (A.*)');
+});
+
 test('P01/P06 preserves exact UTF-16 spans and surrounding prose', () => {
     const before = '🌙 “อย่าเพิ่งไป”\r\n\t \r\n  ';
     const between = '  \r\n\t\r\n';

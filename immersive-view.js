@@ -12,6 +12,7 @@ const LABELS = Object.freeze({
     thought: ['เสียงในใจ', 'พับเสียงในใจ'],
     letter: ['เปิดจดหมาย', 'พับจดหมาย'],
     ticket: ['พลิกตั๋ว', 'พลิกตั๋วกลับ'],
+    phone: ['ดูการแจ้งเตือน', 'พับการแจ้งเตือน'],
 });
 const ICON_SHAPES = Object.freeze({
     thought: [
@@ -28,10 +29,15 @@ const ICON_SHAPES = Object.freeze({
         ['path', { d: 'M4 6.5h16a1.5 1.5 0 0 1 1.5 1.5v2a2 2 0 0 0 0 4v2a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 16v-2a2 2 0 0 0 0-4V8A1.5 1.5 0 0 1 4 6.5Z' }],
         ['path', { d: 'M14.5 7v10', 'stroke-dasharray': '2 2' }],
     ],
+    phone: [
+        ['rect', { x: '6', y: '2', width: '12', height: '20', rx: '2.5' }],
+        ['path', { d: 'M9 8h6m-6 3h4m-2 7h2' }],
+    ],
 });
 const CUE_SHAPES = Object.freeze({
     thought: [['path', { d: 'm6 9 6 6 6-6' }]],
     letter: [['path', { d: 'm6 9 6 6 6-6' }]],
+    phone: [['path', { d: 'm6 9 6 6 6-6' }]],
     ticket: [
         ['path', { d: 'M7 7h10l-2.5-2.5' }],
         ['path', { d: 'M17 17H7l2.5 2.5' }],
@@ -126,7 +132,8 @@ function selectTargets(mesText, snapshot, items) {
             continue;
         }
         if (item.source !== 'auto') continue;
-        if (item.kind === 'thought' && (typeof item.speaker !== 'string' || !item.speaker.trim())) continue;
+        if ((item.kind === 'thought' || item.kind === 'phone')
+            && (typeof item.speaker !== 'string' || !item.speaker.trim())) continue;
 
         const expected = readImmersiveQuote(snapshot.raw.slice(item.start, item.end));
         if (!expected || expected.text !== item.text) continue;
@@ -195,8 +202,9 @@ function createCard(doc, target, theme) {
     root.dataset.hudTheme = theme;
     root.dataset.state = 'closed';
     const [closedLabel, openLabel] = LABELS[item.kind];
-    const speaker = item.kind === 'thought' ? ` · ${item.speaker}` : '';
-    const closed = closedLabel + speaker;
+    const thoughtSpeaker = item.kind === 'thought' ? ` · ${item.speaker}` : '';
+    const closed = closedLabel + thoughtSpeaker;
+    const open = item.kind === 'phone' ? `${openLabel} · จาก${item.speaker}` : openLabel + thoughtSpeaker;
     const button = createButton(doc);
     button.className = 'cad-imm-btn';
     const iconWrap = doc.createElement('span');
@@ -222,7 +230,7 @@ function createCard(doc, target, theme) {
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', panel.id);
     root.append(button, panel);
-    return { ...target, root, button, label, panel, closed, open: openLabel + speaker, folded: false };
+    return { ...target, root, button, label, panel, closed, open, folded: false };
 }
 
 function nudgeScrollIntoView(chat, panel) {
