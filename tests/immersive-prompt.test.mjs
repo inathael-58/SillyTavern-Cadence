@@ -1803,6 +1803,63 @@ test('IS-08a: camera style folds and restores a notification while leaving thoug
     assert.equal(reply.mes, raw);
 });
 
+test('IS-08b: photo and decree reveal current Swipe text without altering history or calling a service', async t => {
+    const photo = 'หลังภาพเขียนว่า “ท่าเรือเก่า ฤดูฝนปีนั้น”';
+    const decree = 'ในราชโองการเขียนว่า "ให้เปิดประตูเมืองยามรุ่งสาง"';
+    const reply = { name: 'ธาม', mes: photo, swipe_id: 0, swipes: [photo, decree] };
+    const chat = [{ is_user: true, mes: 'ขออ่านข้อความหน่อย' }, reply];
+    const h = await bootCustomSession({ chat, writingStyle: 'camera' });
+    t.after(h.cleanup);
+    const { eventSource, eventTypes, runPrompt, stContext } = h;
+    const { mesText } = h.mountRow(1, photo);
+    const original = mesText.querySelector('p');
+    const history = () => [{ role: 'user', content: chat[0].mes }, { role: 'assistant', content: reply.mes }];
+    const sideEffects = [];
+    for (const method of ['saveChat', 'saveMetadata', 'generate', 'generateRaw', 'sendRequest', 'executeSlashCommandsWithOptions']) {
+        stContext[method] = () => sideEffects.push(method);
+    }
+    const request = globalThis.fetch;
+    globalThis.fetch = () => {
+        sideEffects.push('fetch');
+        return Promise.resolve({ ok: false });
+    };
+    try {
+        for (const [index, kind, raw, text] of [
+            [0, 'photo', photo, 'ท่าเรือเก่า ฤดูฝนปีนั้น'],
+            [1, 'decree', decree, 'ให้เปิดประตูเมืองยามรุ่งสาง'],
+        ]) {
+            reply.swipe_id = index;
+            reply.mes = raw;
+            original.textContent = raw;
+            eventSource.emit(index === 0 ? eventTypes.MESSAGE_RENDERED : eventTypes.MESSAGE_SWIPED, 1);
+            h.flushRaf();
+            const cards = mesText.querySelectorAll('.cad-imm');
+            assert.deepEqual(cards.map(card => card.dataset.kind), [kind]);
+            const card = cards[0];
+            const panel = card.querySelector('.cad-imm-panel');
+            assert.equal(panel.hidden, true);
+            assert.equal(panel.textContent, '');
+            assert.equal(original.classList.contains('cad-imm-folded'), true);
+
+            const before = runPrompt(history());
+            card.querySelector('button').click();
+            assert.equal(panel.textContent, text);
+            assert.equal(panel.hidden, false);
+            assert.equal(card.querySelector('img, picture, image, iframe, canvas'), null);
+            assert.deepEqual(runPrompt(history()), before);
+            assert.equal(before.find(message => message.role === 'assistant').content, raw);
+
+            mesText.querySelector('.cad-imm-original').click();
+            assert.equal(original.classList.contains('cad-imm-folded'), false);
+            assert.equal(original.textContent, raw);
+            assert.equal(reply.mes, raw);
+        }
+        assert.deepEqual(sideEffects, []);
+    } finally {
+        globalThis.fetch = request;
+    }
+});
+
 test('C06: measure optional T overhead with 24 simulated replies and no model calls', t => {
     const samples = [
         ['ธามเลื่อนตั๋วมาข้างแก้ว\n::cadfx1|T|ธาม|อยากให้รินอยู่ต่อ::', true],

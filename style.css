@@ -3961,7 +3961,7 @@ ul.cad-greeting-notice {
     overflow-wrap: anywhere;
 }
 
-/* Kind silhouettes for thoughts, letters, tickets and notifications */
+/* Kind silhouettes for thoughts and story objects */
 .mes_text > .cad-imm[data-kind="thought"] > button {
     border-radius: 1.25rem 1.25rem 1.25rem 0.35rem;
 }
@@ -4026,6 +4026,43 @@ ul.cad-greeting-notice {
 
 .mes_text > .cad-imm[data-kind="phone"][data-state="open"] > .cad-imm-panel {
     animation: cad-imm-phone-in 160ms ease-out both;
+}
+
+.mes_text > .cad-imm[data-kind="photo"] > button {
+    border-radius: 0.4rem;
+    border-block-end-width: 3px;
+}
+
+.mes_text > .cad-imm[data-kind="photo"] > .cad-imm-panel {
+    --cad-imm-photo-corner: var(--cad-imm-line, var(--cad-p-line, var(--SmartThemeBorderColor, currentColor)));
+    border-radius: 0.35rem;
+    padding-block-end: 0.9rem;
+    background-image:
+        linear-gradient(45deg, var(--cad-imm-photo-corner) 50%, transparent 50%),
+        linear-gradient(-45deg, var(--cad-imm-photo-corner) 50%, transparent 50%);
+    background-size: 0.5rem 0.5rem;
+    background-position: left bottom, right bottom;
+    background-repeat: no-repeat;
+}
+
+.mes_text > .cad-imm[data-kind="photo"][data-state="open"] > .cad-imm-panel {
+    animation: cad-imm-photo-in 200ms ease-out both;
+}
+
+.mes_text > .cad-imm[data-kind="decree"] > button {
+    border-radius: 0.7rem 0.7rem 0.35rem 0.35rem;
+    border-block: 3px double var(--cad-imm-accent, var(--cad-p-accent, var(--SmartThemeBorderColor, currentColor)));
+}
+
+.mes_text > .cad-imm[data-kind="decree"] > .cad-imm-panel {
+    border-radius: 0.35rem;
+    border-block: 3px double var(--cad-imm-accent, var(--cad-p-accent, var(--SmartThemeBorderColor, currentColor)));
+    padding-block: 0.85rem;
+}
+
+.mes_text > .cad-imm[data-kind="decree"][data-state="open"] > .cad-imm-panel {
+    animation: cad-imm-letter-in 220ms ease both;
+    transform-origin: top center;
 }
 
 /* Theme palettes (light & dark schemes matching the 5 HUD themes) */
@@ -4159,6 +4196,11 @@ html:not([data-cad-scheme="light"]) .mes_text > :is(.cad-imm, .cad-imm-original)
 @keyframes cad-imm-phone-in {
     from { opacity: 0.75; transform: translateY(-3px); }
     to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cad-imm-photo-in {
+    from { opacity: 0.75; transform: rotateY(-18deg); }
+    to { opacity: 1; transform: rotateY(0); }
 }
 
 body.reduced-motion .mes_text > .cad-imm,
