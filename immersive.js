@@ -182,16 +182,22 @@ function getSpeaker(context) {
         ? speaker : null;
 }
 
-function parseParagraph(line, speaker) {
-    const trimmedStart = line.value.trimStart();
-    const paragraph = trimmedStart.trimEnd();
+/** Read only an explicit, complete quote pair, preserving the prefix and inner text. */
+export function readImmersiveQuote(paragraph) {
     const quote = paragraph.search(QUOTE);
     if (quote < 1 || !/[ \t]/.test(paragraph[quote - 1])) return null;
     const match = QUOTED_TEXT.exec(paragraph.slice(quote));
-    if (!match) return null;
+    return match ? { before: paragraph.slice(0, quote), text: match[1] ?? match[2] } : null;
+}
 
-    const prefix = paragraph.slice(0, quote).trimEnd().normalize('NFC');
-    const text = match[1] ?? match[2];
+function parseParagraph(line, speaker) {
+    const trimmedStart = line.value.trimStart();
+    const paragraph = trimmedStart.trimEnd();
+    const quote = readImmersiveQuote(paragraph);
+    if (!quote) return null;
+
+    const prefix = quote.before.trimEnd().normalize('NFC');
+    const { text } = quote;
     let kind;
     if (prefix === 'ในจดหมายเขียนว่า') kind = 'letter';
     else if (prefix === 'บนตั๋วรถไฟเขียนว่า') kind = 'ticket';
