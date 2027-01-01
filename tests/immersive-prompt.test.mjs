@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sanitizeSettings } from '../lib.js';
+import { sanitizeSettings, applyCadenceToPromptMessages } from '../lib.js';
 import { SENTINEL_A, SENTINEL_C, buildProviderPreset } from '../prompts.js';
+import {
+    FX1_HIDE_DISPLAY_REGEX_ID,
+    FX1_STRIP_PROMPT_REGEX_ID,
+    FX1_STRIP_FIND_REGEX,
+    FX1_PRESET_REGEX_SCRIPTS,
+    stripFxLines,
+    stripFxFromPromptMessages,
+} from '../immersive.js';
 
 const cases = JSON.parse(readFileSync(new URL('../docs/immersive/cases.json', import.meta.url), 'utf8'));
 
@@ -595,4 +603,193 @@ test('C02: 100 card/original toggles produce zero prompt, network, save, send, t
     });
     assert.equal(JSON.stringify(h.chat), beforeChat);
     assert.equal(h.ta.value, beforeTextarea);
+});
+
+function compileSerializedRegex(findRegex) {
+    const match = /^\/([\s\S]*)\/([a-z]*)$/.exec(findRegex);
+    assert.ok(match, `expected serialized regex literal, got ${findRegex}`);
+    return new RegExp(match[1], match[2]);
+}
+
+test('F05: JS stripFxLines matches JSON-deserialized display and prompt preset regex scripts across B01-B30, tabs 0-4, CRLF, and roles', () => {
+    const serialized = JSON.parse(JSON.stringify(FX1_PRESET_REGEX_SCRIPTS));
+    assert.equal(serialized.length, 2);
+    const [displayScript, promptScript] = serialized;
+
+    assert.deepEqual(displayScript, {
+        id: FX1_HIDE_DISPLAY_REGEX_ID,
+        scriptName: 'Cadence: Hide ::cadfx1:: (Display Only)',
+        findRegex: FX1_STRIP_FIND_REGEX,
+        replaceString: '',
+        trimStrings: [],
+        placement: [2],
+        disabled: false,
+        markdownOnly: true,
+        promptOnly: false,
+        runOnEdit: false,
+        substituteRegex: 0,
+        minDepth: null,
+        maxDepth: null,
+    });
+    assert.deepEqual(promptScript, {
+        id: FX1_STRIP_PROMPT_REGEX_ID,
+        scriptName: 'Cadence: Strip ::cadfx1:: (Prompt Only)',
+        findRegex: FX1_STRIP_FIND_REGEX,
+        replaceString: '',
+        trimStrings: [],
+        placement: [2],
+        disabled: false,
+        markdownOnly: false,
+        promptOnly: true,
+        runOnEdit: false,
+        substituteRegex: 0,
+        minDepth: null,
+        maxDepth: null,
+    });
+
+    const displayRe = compileSerializedRegex(displayScript.findRegex);
+    const promptRe = compileSerializedRegex(promptScript.findRegex);
+
+    for (const { id, raw, stripped } of cases.fx1) {
+        const jsOnce = stripFxLines(raw);
+        const jsTwice = stripFxLines(jsOnce);
+        const dispOnce = raw.replace(displayRe, displayScript.replaceString);
+        const dispTwice = dispOnce.replace(displayRe, displayScript.replaceString);
+        const prOnce = raw.replace(promptRe, promptScript.replaceString);
+        const prTwice = prOnce.replace(promptRe, promptScript.replaceString);
+
+        assert.equal(jsOnce, stripped, `${id} JS strip`);
+        assert.equal(dispOnce, stripped, `${id} display regex`);
+        assert.equal(prOnce, stripped, `${id} prompt regex`);
+        assert.equal(jsTwice, stripped, `${id} JS idempotent`);
+        assert.equal(dispTwice, stripped, `${id} display idempotent`);
+        assert.equal(prTwice, stripped, `${id} prompt idempotent`);
+    }
+
+    // Tabs 0-4 and spaces 0-4 on both LF and CRLF
+    for (const eol of ['\n', '\r\n']) {
+        for (const ch of ['\t', ' ']) {
+            for (let n = 0; n <= 4; n++) {
+                const indent = ch.repeat(n);
+                const sample = `ประโยคก่อน${eol}${indent}::cadfx1|T|ธาม|ลับ::${eol}ประโยคหลัง`;
+                const expected = n <= 3 ? `ประโยคก่อน${eol}ประโยคหลัง` : sample;
+                assert.equal(stripFxLines(sample), expected, `JS ${JSON.stringify(ch)}x${n} ${JSON.stringify(eol)}`);
+                assert.equal(sample.replace(displayRe, ''), expected, `display ${JSON.stringify(ch)}x${n} ${JSON.stringify(eol)}`);
+                assert.equal(sample.replace(promptRe, ''), expected, `prompt ${JSON.stringify(ch)}x${n} ${JSON.stringify(eol)}`);
+            }
+        }
+    }
+
+    // Damaged lines surrounded by Thai prose
+    const broken = 'ธามชะงักกลางบันได\r\n  ::cadfx1|T|ธาม|ขาดท้าย\r\n::cadfx1|L|ของลับ\r\nเขาหันกลับมาถามว่า “ยังไหวไหม”';
+    const brokenExpected = 'ธามชะงักกลางบันได\r\nเขาหันกลับมาถามว่า “ยังไหวไหม”';
+    assert.equal(stripFxLines(broken), brokenExpected);
+    assert.equal(broken.replace(displayRe, ''), brokenExpected);
+    assert.equal(broken.replace(promptRe, ''), brokenExpected);
+
+    // stripFxFromPromptMessages only touches assistant string content
+    const userLine = 'ผู้ใช้พิมพ์ ::cadfx1|T|ธาม|ข้อความผู้ใช้::\n::cadfx1|T|ธาม|อยู่ต้นบรรทัด::';
+    const systemLine = 'ระบบ\n::cadfx1|T|ธาม|ข้อความระบบ::';
+    const toolLine = 'เครื่องมือ\n::cadfx1|T|ธาม|ข้อความเครื่องมือ::';
+    const arrayContent = [
+        { type: 'text', text: 'ข้อความมัลติโมดอล\n::cadfx1|T|ธาม|ห้ามแตะ::' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+    ];
+    const msgs = [
+        { role: 'system', content: systemLine },
+        { role: 'user', content: userLine },
+        { role: 'tool', content: toolLine },
+        { role: 'assistant', content: arrayContent },
+        { role: 'assistant', content: 'เขาหยุด\n::cadfx1|T|ธาม|รั้งผมไว้ที::' },
+    ];
+    const first = stripFxFromPromptMessages(msgs);
+    assert.equal(first.strippedCount, 1);
+    assert.equal(msgs[0].content, systemLine);
+    assert.equal(msgs[1].content, userLine);
+    assert.equal(msgs[2].content, toolLine);
+    assert.deepEqual(msgs[3].content, arrayContent);
+    assert.equal(msgs[4].content, 'เขาหยุด\n');
+    const second = stripFxFromPromptMessages(msgs);
+    assert.equal(second.strippedCount, 0);
+});
+
+test('Request fixtures (sentinel and fallback): strip assistant fx1 before Zone A/C without touching user/tool/array or surrounding prose', () => {
+    const b03 = cases.fx1.find(c => c.id === 'B03').raw;
+    const b25 = cases.fx1.find(c => c.id === 'B25').raw;
+    const b26 = cases.fx1.find(c => c.id === 'B26').raw;
+    const damaged = 'เธอรับตั๋วมาถือไว้\n::cadfx1|T|ธาม|ข้อมูลเสีย\nแล้วถามกลับเบาๆ ว่า “รถจะออกกี่โมง”';
+    const userLiteral = '::cadfx1|T|ธาม|ผู้เล่นพิมพ์เอง::\nนายจองที่นั่งข้างฉันไว้เหรอ';
+    const systemText = 'กติการะบบ\n::cadfx1|T|ธาม|ตัวอย่างในระบบ::';
+    const toolText = 'tool output\n::cadfx1|T|ธาม|ผลเครื่องมือ::';
+    const arrayParts = [{ type: 'text', text: 'ภาพประกอบ\n::cadfx1|T|ธาม|array คงเดิม::' }];
+
+    const makeHistory = () => [
+        { role: 'system', content: systemText },
+        { role: 'assistant', content: b25 },
+        { role: 'user', content: userLiteral },
+        { role: 'assistant', content: b26 },
+        { role: 'assistant', content: b03 },
+        { role: 'assistant', content: damaged },
+        { role: 'tool', content: toolText },
+        { role: 'assistant', content: JSON.parse(JSON.stringify(arrayParts)) },
+    ];
+
+    const verifyHistory = (messages, zoneALabel, zoneCLabel) => {
+        const systemMsg = messages.find(m => m.role === 'system' && m.content === systemText);
+        const userMsg = messages.find(m => m.role === 'user');
+        const toolMsg = messages.find(m => m.role === 'tool');
+        const arrayMsg = messages.find(m => m.role === 'assistant' && Array.isArray(m.content));
+        const assistantStrings = messages.filter(m => m.role === 'assistant' && typeof m.content === 'string');
+
+        assert.ok(systemMsg);
+        assert.equal(userMsg.content, userLiteral);
+        assert.equal(toolMsg.content, toolText);
+        assert.deepEqual(arrayMsg.content, arrayParts);
+
+        const joined = assistantStrings.map(m => m.content).join('\n---\n');
+        assert.ok(!joined.includes('::cadfx1|'), 'no reserved fx1 line left in assistant string history');
+        assert.ok(!joined.includes('<hud>'), 'tagged HUD stripped');
+        assert.ok(!joined.includes('<cad_cue>'), 'Cue stripped');
+        assert.ok(!joined.includes('time: 23:47'), 'bare HUD stripped');
+        assert.equal(joined.split('17B').length - 1, 1, 'ticket 17B stays once in assistant history');
+        assert.equal(joined.split('ประตูทิศเหนือ').length - 1, 1, 'letter stays once in assistant history');
+        assert.ok(joined.includes('เธอรับตั๋วมาถือไว้'), 'Thai prose before damaged line preserved');
+        assert.ok(joined.includes('แล้วถามกลับเบาๆ ว่า “รถจะออกกี่โมง”'), 'Thai prose after damaged line preserved');
+        assert.ok(messages.some(m => typeof m.content === 'string' && m.content.includes(zoneALabel)));
+        assert.ok(messages.some(m => typeof m.content === 'string' && m.content.includes(zoneCLabel)));
+    };
+
+    // Sentinel path
+    const sentinelMsgs = [
+        { role: 'system', content: SENTINEL_A },
+        ...makeHistory(),
+        { role: 'system', content: SENTINEL_C },
+    ];
+    const fxSentinel = stripFxFromPromptMessages(sentinelMsgs);
+    assert.equal(fxSentinel.strippedCount, 4);
+    const resSentinel = applyCadenceToPromptMessages(sentinelMsgs, {
+        zoneA: '[Zone A Fixture]',
+        zoneC: '[Zone C Fixture]',
+        bareHudKeys: ['loc', 'time'],
+        allowPresetFallback: false,
+    });
+    assert.equal(resSentinel.applied, true);
+    assert.equal(resSentinel.fallbackInjected, false);
+    assert.equal(stripFxFromPromptMessages(sentinelMsgs).strippedCount, 0);
+    verifyHistory(sentinelMsgs, '[Zone A Fixture]', '[Zone C Fixture]');
+
+    // Fallback path
+    const fallbackMsgs = makeHistory();
+    const fxFallback = stripFxFromPromptMessages(fallbackMsgs);
+    assert.equal(fxFallback.strippedCount, 4);
+    const resFallback = applyCadenceToPromptMessages(fallbackMsgs, {
+        zoneA: '[Zone A Fallback]',
+        zoneC: '[Zone C Fallback]',
+        bareHudKeys: ['loc', 'time'],
+        allowPresetFallback: true,
+    });
+    assert.equal(resFallback.applied, true);
+    assert.equal(resFallback.fallbackInjected, true);
+    assert.equal(stripFxFromPromptMessages(fallbackMsgs).strippedCount, 0);
+    verifyHistory(fallbackMsgs, '[Zone A Fallback]', '[Zone C Fallback]');
 });

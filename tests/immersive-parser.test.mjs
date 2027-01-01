@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseImmersive } from '../immersive.js';
+import { parseImmersive, stripFxLines } from '../immersive.js';
 import { extractHudRaw, parseSceneCuesFromText } from '../hud.js';
 
 const source = new URL('../docs/immersive/cases.json', import.meta.url);
 const cases = JSON.parse(readFileSync(source, 'utf8'));
 
-for (const { id, raw, context, items } of cases.auto) {
+for (const { id, raw, context, items, stripped } of [...cases.auto, ...cases.fx1]) {
     test(id, () => {
         const plan = parseImmersive(raw, { ...cases.defaults, ...context });
         const lines = raw.split(/\r?\n/);
@@ -18,6 +18,10 @@ for (const { id, raw, context, items } of cases.auto) {
             return { ...item, line };
         });
         assert.deepEqual(observed, items);
+        if (stripped !== undefined) {
+            assert.equal(stripFxLines(raw), stripped);
+            assert.equal(stripFxLines(stripped), stripped);
+        }
     });
 }
 
@@ -192,4 +196,123 @@ test('P05 limits raw UTF-16 length and quickly rejects incomplete wrappers', () 
     assert.deepEqual(parse(unclosed).reasons, ['ambiguous_wrapper']);
     assert.deepEqual(parse(' '.repeat(65_535) + '"').items, []);
     assert.deepEqual(parse(null).items, []);
+});
+
+test('F01: fx1 thought preserves CRLF, story, HUD, bare HUD, and Cue ordering', () => {
+    const bareHud = 'loc: สถานี\r\ntime: 23:47';
+    const cue = '<cad_cue>\r\nA|ถาม|รอ\r\n</cad_cue>';
+    const think = '<think>\r\nวางแผน\r\n</think>\r\n';
+    const body = 'เขาหันมองนาฬิกา\r\n';
+    const fx = '  ::cadfx1|T|ธาม|รั้งผมไว้ที::  \r\n';
+    const raw = think + body + fx + bareHud + '\r\n' + cue;
+    const keys = ['loc', 'time'];
+    const beforeHud = extractHudRaw(raw, { allowedKeys: keys });
+    const beforeCues = parseSceneCuesFromText(raw);
+    const plan = parse(raw, { bareHudKeys: keys });
+    assert.equal(plan.items.length, 1);
+    assert.equal(plan.items[0].source, 'fx1');
+    assert.equal(plan.items[0].kind, 'thought');
+    assert.equal(plan.items[0].text, 'รั้งผมไว้ที');
+    assert.equal(raw.slice(plan.items[0].start, plan.items[0].end), '::cadfx1|T|ธาม|รั้งผมไว้ที::');
+    assert.equal(stripFxLines(raw), think + body + bareHud + '\r\n' + cue);
+    assert.equal(extractHudRaw(raw, { allowedKeys: keys }), beforeHud);
+    assert.deepEqual(parseSceneCuesFromText(raw), beforeCues);
+});
+
+test('F02: invalid, duplicate, misplaced, and extra-pipe fx1 lines drop B while keeping Auto and surrounding prose', () => {
+    const damaged = [
+        letter,
+        'ประโยคไทยก่อนหน้า',
+        '::cadfx1|T|ธาม|ต้อง|กลับ::',
+        '::cadfx1|T|ธาม|ขาดท้าย',
+        'ประโยคไทยด้านหลัง',
+    ].join('\r\n\r\n');
+    const plan = parse(damaged);
+    assert.deepEqual(plan.reasons, ['invalid_fx']);
+    assert.deepEqual(plan.items.map(({ source, kind }) => [source, kind]), [['auto', 'letter']]);
+    assert.equal(plan.reservedLines.length, 2);
+    const stripped = stripFxLines(damaged);
+    assert.ok(stripped.includes('ประโยคไทยก่อนหน้า'));
+    assert.ok(stripped.includes('ประโยคไทยด้านหลัง'));
+    assert.ok(stripped.includes(letter));
+    assert.ok(!stripped.includes('::cadfx1|'));
+    assert.equal(stripFxLines(stripped), stripped);
+});
+
+test('F03: fx1 enforces 160/161 text & 256/257 line code-point limits, rejects L/K/lowercase/protected zones, and strips >65536 units', () => {
+    const atTextLimit = '🌙'.repeat(158) + 'ก้';
+    assert.equal(parse(`เขาหยุด\n::cadfx1|T|ธาม|${atTextLimit}::`).items[0].text, atTextLimit);
+    const overTextLimit = parse(`เขาหยุด\n::cadfx1|T|ธาม|${atTextLimit}🌙::`);
+    assert.deepEqual(overTextLimit.items, []);
+    assert.deepEqual(overTextLimit.reasons, ['invalid_fx']);
+
+    const maxSpeaker = 'ก'.repeat(48);
+    const prefix = `::cadfx1|T|${maxSpeaker}|`;
+    const room = 256 - Array.from(prefix).length - 2;
+    const filler = 'ข'.repeat(100);
+    assert.ok(room >= 100);
+    const exactLine = `::cadfx1|T|${maxSpeaker}|${'ข'.repeat(160)}::`;
+    assert.equal(Array.from(exactLine).length, 222);
+    // Construct a 256-point line using leading spaces inside the text field (trim preserves length check on trimmed line)
+    const padCount = 256 - Array.from(`::cadfx1|T|${maxSpeaker}|${filler}::`).length;
+    const atLineLimit = `::cadfx1|T|${maxSpeaker}|${' '.repeat(padCount)}${filler}::`;
+    assert.equal(Array.from(atLineLimit).length, 256);
+    assert.equal(parse(`เขาหยุด\n${atLineLimit}`, { speaker: maxSpeaker }).items[0].text, filler);
+    const overLineLimit = `::cadfx1|T|${maxSpeaker}|${' '.repeat(padCount + 1)}${filler}::`;
+    assert.equal(Array.from(overLineLimit).length, 257);
+    assert.deepEqual(parse(`เขาหยุด\n${overLineLimit}`, { speaker: maxSpeaker }).reasons, ['invalid_fx']);
+
+    const rejected = [
+        'เขาหยุด\n::cadfx1|L|ธาม|อย่าลืมกลับบ้าน::',
+        'เขาหยุด\n::cadfx1|K|ธาม|ที่นั่ง 17B::',
+        'เขาหยุด\n::cadfx1|L|อย่าลืมกลับบ้าน::',
+        'เขาหยุด\n::cadfx1|K|ที่นั่ง 17B::',
+        'เขาหยุด\n::cadfx1|t|ธาม|รั้งผมไว้ที::',
+        'เขาหยุด\n::cadfx1|T|ธาม|รั้งผมไว้ที:: trailing',
+        'เขาหยุด\n<hud>\nloc: สถานี\n::cadfx1|T|ธาม|ลับ::\n</hud>',
+        'เขาหยุด\n<cad_cue>\nA|ถาม|รอ\n::cadfx1|T|ธาม|ลับ::\n</cad_cue>',
+        'เขาหยุด\n<think>\nคิด\n::cadfx1|T|ธาม|ลับ::\n</think>',
+        '<think>\nคิด\n</think>\n::cadfx1|T|ธาม|ลับ::',
+        'เขาหยุด\nloc: สถานี\ntime: 23:47\n::cadfx1|T|ธาม|ลับ::',
+        'เขาหยุด\n::cadfx1|T|ธาม|ลับ::\n<cad_cue>\nA|ถาม|รอ\n</cad_cue>\n<hud>\nloc: สถานี\n</hud>',
+        'เขาหยุด\n::cadfx1|T|ธาม|ลับ::\n<hud>\nloc: สถานี\n</hud>\n<hud>\nloc: ใหม่\n</hud>',
+    ];
+    for (const raw of rejected) {
+        const plan = parse(raw, { bareHudKeys: ['loc', 'time'] });
+        assert.deepEqual(plan.items, [], raw);
+        assert.deepEqual(plan.reasons, ['invalid_fx'], raw);
+    }
+
+    // Protocol v2 untouched
+    assert.deepEqual(parse('เขาหยุด\n::cadfx2|L|ไว้เจอกัน::').reservedLines, []);
+    assert.equal(stripFxLines('เขาหยุด\n::cadfx2|L|ไว้เจอกัน::'), 'เขาหยุด\n::cadfx2|L|ไว้เจอกัน::');
+
+    // stripFxLines runs even above 65,536 UTF-16 code units
+    const huge = 'ก'.repeat(65_537) + '\n::cadfx1|T|ธาม|ลับ::\nจบ';
+    assert.deepEqual(parse(huge).reasons, ['over_limit']);
+    assert.equal(stripFxLines(huge), 'ก'.repeat(65_537) + '\nจบ');
+});
+
+test('F04: duplicates prefer Auto over fx1 (including NFC and spoken prose); distinct fx1 claims thought slot only', () => {
+    const nfcDup = 'ธามคิดในใจว่า “Cafe\u0301”\n\nเขาหันมองนาฬิกา\n::cadfx1|T|ธาม|Café::';
+    const nfcPlan = parse(nfcDup);
+    assert.deepEqual(nfcPlan.items.map(({ source, kind, text }) => [source, kind, text]), [
+        ['auto', 'thought', 'Cafe\u0301'],
+    ]);
+    assert.deepEqual(nfcPlan.reasons, []);
+
+    const proseDup = '“รั้งผมไว้ที”\n\nเขาหันมองนาฬิกา\n::cadfx1|T|ธาม|รั้งผมไว้ที::';
+    const prosePlan = parse(proseDup);
+    assert.deepEqual(prosePlan.items, []);
+    assert.deepEqual(prosePlan.reasons, []);
+
+    const win = `${letter}\n\n${thought}\n\nเขาหันมองนาฬิกา\n::cadfx1|T|ธาม|อย่าหันหลังกลับ::`;
+    const winPlan = parse(win);
+    assert.deepEqual(winPlan.items.map(({ source, kind, text }) => [source, kind, text]), [
+        ['auto', 'letter', 'ประตูทิศเหนือ'],
+        ['fx1', 'thought', 'อย่าหันหลังกลับ'],
+    ]);
+    assert.ok(stripFxLines(win).includes(letter));
+    assert.ok(stripFxLines(win).includes(thought));
+    assert.ok(!stripFxLines(win).includes('::cadfx1|'));
 });
