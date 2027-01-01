@@ -304,6 +304,23 @@ export const TOGGLE_DEFS = Object.freeze([
         ],
     },
     {
+        key: 'immersiveMode',
+        label: 'ฉากโต้ตอบ',
+        hint: 'พับเสียงในใจ จดหมาย และตั๋วจากข้อความที่มีอยู่แล้วโดยไม่เปลี่ยนพรอมต์',
+        options: [
+            {
+                value: 'off',
+                label: 'ปิด',
+                desc: 'แสดงเนื้อเรื่องตามปกติ ถอดตัวควบคุมฉากโต้ตอบทั้งหมด',
+            },
+            {
+                value: 'auto',
+                label: 'อัตโนมัติ',
+                desc: 'พับเฉพาะข้อความที่มีอยู่แล้วหลังบอทตอบจบ ไม่เพิ่มโทเค็น ระหว่างพิมพ์อาจเห็นต้นฉบับ',
+            },
+        ],
+    },
+    {
         key: 'hudTheme',
         label: 'ธีมหน้าต่าง HUD',
         hint: 'เลือกงานคราฟต์สำหรับหน้าต่าง HUD (ปรับสว่าง/มืดตามธีม ST อัตโนมัติ)',
@@ -387,6 +404,7 @@ export const DEFAULT_GLOBAL_TOGGLES = Object.freeze({
     antiRut: 'on',
     hudBundle: 'off',
     adultFrame: 'auto',
+    immersiveMode: 'off',
     hudTheme: DEFAULT_HUD_THEME,
 });
 

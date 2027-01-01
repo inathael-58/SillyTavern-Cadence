@@ -102,6 +102,17 @@ import {
     isHudSheetOpen,
     refreshUI,
 } from './ui.js';
+import { parseImmersive } from './immersive.js';
+import {
+    reconcileImmersive,
+    disposeImmersive,
+    disposeImmersiveTree,
+    pruneDetachedImmersive,
+    disposeImmersiveIfMismatched,
+    isImmersiveNode,
+    hasOrphanedFoldedParagraph,
+    syncImmersiveIfUnchanged,
+} from './immersive-view.js';
 
 const MODULE = 'cadence';
 const LOG = '[Cadence]';
@@ -122,6 +133,8 @@ const FILES = [
     'launcher-expand.js',
     'launcher-chat-only.js',
     'ui.js',
+    'immersive.js',
+    'immersive-view.js',
     'style.css',
     'theme-palette.js',
     'float-colors.js',
@@ -162,6 +175,14 @@ let lastOocRefusal = null;
 let oocAutoRetryCount = 0;
 let lastAdaptiveReasoning = null;
 let lastPacerStatus = { applied: false, status: 'idle', stage: null };
+let immersiveEpoch = 0;
+let immersiveRafId = 0;
+let immersiveGenerating = false;
+let immersiveLockedMesId = -1;
+let immersiveQueuedFullScan = false;
+let immersiveQueue = new Set();
+let pendingObserverFullScan = false;
+let pendingObserverElements = new Set();
 let lastAntiRut = {
     status: 'clean',
     ruleId: null,
@@ -245,7 +266,7 @@ function isCadenceActiveOnPreset() {
     });
 }
 
-function syncPresetStandby({ forceReset = false } = {}) {
+function syncPresetStandby({ forceReset = false, resetImmersive = false } = {}) {
     const preset = getPresetStatus();
     const nextSig = presetSignature(preset);
     const presetChanged = nextSig !== lastPresetSig;
@@ -256,6 +277,9 @@ function syncPresetStandby({ forceReset = false } = {}) {
     }
 
     const active = isCadenceActiveOnPreset();
+    if ((!active || presetChanged || resetImmersive) && typeof resetImmersiveEpoch === 'function') {
+        resetImmersiveEpoch();
+    }
     if (!active) {
         if (isHudSheetOpen()) closeHudSheet();
         lastOocRefusal = null;
@@ -272,6 +296,7 @@ function syncPresetStandby({ forceReset = false } = {}) {
     renderLauncher();
     ensureChatMaskObserver();
     scheduleFinalHudMask();
+    if (typeof syncImmersiveForRuntimeChange === 'function') syncImmersiveForRuntimeChange();
     refreshUI();
     checkPresetUpdate(preset);
 }
@@ -1354,15 +1379,24 @@ function clearMaskDelayedTimers() {
 function scheduleFinalHudMask() {
     clearMaskDelayedTimers();
     maskVisibleChatMessages({ streaming: false });
+    if (!isGenerating && typeof scheduleImmersivePass === 'function') {
+        scheduleImmersivePass({ fullScan: true });
+    }
     if (typeof globalThis.requestAnimationFrame === 'function') {
         globalThis.requestAnimationFrame(() => {
             maskVisibleChatMessages({ streaming: false });
+            if (!isGenerating && typeof scheduleImmersivePass === 'function') {
+                scheduleImmersivePass({ fullScan: true });
+            }
         });
     }
     for (const delay of [180, 550]) {
         const tid = setTimeout(() => {
             maskDelayedTimers = maskDelayedTimers.filter(x => x !== tid);
             maskVisibleChatMessages({ streaming: false });
+            if (!isGenerating && typeof scheduleImmersivePass === 'function') {
+                scheduleImmersivePass({ fullScan: true });
+            }
         }, delay);
         maskDelayedTimers.push(tid);
     }
@@ -1402,6 +1436,11 @@ function ensureChatSurfaceParticipant() {
                 });
             } finally {
                 isMaskingDom = prevMasking;
+            }
+        },
+        onCommit: (content, payload) => {
+            if (typeof onChatSurfaceImmersiveCommit === 'function') {
+                onChatSurfaceImmersiveCommit(content, payload);
             }
         },
     });
@@ -1451,8 +1490,12 @@ function ensureChatParentObserver(chatRoot) {
     chatParentObserver = new MutationObserver(() => {
         const liveRoot = document.getElementById('chat');
         if (liveRoot && (liveRoot !== chatObserverRoot || !chatObserverRoot?.isConnected)) {
+            if (chatObserverRoot) disposeImmersiveTree(chatObserverRoot);
             ensureChatMaskObserver();
             maskVisibleChatMessages({ streaming: false });
+            if (!isGenerating && typeof scheduleImmersivePass === 'function') {
+                scheduleImmersivePass({ fullScan: true });
+            }
         }
     });
     chatParentObserver.observe(parent, { childList: true });
@@ -1469,7 +1512,7 @@ function ensureChatMaskObserver() {
         chatObserver = null;
         chatObserverRoot = null;
     }
-    chatObserver = new MutationObserver(() => {
+    chatObserver = new MutationObserver(records => {
         if (isMaskingDom) return;
         if (isGenerating) {
             if (maskMicroScheduled) return;
@@ -1479,18 +1522,380 @@ function ensureChatMaskObserver() {
                 maskVisibleChatMessages({ streaming: true, onlyLast: true });
             });
         } else {
+            const impact = collectAffectedMesTextsFromMutations(records, chatRoot);
+            if (Array.isArray(records) && records.length && !impact.fullScan && !impact.elements.size) {
+                return;
+            }
+            if (impact.fullScan) pendingObserverFullScan = true;
+            for (const el of impact.elements) pendingObserverElements.add(el);
             if (maskRafId) return;
             const raf = typeof globalThis.requestAnimationFrame === 'function'
                 ? globalThis.requestAnimationFrame
                 : (fn => setTimeout(fn, 16));
             maskRafId = raf(() => {
                 maskRafId = 0;
+                const useFull = pendingObserverFullScan;
+                const useEls = useFull ? null : [...pendingObserverElements];
+                pendingObserverFullScan = false;
+                pendingObserverElements.clear();
                 maskVisibleChatMessages({ streaming: false });
+                if (!isGenerating && typeof scheduleImmersivePass === 'function') {
+                    scheduleImmersivePass({ fullScan: useFull, elements: useEls });
+                }
             });
         }
     });
     chatObserver.observe(chatRoot, { childList: true, subtree: true, characterData: true });
     chatObserverRoot = chatRoot;
+}
+
+// ───────────────────────── Immersive Auto Runtime Controller (Phase A) ─────────────────────────
+
+const IMMERSIVE_BATCH_MAX = 8;
+const IMMERSIVE_BUDGET_MS = 4;
+
+const immersiveNow = () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now());
+const immersiveRaf = fn => (typeof globalThis.requestAnimationFrame === 'function'
+    ? globalThis.requestAnimationFrame(fn)
+    : setTimeout(fn, 16));
+const immersiveCancelRaf = id => {
+    if (!id) return;
+    if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(id);
+    else clearTimeout(id);
+};
+
+function isMessageElementEditing(row, mesText) {
+    if (!row && !mesText) return false;
+    if (mesText?.isContentEditable || mesText?.getAttribute?.('contenteditable') === 'true') return true;
+    if (row?.classList?.contains('editing') || row?.classList?.contains('is_editing')) return true;
+    return Boolean(row?.querySelector?.('.edit_textarea, textarea[name="edit_textarea"], [data-editing="true"]'));
+}
+
+function parseNonNegMesId(row) {
+    const raw = row?.getAttribute?.('mesid');
+    if (raw == null || !/^(?:0|[1-9]\d*)$/.test(String(raw))) return -1;
+    const id = Number(raw);
+    return Number.isSafeInteger(id) && id >= 0 ? id : -1;
+}
+
+function collectAffectedMesTextsFromMutations(records, chatRoot) {
+    const elements = new Set();
+    if (!Array.isArray(records) || !records.length) {
+        return { fullScan: true, elements };
+    }
+    let fullScan = false;
+    for (const rec of records) {
+        const target = rec?.target;
+        if (!target) {
+            fullScan = true;
+            continue;
+        }
+        const targetEl = target.nodeType === 1 ? target : target.parentElement;
+        if (!targetEl) {
+            fullScan = true;
+            continue;
+        }
+        if (targetEl === chatRoot) {
+            const changed = [...(rec.addedNodes || []), ...(rec.removedNodes || [])];
+            const onlyImm = changed.length > 0 && changed.every(n => isImmersiveNode(n));
+            if (!onlyImm) fullScan = true;
+            continue;
+        }
+        const mesText = targetEl.closest?.('.mes_text')
+            || targetEl.closest?.('.mes[mesid]')?.querySelector?.('.mes_text')
+            || null;
+        if (rec.type === 'childList') {
+            const changed = [...(rec.addedNodes || []), ...(rec.removedNodes || [])];
+            const onlyImm = changed.length > 0 && changed.every(n => isImmersiveNode(n));
+            if (onlyImm) {
+                if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
+                continue;
+            }
+        } else if (rec.type === 'characterData' && isImmersiveNode(target)) {
+            if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
+            continue;
+        } else if (isImmersiveNode(targetEl)) {
+            if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
+            continue;
+        }
+        if (mesText) elements.add(mesText);
+        else fullScan = true;
+    }
+    return { fullScan, elements };
+}
+
+function resolveImmersiveRoundConfig() {
+    const s = getSettings();
+    const preset = getPresetStatus();
+    if (!s.enabled || !preset.known || !preset.hasCadencePreset) return { active: false };
+    const c = ctx();
+    const chatId = String(c.getCurrentChatId?.() ?? '').trim();
+    const bot = currentBotInfo();
+    if (!chatId || !bot.key || bot.isGroup || c.groupId) return { active: false };
+    const { resolved, hud } = getCurrentResolved({ includeHudState: false });
+    if (resolved.effective.immersiveMode !== 'auto') return { active: false };
+    const bareHudKeys = hud.schema.enabled && hud.schema.keys.length ? hud.schema.keys : null;
+    return {
+        active: true,
+        chatId,
+        botKey: bot.key,
+        mode: 'auto',
+        theme: hud.theme || resolved.effective.hudTheme || 'clean',
+        allowThoughtByStyle: resolved.effective.writingStyle !== 'camera',
+        player: typeof c.name1 === 'string' ? c.name1 : '',
+        bareHudKeys,
+        bareHudSig: bareHudKeys ? bareHudKeys.join('\x00') : '',
+        chat: Array.isArray(c.chat) ? c.chat : [],
+    };
+}
+
+function isImmersiveSnapshotCurrent(snapshot, el) {
+    if (!snapshot || snapshot.epoch !== immersiveEpoch || !el?.isConnected) return false;
+    const s = getSettings();
+    const preset = getPresetStatus();
+    if (!s.enabled || !preset.known || !preset.hasCadencePreset) return false;
+    const c = ctx();
+    const chatId = String(c.getCurrentChatId?.() ?? '').trim();
+    const bot = currentBotInfo();
+    if (!chatId || chatId !== snapshot.chatId || !bot.key || bot.isGroup || c.groupId || bot.key !== snapshot.botKey) {
+        return false;
+    }
+    const botEntry = getBotEntry(bot.key, { create: false });
+    const chatMeta = getChatMeta({ create: false });
+    const resolved = resolveEffectiveConfig({
+        global: s.global,
+        bot: botEntry?.toggles,
+        chat: chatMeta?.toggles,
+        modelName: currentModelName(),
+    });
+    if (resolved.effective.immersiveMode !== 'auto') return false;
+    const chat = Array.isArray(c.chat) ? c.chat : [];
+    const msg = chat[snapshot.mesid];
+    if (!msg || msg !== snapshot.messageRef || msg.mes !== snapshot.raw) return false;
+    if ((msg.swipe_id ?? 0) !== (snapshot.swipe_id ?? 0)) return false;
+    const row = el.closest?.('.mes[mesid]');
+    if (!row || parseNonNegMesId(row) !== snapshot.mesid) return false;
+    if (isMessageElementEditing(row, el)) return false;
+    return true;
+}
+
+function reconcileImmersiveElement(mesText, round, expectedEpoch) {
+    if (!mesText) return;
+    if (expectedEpoch !== immersiveEpoch || !round.active || !mesText.isConnected) {
+        disposeImmersive(mesText);
+        return;
+    }
+    const row = mesText.closest?.('.mes[mesid]');
+    const mesid = parseNonNegMesId(row);
+    if (mesid <= 0 || mesid >= round.chat.length) {
+        disposeImmersive(mesText);
+        return;
+    }
+    if (immersiveGenerating && (mesid === immersiveLockedMesId
+        || (immersiveLockedMesId >= 0 && mesid >= immersiveLockedMesId)
+        || mesid === round.chat.length - 1)) {
+        disposeImmersive(mesText);
+        return;
+    }
+    const msg = round.chat[mesid];
+    if (!msg || msg.is_user || msg.is_system
+        || row.getAttribute?.('is_user') === 'true'
+        || row.getAttribute?.('is_system') === 'true'
+        || (msg.role && msg.role !== 'assistant')
+        || msg.extra?.type === 'narrator'
+        || (msg.is_name === false && !String(msg.name ?? '').trim())
+        || typeof msg.mes !== 'string'
+        || isMessageElementEditing(row, mesText)
+        || detectOocRefusal(msg.mes).refused) {
+        disposeImmersive(mesText);
+        return;
+    }
+    const raw = msg.mes;
+    const swipeId = Number.isInteger(msg.swipe_id) && msg.swipe_id >= 0 ? msg.swipe_id : 0;
+    const speaker = typeof msg.name === 'string' ? msg.name : '';
+    const allowThought = round.allowThoughtByStyle && Boolean(speaker.trim()) && Boolean(round.player.trim());
+    const snapshot = {
+        chatId: round.chatId,
+        botKey: round.botKey,
+        mesid,
+        swipe_id: swipeId,
+        messageRef: msg,
+        raw,
+        epoch: expectedEpoch,
+        mode: 'auto',
+        theme: round.theme,
+        allowThought,
+        bareHudSig: round.bareHudSig,
+        isCurrent: isImmersiveSnapshotCurrent,
+    };
+    const prevMasking = isMaskingDom;
+    isMaskingDom = true;
+    try {
+        if (syncImmersiveIfUnchanged(mesText, snapshot)) return;
+        const plan = parseImmersive(raw, {
+            speaker,
+            player: round.player,
+            allowThought,
+            bareHudKeys: round.bareHudKeys,
+        });
+        reconcileImmersive(mesText, snapshot, plan);
+    } finally {
+        isMaskingDom = prevMasking;
+    }
+}
+
+function cancelImmersiveQueue() {
+    immersiveCancelRaf(immersiveRafId);
+    immersiveRafId = 0;
+    immersiveQueuedFullScan = false;
+    immersiveQueue.clear();
+    pendingObserverFullScan = false;
+    pendingObserverElements.clear();
+}
+
+function resetImmersiveEpoch({ dispose = true } = {}) {
+    immersiveEpoch++;
+    immersiveGenerating = false;
+    immersiveLockedMesId = -1;
+    cancelImmersiveQueue();
+    if (!dispose) return;
+    const chatRoot = document.getElementById('chat');
+    if (chatRoot) disposeImmersiveTree(chatRoot);
+    if (chatObserverRoot && chatObserverRoot !== chatRoot) disposeImmersiveTree(chatObserverRoot);
+}
+
+function flushImmersiveQueue(scheduledEpoch) {
+    immersiveRafId = 0;
+    if (scheduledEpoch !== immersiveEpoch) return;
+    const chatRoot = document.getElementById('chat');
+    const round = resolveImmersiveRoundConfig();
+    if (!round.active) {
+        cancelImmersiveQueue();
+        if (chatRoot) disposeImmersiveTree(chatRoot);
+        return;
+    }
+    if (immersiveQueuedFullScan) {
+        immersiveQueuedFullScan = false;
+        if (chatRoot?.querySelectorAll) {
+            for (const el of chatRoot.querySelectorAll('.mes[mesid] .mes_text')) {
+                immersiveQueue.add(el);
+            }
+        }
+    }
+    const start = immersiveNow();
+    let processed = 0;
+    for (const el of [...immersiveQueue]) {
+        if (scheduledEpoch !== immersiveEpoch) return;
+        if (processed >= IMMERSIVE_BATCH_MAX || (processed > 0 && immersiveNow() - start >= IMMERSIVE_BUDGET_MS)) break;
+        immersiveQueue.delete(el);
+        reconcileImmersiveElement(el, round, scheduledEpoch);
+        processed++;
+    }
+    if (scheduledEpoch === immersiveEpoch && (immersiveQueuedFullScan || immersiveQueue.size > 0)) {
+        immersiveRafId = immersiveRaf(() => flushImmersiveQueue(scheduledEpoch));
+    }
+}
+
+function scheduleImmersivePass({ fullScan = false, elements = null } = {}) {
+    if (fullScan) immersiveQueuedFullScan = true;
+    if (elements) {
+        for (const el of elements) {
+            if (el) immersiveQueue.add(el);
+        }
+    }
+    if (!immersiveQueuedFullScan && !immersiveQueue.size) return;
+    if (immersiveRafId) return;
+    const scheduledEpoch = immersiveEpoch;
+    immersiveRafId = immersiveRaf(() => flushImmersiveQueue(scheduledEpoch));
+}
+
+function syncImmersiveForRuntimeChange() {
+    const round = resolveImmersiveRoundConfig();
+    if (!round.active) {
+        cancelImmersiveQueue();
+        const chatRoot = document.getElementById('chat');
+        if (chatRoot) disposeImmersiveTree(chatRoot);
+        return;
+    }
+    if (!isGenerating && !immersiveGenerating) {
+        scheduleImmersivePass({ fullScan: true });
+    }
+}
+
+function findMesTextById(mesId) {
+    const id = Number(mesId);
+    if (!Number.isInteger(id) || id < 0) return null;
+    const chatRoot = document.getElementById('chat');
+    return chatRoot?.querySelector?.(`.mes[mesid="${id}"] .mes_text`) || null;
+}
+
+function onImmersiveGenerationStarted(genType) {
+    if (genType === 'quiet' || genType === 'impersonate') return;
+    immersiveGenerating = true;
+    const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+    const lastIdx = chat.length - 1;
+    const lastMsg = lastIdx >= 0 ? chat[lastIdx] : null;
+    if ((genType === 'swipe' || genType === 'regenerate' || genType === 'continue')
+        && lastIdx > 0 && lastMsg && !lastMsg.is_user && !lastMsg.is_system) {
+        immersiveLockedMesId = lastIdx;
+        const target = findMesTextById(lastIdx);
+        if (target) {
+            immersiveQueue.delete(target);
+            disposeImmersive(target);
+        }
+    } else if (lastIdx > 0 && lastMsg && !lastMsg.is_user && !lastMsg.is_system && !String(lastMsg.mes ?? '').trim()) {
+        immersiveLockedMesId = lastIdx;
+    } else {
+        immersiveLockedMesId = chat.length;
+    }
+}
+
+function onImmersiveGenerationFinished({ messageId } = {}) {
+    immersiveGenerating = false;
+    immersiveLockedMesId = -1;
+    const target = messageId != null && messageId !== '' ? findMesTextById(messageId) : null;
+    scheduleImmersivePass(target ? { elements: [target] } : { fullScan: true });
+}
+
+function handleImmersiveTimelineEvent(evName, eventArg) {
+    const chatRoot = document.getElementById('chat');
+    if (evName === 'MESSAGE_DELETED' || evName === 'MORE_MESSAGES_LOADED' || eventArg == null || eventArg === '') {
+        if (chatRoot) pruneDetachedImmersive(chatRoot);
+        const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
+        if (chatRoot?.querySelectorAll) {
+            for (const el of chatRoot.querySelectorAll('.mes[mesid] .mes_text')) {
+                const row = el.closest?.('.mes[mesid]');
+                const id = parseNonNegMesId(row);
+                if (id <= 0 || id >= chat.length || !chat[id] || chat[id].is_user || chat[id].is_system) {
+                    disposeImmersive(el);
+                } else {
+                    disposeImmersiveIfMismatched(el, id, chat[id]);
+                }
+            }
+        }
+        scheduleImmersivePass({ fullScan: true });
+        return;
+    }
+    const target = findMesTextById(eventArg);
+    if (target) {
+        disposeImmersive(target);
+        scheduleImmersivePass({ elements: [target] });
+    } else {
+        scheduleImmersivePass({ fullScan: true });
+    }
+}
+
+function onChatSurfaceImmersiveCommit(content, payload) {
+    if (!content || immersiveGenerating || isGenerating) return;
+    if (payload?.isUser === true || payload?.isSystem === true) return;
+    const mesText = content.classList?.contains?.('mes_text')
+        ? content
+        : (content.querySelector?.('.mes_text') || null);
+    if (!mesText || !mesText.isConnected) return;
+    const id = payload?.mesid;
+    const numId = id != null && id !== '' ? Number(id) : -1;
+    if (Number.isInteger(numId) && numId === 0) return;
+    scheduleImmersivePass({ elements: [mesText] });
 }
 
 // ───────────────────────── ST Card Tags bridge (Memory Hub compatible) ─────────────────────────
@@ -1948,6 +2353,7 @@ function onMessageReceived(messageId, type) {
 
     ensureChatMaskObserver();
     scheduleFinalHudMask();
+    if (typeof onImmersiveGenerationFinished === 'function') onImmersiveGenerationFinished({ messageId });
 
     const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
     const lastIdx = chat.length - 1;
@@ -2003,9 +2409,10 @@ function onMessageReceived(messageId, type) {
     refreshUI();
 }
 
-function onChatTimelineChanged() {
+function onChatTimelineChanged(eventArg, evName = '') {
     ensureChatMaskObserver();
     scheduleFinalHudMask();
+    if (typeof handleImmersiveTimelineEvent === 'function') handleImmersiveTimelineEvent(evName, eventArg);
     updateLauncher();
     refreshUI();
 }
@@ -2242,6 +2649,7 @@ function init() {
         updateLauncher,
         resetLauncherPos,
         syncPresetStandby,
+        syncImmersive: syncImmersiveForRuntimeChange,
         getPalette: () => themePalette,
         checkVersion,
         inheritToken: INHERIT,
@@ -2279,6 +2687,7 @@ function init() {
     ensureChatSurfaceParticipant();
     maskVisibleChatMessages({ streaming: false });
     ensureChatMaskObserver();
+    syncImmersiveForRuntimeChange();
     checkPresetUpdate(initialPreset);
 
     let settingsRefreshTimer = null;
@@ -2302,7 +2711,7 @@ function init() {
                 if (!genQuiet) {
                     isGenerating = true;
                     lastTurnApplied = false;
-                    if (!lastTurnWasImpersonate) ensureChatMaskObserver();
+                    if (!lastTurnWasImpersonate) { ensureChatMaskObserver(); onImmersiveGenerationStarted(currentGenType); }
                     const s = getSettings();
                     if (s.enabled && s.oocGuard && isCadenceActiveOnPreset() && (currentGenType === 'regenerate' || currentGenType === 'swipe')) {
                         const chat = Array.isArray(ctx().chat) ? ctx().chat : [];
@@ -2339,6 +2748,7 @@ function init() {
         if (E.GENERATION_ENDED) {
             eventSource.on(E.GENERATION_ENDED, () => {
                 const wasImpersonate = lastTurnWasImpersonate || currentGenType === 'impersonate';
+                const wasQuiet = genQuiet;
                 genQuiet = false;
                 isGenerating = false;
                 currentGenType = '';
@@ -2347,6 +2757,7 @@ function init() {
                 lastTurnWasImpersonate = false;
                 if (!wasImpersonate) {
                     scheduleFinalHudMask();
+                    if (!wasQuiet) onImmersiveGenerationFinished({});
                     refreshUI();
                 }
             });
@@ -2354,6 +2765,7 @@ function init() {
         if (E.GENERATION_STOPPED) {
             eventSource.on(E.GENERATION_STOPPED, () => {
                 const wasImpersonate = lastTurnWasImpersonate || currentGenType === 'impersonate';
+                const wasQuiet = genQuiet;
                 lastTurnApplied = false;
                 genQuiet = false;
                 isGenerating = false;
@@ -2363,6 +2775,7 @@ function init() {
                 lastTurnWasImpersonate = false;
                 if (!wasImpersonate) {
                     scheduleFinalHudMask();
+                    if (!wasQuiet) onImmersiveGenerationFinished({});
                     refreshUI();
                 }
             });
@@ -2389,7 +2802,7 @@ function init() {
         }
         for (const evName of ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
             if (E[evName]) {
-                eventSource.on(E[evName], onChatTimelineChanged);
+                eventSource.on(E[evName], arg => onChatTimelineChanged(arg, evName));
             }
         }
         if (E.OAI_PRESET_CHANGED_AFTER) {
@@ -2414,6 +2827,8 @@ function init() {
                     const nextSig = presetSignature(getPresetStatus());
                     if (nextSig !== lastPresetSig) {
                         syncPresetStandby({ forceReset: true });
+                    } else {
+                        syncImmersiveForRuntimeChange();
                     }
                 }, 180);
             });
@@ -2432,7 +2847,7 @@ function init() {
                 forceIntimateRetryNextTurn = false;
                 lastOocRefusal = null;
                 oocAutoRetryCount = 0;
-                syncPresetStandby({ forceReset: true });
+                syncPresetStandby({ forceReset: true, resetImmersive: true });
                 checkVersion();
                 return onGreetingChanged();
             });

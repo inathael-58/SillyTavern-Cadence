@@ -600,6 +600,7 @@ export function mountSettings() {
             const key = e.target.getAttribute('data-cad-global');
             H.getSettings().global[key] = e.target.value;
             H.saveSettings();
+            H.syncImmersive?.();
             refreshUI();
         });
     });
@@ -681,6 +682,7 @@ export function mountSettings() {
             Object.assign(s, parsed);
             H.saveSettings();
             H.renderLauncher();
+            H.syncImmersive?.();
             syncSamplingEditor();
             refreshUI();
             globalThis.toastr?.success('นำเข้าการตั้งค่า Cadence แล้ว', 'Cadence', { timeOut: 2200 });
@@ -2352,6 +2354,7 @@ function setLayerToggleValue(key, value) {
         cm.toggles[key] = value;
         H.saveChatMeta();
     }
+    H.syncImmersive?.();
     refreshUI();
 }
 
@@ -3180,7 +3183,7 @@ async function applyPreflightResult({ bot, targetScope, hasManualMatrix }) {
         protagonist_hooks: String(r.world_fabric?.protagonist_hooks ?? '').trim(),
     });
 
-    const { courtRegister, ...otherToggles } = r.toggles;
+    const { courtRegister, immersiveMode: _ignoreImmersive, ...otherToggles } = r.toggles;
     const pickRegister = courtRegister && (preflightState.pickRegister ?? !hasManualMatrix);
     const speechMatrix = courtRegister === 'off' ? '' : sanitizeSpeechMatrix(r.speech_matrix);
     const entry = targetScope === 'chat' ? H.getChatMeta({ create: true }) : H.getBotEntry(bot.key, { create: true });
@@ -3199,6 +3202,7 @@ async function applyPreflightResult({ bot, targetScope, hasManualMatrix }) {
         ? H.applyCardTagChanges(r.tags, []) : undefined;
     await Promise.all([saveWorld, saveTags]);
 
+    H.syncImmersive?.();
     H.emitPreflightSaved?.(bot.key);
     return entry;
 }
@@ -3843,6 +3847,7 @@ function saveScopeHudState({ bundle = undefined, custom = undefined, clearToInhe
         }
         H.saveChatMeta();
     }
+    H.syncImmersive?.();
     refreshUI();
 }
 
@@ -4270,6 +4275,7 @@ function renderHudTab(body, data) {
             entry.hudForceEnable = checked;
             H.saveSettings();
         }
+        H.syncImmersive?.();
         refreshUI();
     });
 
