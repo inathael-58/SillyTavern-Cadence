@@ -840,6 +840,7 @@ async function bootCustomSession({
     chat,
     preset = buildProviderPreset('core'),
     immersiveMode = 'auto',
+    writingStyle,
     hudBundle = 'off',
     cueEnabled = false,
     freshSwipe = false,
@@ -881,7 +882,7 @@ async function bootCustomSession({
                 enabled: true,
                 autoPacer,
                 freshSwipe,
-                global: { immersiveMode, hudBundle },
+                global: { immersiveMode, writingStyle, hudBundle },
                 hudCustom: {
                     modules: {
                         scene: hudBundle === 'scene' || hudBundle === 'romance',
@@ -1768,6 +1769,38 @@ test('IS-08a: reading a notification is local to the active Swipe and keeps the 
     assert.equal(nextCard.querySelector('.cad-imm-panel').textContent, 'อยู่หน้าป้อมยาม');
     const assistant = runPrompt(history()).find(message => message.role === 'assistant');
     assert.equal(assistant.content, second);
+});
+
+test('IS-08a: camera style folds and restores a notification while leaving thought prose visible', async t => {
+    const thought = 'ธามคิดในใจว่า “ยังพอมีเวลา”';
+    const phone = 'ข้อความจากธามระบุว่า “รถออกหกโมง”';
+    const raw = [thought, phone].join('\n\n');
+    const reply = { name: 'ธาม', mes: raw };
+    const chat = [{ is_user: true, mes: 'รถออกกี่โมง' }, reply];
+    const h = await bootCustomSession({ chat, writingStyle: 'camera' });
+    t.after(h.cleanup);
+    const { mesText } = h.mountRow(1, raw);
+    const [thoughtParagraph, phoneParagraph] = mesText.querySelectorAll('p');
+    assert.equal(globalThis.Cadence.getEffectiveConfig().effective.writingStyle, 'camera');
+
+    h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf();
+    const cards = mesText.querySelectorAll('.cad-imm');
+    assert.deepEqual(cards.map(card => card.dataset.kind), ['phone']);
+    assert.equal(thoughtParagraph.classList.contains('cad-imm-folded'), false);
+    assert.equal(thoughtParagraph.textContent, thought);
+    assert.equal(phoneParagraph.classList.contains('cad-imm-folded'), true);
+
+    cards[0].querySelector('button').click();
+    const panel = cards[0].querySelector('.cad-imm-panel');
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.textContent, 'รถออกหกโมง');
+    mesText.querySelector('.cad-imm-original').click();
+    assert.equal(phoneParagraph.classList.contains('cad-imm-folded'), false);
+    assert.equal(phoneParagraph.textContent, phone);
+    assert.equal(thoughtParagraph.classList.contains('cad-imm-folded'), false);
+    assert.deepEqual(mesText.querySelectorAll('p'), [thoughtParagraph, phoneParagraph]);
+    assert.equal(reply.mes, raw);
 });
 
 test('C06: measure optional T overhead with 24 simulated replies and no model calls', t => {

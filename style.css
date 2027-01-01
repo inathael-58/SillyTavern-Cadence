@@ -3961,7 +3961,7 @@ ul.cad-greeting-notice {
     overflow-wrap: anywhere;
 }
 
-/* Kind silhouettes: thought bubble, sealed envelope, rail ticket stub */
+/* Kind silhouettes for thoughts, letters, tickets and notifications */
 .mes_text > .cad-imm[data-kind="thought"] > button {
     border-radius: 1.25rem 1.25rem 1.25rem 0.35rem;
 }
@@ -4011,6 +4011,21 @@ ul.cad-greeting-notice {
 .mes_text > .cad-imm[data-kind="ticket"][data-state="open"] > .cad-imm-panel {
     animation: cad-imm-ticket-in 240ms ease both;
     transform-origin: center;
+}
+
+.mes_text > .cad-imm[data-kind="phone"] > button {
+    inline-size: 100%;
+    border-radius: 0.85rem;
+    border-block-end-width: 2px;
+}
+
+.mes_text > .cad-imm[data-kind="phone"] > .cad-imm-panel {
+    border-radius: 0.55rem 0.55rem 0.75rem 0.75rem;
+    border-inline-start: 2px solid var(--cad-imm-accent, var(--cad-p-accent, var(--SmartThemeBorderColor, currentColor)));
+}
+
+.mes_text > .cad-imm[data-kind="phone"][data-state="open"] > .cad-imm-panel {
+    animation: cad-imm-phone-in 160ms ease-out both;
 }
 
 /* Theme palettes (light & dark schemes matching the 5 HUD themes) */
@@ -4139,6 +4154,11 @@ html:not([data-cad-scheme="light"]) .mes_text > :is(.cad-imm, .cad-imm-original)
 @keyframes cad-imm-ticket-in {
     from { opacity: 0; transform: rotateX(-20deg); }
     to { opacity: 1; transform: rotateX(0); }
+}
+
+@keyframes cad-imm-phone-in {
+    from { opacity: 0.75; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 body.reduced-motion .mes_text > .cad-imm,
