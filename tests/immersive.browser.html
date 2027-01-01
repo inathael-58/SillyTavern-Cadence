@@ -31,6 +31,8 @@ const [{ auto, defaults }, captures] = await Promise.all([
 ]);
 const cases = new Map(auto.map(entry => [entry.id, entry]));
 const phoneExample = 'โทรศัพท์สั่นเบา ๆ บนโต๊ะ\n\nข้อความจากธามระบุว่า “ถึงสถานีแล้ว”';
+const photoExample = 'ธามวางรูปถ่ายใบเล็กลงบนโต๊ะ\n\nหลังภาพเขียนว่า “บ้านริมคลอง ฤดูฝนปีนั้น”';
+const decreeExample = 'ทูตคลี่ม้วนกระดาษที่ประทับตรา\n\nในราชโองการเขียนว่า “ให้เปิดประตูเมืองเมื่อระฆังดังสามครั้ง แล้วส่งสารไปยังหอคอยริมกำแพง”';
 let mounted;
 
 function check(condition, description) {
@@ -436,6 +438,8 @@ function s04() {
             raw: phoneExample,
             mapItems: items => items.map(item => item.kind === 'phone' ? { ...item, speaker: longSpeaker } : item),
         },
+        { name: 'photo', raw: photoExample, mapItems: items => items },
+        { name: 'decree', raw: decreeExample, mapItems: items => items },
     ];
     const themes = ['clean', 'fantasy', 'oriental', 'romcom', 'gothic'];
     const prevScheme = document.documentElement.dataset.cadScheme;
@@ -505,6 +509,34 @@ function phoneNotification() {
         'returning to original restores the same paragraph and quote node');
 }
 
+function photoAndDecree() {
+    for (const [raw, kind, closed, open, animation] of [
+        [photoExample, 'photo', 'พลิกดูหลังภาพ', 'พลิกภาพกลับ', 'cad-imm-photo-in'],
+        [decreeExample, 'decree', 'คลี่อ่านราชโองการ', 'พับราชโองการ', 'cad-imm-letter-in'],
+    ]) {
+        const [intro, inscription] = raw.split('\n\n');
+        const original = quoteParagraph(inscription, 'quote');
+        const quote = original.querySelector('q');
+        const view = sample(raw, [element('p', intro), original]);
+        view.reconcile();
+        const [card] = view.cards();
+        check(view.cards().length === 1 && card.dataset.kind === kind, `one ${kind} bound to the original paragraph`);
+        const button = card.querySelector('button');
+        const label = button.querySelector('.cad-imm-label');
+        const panel = card.querySelector('.cad-imm-panel');
+        check(label.textContent === closed && panel.hidden && panel.textContent === '', `closed ${kind} conceals its text`);
+        button.click();
+        check(label.textContent === open && panel.textContent === quote.textContent && !panel.hidden,
+            `opening ${kind} reveals the exact inscription`);
+        check(!card.querySelector('img, picture, image, iframe, canvas')
+            && !getComputedStyle(panel).backgroundImage.includes('url('), `${kind} uses offline ornament only`);
+        const expected = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : animation;
+        check(getComputedStyle(panel).animationName === expected, `${kind} animation follows the motion preference`);
+        view.originalButton().click();
+        check(displayed(original) && original.querySelector('q') === quote, `${kind} restores the original quote node`);
+    }
+}
+
 function run() {
     results.replaceChildren();
     let passed = 0;
@@ -518,6 +550,7 @@ function run() {
         ['S03 · คีย์บอร์ดและลดการเคลื่อนไหว', s03],
         ['S04 · 5 ธีม สว่าง/มืด บนจอ 320px', s04],
         ['IS-08a · เปิดการแจ้งเตือนและคืนต้นฉบับ', phoneNotification],
+        ['IS-08b · พลิกหลังภาพและคลี่ราชโองการ', photoAndDecree],
     ];
     for (const [name, test] of tests) {
         try {
@@ -533,7 +566,8 @@ function run() {
     result.value = `ผ่าน ${passed} · ล้มเหลว ${failed}`;
     result.dataset.passed = passed;
     result.dataset.failed = failed;
-    sample(phoneExample).reconcile();
+    const object = new URLSearchParams(location.search).get('object');
+    sample(object === 'decree' ? decreeExample : photoExample).reconcile();
 }
 
 document.querySelector('#run').addEventListener('click', run);

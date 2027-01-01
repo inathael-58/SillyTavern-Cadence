@@ -66,7 +66,7 @@ export const FX1_PRESET_REGEX_SCRIPTS = Object.freeze([
 
 /**
  * @typedef {{speaker: string, player: string, allowThought: boolean, bareHudKeys: string[] | null}} Context
- * @typedef {{source: 'auto' | 'fx1', kind: 'thought' | 'letter' | 'ticket' | 'phone', speaker: string | null,
+ * @typedef {{source: 'auto' | 'fx1', kind: 'thought' | 'letter' | 'ticket' | 'phone' | 'photo' | 'decree', speaker: string | null,
  *   text: string, start: number, end: number}} Item
  * @typedef {{items: Item[], reasons: string[], reservedLines: [number, number][]}} Plan
  */
@@ -334,11 +334,14 @@ function parseParagraph(line, speaker, allowThought) {
     let kind;
     if (prefix === 'ในจดหมายเขียนว่า') kind = 'letter';
     else if (prefix === 'บนตั๋วรถไฟเขียนว่า') kind = 'ticket';
+    else if (prefix === 'หลังภาพเขียนว่า') kind = 'photo';
+    else if (prefix === 'ในราชโองการเขียนว่า') kind = 'decree';
     else if (speaker && prefix === `ข้อความจาก${speaker}ระบุว่า`) kind = 'phone';
     else if (allowThought && speaker && (prefix === `${speaker}คิดในใจว่า` || prefix === `${speaker}นึกในใจว่า`)) kind = 'thought';
     else return null;
 
-    if (!safeField(text, kind === 'letter' ? 500 : 180)) return null;
+    const maxLength = kind === 'letter' || kind === 'decree' ? 500 : 180;
+    if (!safeField(text, maxLength)) return null;
     const start = line.start + line.value.length - trimmedStart.length;
     const item = { source: 'auto', kind, speaker: kind === 'thought' || kind === 'phone' ? speaker : null,
         text, start, end: start + paragraph.length };

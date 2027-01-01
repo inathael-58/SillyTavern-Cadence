@@ -13,6 +13,8 @@ const LABELS = Object.freeze({
     letter: ['เปิดจดหมาย', 'พับจดหมาย'],
     ticket: ['พลิกตั๋ว', 'พลิกตั๋วกลับ'],
     phone: ['ดูการแจ้งเตือน', 'พับการแจ้งเตือน'],
+    photo: ['พลิกดูหลังภาพ', 'พลิกภาพกลับ'],
+    decree: ['คลี่อ่านราชโองการ', 'พับราชโองการ'],
 });
 const ICON_SHAPES = Object.freeze({
     thought: [
@@ -33,15 +35,27 @@ const ICON_SHAPES = Object.freeze({
         ['rect', { x: '6', y: '2', width: '12', height: '20', rx: '2.5' }],
         ['path', { d: 'M9 8h6m-6 3h4m-2 7h2' }],
     ],
+    photo: [
+        ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '1.5' }],
+        ['rect', { x: '6', y: '6', width: '12', height: '9', rx: '0.5' }],
+        ['path', { d: 'M9 18h6' }],
+    ],
+    decree: [
+        ['path', { d: 'M6 3h12a3 3 0 0 1 3 3v2h-4M6 3a3 3 0 0 0-3 3v2h9V6a3 3 0 0 1 3-3m2 5v10a3 3 0 0 1-3 3H7a3 3 0 0 0 3-3V8M7 21a3 3 0 0 1-3-3h6' }],
+        ['path', { d: 'M12 11h3m-3 3h3' }],
+    ],
 });
+const FLIP_CUE = [
+    ['path', { d: 'M7 7h10l-2.5-2.5' }],
+    ['path', { d: 'M17 17H7l2.5 2.5' }],
+];
 const CUE_SHAPES = Object.freeze({
     thought: [['path', { d: 'm6 9 6 6 6-6' }]],
     letter: [['path', { d: 'm6 9 6 6 6-6' }]],
     phone: [['path', { d: 'm6 9 6 6 6-6' }]],
-    ticket: [
-        ['path', { d: 'M7 7h10l-2.5-2.5' }],
-        ['path', { d: 'M17 17H7l2.5 2.5' }],
-    ],
+    ticket: FLIP_CUE,
+    photo: FLIP_CUE,
+    decree: [['path', { d: 'm6 9 6 6 6-6' }]],
 });
 const views = new WeakMap();
 const delegates = new WeakMap();

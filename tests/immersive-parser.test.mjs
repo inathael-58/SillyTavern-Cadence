@@ -90,6 +90,67 @@ test('IS-08a: trusts the replying name and shares the existing object slot', () 
     assert.equal(parse('ข้อความจากCafe\u0301 (A.*)ระบุว่า “มาถึงแล้ว”', { speaker: 'Café (A.*)' }).items[0].speaker, 'Café (A.*)');
 });
 
+test('IS-08b: 15 precise inscriptions fold and 15 ambiguous or unsafe passages stay in prose', () => {
+    const samples = [
+        {
+            kind: 'photo',
+            prefix: 'หลังภาพเขียนว่า',
+            captions: ['ฤดูฝนปีนั้น', 'บ้านหลังสุดท้ายริมคลอง', 'พบกันที่ท่าน้ำ 06:20', 'ครบรอบ 3 ปี 📷',
+                'ใกล้ทางรถไฟ | ภาพที่ 2', '  เก็บไว้ให้พี่  ', 'ด้านเหนือของสวน', 'ก'.repeat(180)],
+            rejected: [
+                'หน้าภาพเขียนว่า “บ้านเก่า”',
+                'หลังภาพเขียนไว้ว่า “บ้านเก่า”',
+                'หลังภาพเขียนว่า “บ้านเก่า" ',
+                'หลังภาพเขียนว่า “เขาบอกว่า “บ้านเก่า””',
+                'หลังภาพเขียนว่า “บ้านเก่า” และวางลง',
+                'หลังภาพเขียนว่า “https://example.invalid/photo.png”',
+                '> หลังภาพเขียนว่า “บ้านเก่า”',
+                `หลังภาพเขียนว่า “${'ก'.repeat(181)}”`,
+            ],
+        },
+        {
+            kind: 'decree',
+            prefix: 'ในราชโองการเขียนว่า',
+            captions: ['ให้เปิดประตูเมืองยามรุ่งสาง', 'ส่งสารถึงเจ้าเมืองทางเหนือ', 'ให้พักราชการหนึ่งวัน',
+                'ให้รับคณะทูตที่ท้องพระโรง', 'ประทับตรา ณ วันเพ็ญ', 'ชะลอการเดินทางจนกว่าน้ำจะลด', 'ก'.repeat(500)],
+            rejected: [
+                'ในประกาศเขียนว่า “ให้รอ”',
+                'ในราชโองการเขียนว่า“ให้รอ”',
+                'ในราชโองการเขียนว่า “ให้รอ\nหน้าประตู”',
+                'ในราชโองการเขียนว่า “{{user}}”',
+                'ในราชโองการเขียนว่า “   ”',
+                '```text\nในราชโองการเขียนว่า “ให้รอ”\n```',
+                `ในราชโองการเขียนว่า “${'ก'.repeat(501)}”`,
+            ],
+        },
+    ];
+
+    for (const { kind, prefix, captions, rejected } of samples) {
+        for (const [index, text] of captions.entries()) {
+            const quote = index % 2 === 0 ? `“${text}”` : `"${text}"`;
+            const paragraph = `${prefix} ${quote}`;
+            const before = '🕯️ กระดาษวางอยู่บนโต๊ะ\r\n\r\n  ';
+            const raw = before + paragraph + '\r\n\r\nธามถอยออกมาหนึ่งก้าว';
+            assert.deepEqual(parse(raw).items, [{
+                source: 'auto', kind, speaker: null, text,
+                start: before.length, end: before.length + paragraph.length,
+            }], paragraph);
+        }
+        for (const raw of rejected) assert.deepEqual(parse(raw).items, [], raw);
+    }
+});
+
+test('IS-08b: photo and decree use the existing object slot and ignore protected spans', () => {
+    const photo = 'หลังภาพเขียนว่า “พรุ่งนี้ที่ท่าน้ำ”';
+    const decree = 'ในราชโองการเขียนว่า "จงปิดประตูเมือง"';
+    assert.deepEqual(parse([thought, photo, decree, ticket].join('\n\n')).items.map(item => item.kind), ['thought', 'photo']);
+    assert.deepEqual(parse([decree, photo, letter].join('\n\n')).items.map(item => item.kind), ['decree']);
+    assert.deepEqual(parse([photo, photo.replace(/[“”]/g, '"'), decree].join('\n\n')).items.map(item => item.kind), ['decree']);
+    assert.equal(parse(decree, { speaker: '', player: '', allowThought: false }).items[0].kind, 'decree');
+    assert.deepEqual(parse(`<think>\n${photo}\n</think>\n\n&lt;hud&gt;\n${decree}\n&lt;/hud&gt;`).items, []);
+    assert.deepEqual(parse(`${photo}\n::cadfx1|T|ธาม|อย่าทำภาพหาย::`).items.map(item => item.kind), ['photo', 'thought']);
+});
+
 test('P01/P06 preserves exact UTF-16 spans and surrounding prose', () => {
     const before = '🌙 “อย่าเพิ่งไป”\r\n\t \r\n  ';
     const between = '  \r\n\t\r\n';
