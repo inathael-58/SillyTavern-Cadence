@@ -13,6 +13,7 @@ import {
     resolveParentScopeValue,
 } from '../lib.js';
 import { SENTINEL_A, SENTINEL_C, buildProviderPreset } from '../prompts.js';
+import { disposeImmersive } from '../immersive-view.js';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -452,6 +453,7 @@ async function createRuntimeHarness({
         OAI_PRESET_CHANGED_AFTER: 'OAI_PRESET_CHANGED_AFTER',
         CONNECTION_PROFILE_LOADED: 'CONNECTION_PROFILE_LOADED',
         SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+        PERSONA_CHANGED: 'PERSONA_CHANGED',
         CHAT_CHANGED: 'CHAT_CHANGED',
     };
 
@@ -1074,4 +1076,121 @@ test('S02/S03: XSS/macro/URL/slash rejection, keyboard/aria hygiene, and CSS pal
     }
     assert.match(immCss, /body\.reduced-motion \.mes_text > \.cad-imm/);
     assert.match(immCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.mes_text > \.cad-imm/);
+});
+
+test('Review regressions: self-owned observer mutations, PERSONA_CHANGED/speaker re-evaluation, and camera interaction guard', async t => {
+    const raw = 'ธามคิดในใจว่า “อย่าบอกใคร”';
+    const msg = { name: 'ธาม', role: 'assistant', mes: raw, swipe_id: 0 };
+    const h = await createRuntimeHarness({
+        writingStyle: 'balanced',
+        chat: [{ name: 'ริน', is_user: true, mes: 'เริ่ม' }, msg],
+    });
+    t.after(h.cleanup);
+
+    const { row, mesText } = makeMessageRow(h.doc, 1, raw);
+    h.chatEl.append(row);
+    h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf(4);
+
+    const obs = h.observers.find(o => o.target === h.chatEl);
+    assert.ok(obs);
+
+    // 1. Self-owned mutations (including detached Text nodes in removedNodes) schedule zero extra passes
+    let card = mesText.querySelector('.cad-imm');
+    assert.ok(card);
+    let btn = card.querySelector('button');
+    let label = card.querySelector('.cad-imm-label');
+    let panel = card.querySelector('.cad-imm-panel');
+    let origBtn = mesText.querySelector('.cad-imm-original');
+
+    // Open card
+    btn.click();
+    assert.equal(panel.textContent, 'อย่าบอกใคร');
+    obs.cb([
+        { type: 'childList', target: panel, addedNodes: [panel.childNodes[0]], removedNodes: [] },
+        { type: 'childList', target: label, addedNodes: [label.childNodes[0]], removedNodes: [new h.FakeText('เสียงในใจ · ธาม')] },
+    ]);
+    assert.equal(h.rafQueue.length, 0, 'opening card must not schedule mask/reconcile pass');
+
+    // Close card
+    btn.click();
+    assert.equal(panel.textContent, '');
+    obs.cb([
+        { type: 'childList', target: panel, addedNodes: [], removedNodes: [new h.FakeText('อย่าบอกใคร')] },
+        { type: 'childList', target: label, addedNodes: [label.childNodes[0]], removedNodes: [new h.FakeText('พับเสียงในใจ · ธาม')] },
+    ]);
+    assert.equal(h.rafQueue.length, 0, 'closing card must not schedule mask/reconcile pass');
+
+    // Toggle ต้นฉบับ / โต้ตอบ
+    origBtn.click();
+    assert.equal(origBtn.textContent, 'โต้ตอบ');
+    obs.cb([
+        { type: 'childList', target: origBtn, addedNodes: [origBtn.childNodes[0]], removedNodes: [new h.FakeText('ต้นฉบับ')] },
+        { type: 'childList', target: panel, addedNodes: [], removedNodes: [new h.FakeText('อย่าบอกใคร')] },
+    ]);
+    assert.equal(h.rafQueue.length, 0, 'toggling ต้นฉบับ must not schedule mask/reconcile pass');
+
+    origBtn.click();
+    assert.equal(origBtn.textContent, 'ต้นฉบับ');
+    obs.cb([
+        { type: 'childList', target: origBtn, addedNodes: [origBtn.childNodes[0]], removedNodes: [new h.FakeText('โต้ตอบ')] },
+    ]);
+    assert.equal(h.rafQueue.length, 0, 'toggling โต้ตอบ must not schedule mask/reconcile pass');
+
+    // Dispose open card outside isMaskingDom (card.root detached when observer fires)
+    btn.click();
+    assert.equal(panel.textContent, 'อย่าบอกใคร');
+    disposeImmersive(mesText);
+    assert.equal(mesText.querySelector('.cad-imm'), null);
+    obs.cb([
+        { type: 'childList', target: panel, addedNodes: [], removedNodes: [new h.FakeText('อย่าบอกใคร')] },
+        { type: 'childList', target: mesText, addedNodes: [], removedNodes: [origBtn, card] },
+    ]);
+    assert.equal(h.rafQueue.length, 0, 'disposing an open card must not schedule fullScan or extra pass');
+
+    // External host deletion leaving orphaned folded paragraph MUST still recover
+    h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf(4);
+    card = mesText.querySelector('.cad-imm');
+    assert.ok(card);
+    const p = [...mesText.children].find(el => el.localName === 'p');
+    assert.ok(p.classList.contains('cad-imm-folded'));
+    card.remove();
+    obs.cb([{ type: 'childList', target: mesText, addedNodes: [], removedNodes: [card] }]);
+    assert.ok(h.rafQueue.length > 0, 'external removal leaving orphan folded paragraph must schedule recovery');
+    h.flushRaf(4);
+    assert.equal(p.classList.contains('cad-imm-folded'), false, 'recovery clears orphaned folded class');
+    assert.equal(mesText.querySelector('.cad-imm-original'), null, 'recovery removes orphaned original button');
+    h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf(4);
+    assert.ok(mesText.querySelector('.cad-imm'), 'later reconcile installs one new view');
+
+    // 2. Persona (ctx.name1) and speaker (msg.name) changes re-evaluate thought cards without editing msg.mes
+    h.stContext.name1 = 'ธาม';
+    h.eventSource.emit(h.eventTypes.PERSONA_CHANGED);
+    h.flushRaf(4);
+    assert.equal(mesText.querySelector('.cad-imm'), null, 'matching Persona name disposes thought card');
+    assert.equal(msg.mes, raw);
+
+    h.stContext.name1 = 'ริน';
+    h.eventSource.emit(h.eventTypes.PERSONA_CHANGED);
+    h.flushRaf(4);
+    assert.ok(mesText.querySelector('.cad-imm'), 'restoring Persona name re-mounts thought card');
+
+    msg.name = 'ริน';
+    h.eventSource.emit(h.eventTypes.MESSAGE_UPDATED, 1);
+    h.flushRaf(4);
+    assert.equal(mesText.querySelector('.cad-imm'), null, 'changing speaker to match player disposes thought card');
+    assert.equal(msg.mes, raw);
+
+    // 3. Camera mode race-window guard rejects click before queued rAF disposes thought card
+    msg.name = 'ธาม';
+    h.eventSource.emit(h.eventTypes.MESSAGE_UPDATED, 1);
+    h.flushRaf(4);
+    card = mesText.querySelector('.cad-imm');
+    assert.ok(card);
+    h.stContext.extensionSettings.cadence.global.writingStyle = 'camera';
+    card.querySelector('button').click();
+    assert.equal(mesText.querySelector('.cad-imm'), null, 'thought card click under camera mode disposes instead of expanding');
+    assert.equal(card.querySelector('.cad-imm-panel').textContent, '');
 });

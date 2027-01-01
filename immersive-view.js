@@ -119,7 +119,9 @@ function currentChat(mesText, snapshot) {
 function sameSnapshotIdentity(prevSnapshot, nextSnapshot) {
     return IDENTITY_KEYS.every(key => prevSnapshot[key] === nextSnapshot[key])
         && (prevSnapshot.swipe_id ?? 0) === (nextSnapshot.swipe_id ?? 0)
-        && (prevSnapshot.bareHudSig ?? '') === (nextSnapshot.bareHudSig ?? '');
+        && (prevSnapshot.bareHudSig ?? '') === (nextSnapshot.bareHudSig ?? '')
+        && (prevSnapshot.speaker ?? '') === (nextSnapshot.speaker ?? '')
+        && (prevSnapshot.player ?? '') === (nextSnapshot.player ?? '');
 }
 
 function createButton(doc, text) {
@@ -396,10 +398,12 @@ export function pruneDetachedImmersive(root) {
 export function disposeImmersiveIfMismatched(mesText, mesid, messageRef) {
     const view = views.get(mesText);
     if (!view) return;
+    const speaker = typeof messageRef?.name === 'string' ? messageRef.name : '';
     if (view.snapshot.mesid !== mesid
         || view.snapshot.messageRef !== messageRef
         || view.snapshot.raw !== messageRef?.mes
-        || (view.snapshot.swipe_id ?? 0) !== (messageRef?.swipe_id ?? 0)) {
+        || (view.snapshot.swipe_id ?? 0) !== (messageRef?.swipe_id ?? 0)
+        || (view.snapshot.speaker !== undefined && view.snapshot.speaker !== speaker)) {
         disposeImmersive(mesText);
     }
 }

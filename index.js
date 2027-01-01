@@ -1604,6 +1604,10 @@ function collectAffectedMesTextsFromMutations(records, chatRoot) {
         const mesText = targetEl.closest?.('.mes_text')
             || targetEl.closest?.('.mes[mesid]')?.querySelector?.('.mes_text')
             || null;
+        if (isImmersiveNode(targetEl)) {
+            if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
+            continue;
+        }
         if (rec.type === 'childList') {
             const changed = [...(rec.addedNodes || []), ...(rec.removedNodes || [])];
             const onlyImm = changed.length > 0 && changed.every(n => isImmersiveNode(n));
@@ -1611,12 +1615,6 @@ function collectAffectedMesTextsFromMutations(records, chatRoot) {
                 if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
                 continue;
             }
-        } else if (rec.type === 'characterData' && isImmersiveNode(target)) {
-            if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
-            continue;
-        } else if (isImmersiveNode(targetEl)) {
-            if (mesText && hasOrphanedFoldedParagraph(mesText)) elements.add(mesText);
-            continue;
         }
         if (mesText) elements.add(mesText);
         else fullScan = true;
@@ -1669,10 +1667,15 @@ function isImmersiveSnapshotCurrent(snapshot, el) {
         modelName: currentModelName(),
     });
     if (resolved.effective.immersiveMode !== 'auto') return false;
+    if (snapshot.allowThought && resolved.effective.writingStyle === 'camera') return false;
     const chat = Array.isArray(c.chat) ? c.chat : [];
     const msg = chat[snapshot.mesid];
     if (!msg || msg !== snapshot.messageRef || msg.mes !== snapshot.raw) return false;
     if ((msg.swipe_id ?? 0) !== (snapshot.swipe_id ?? 0)) return false;
+    const currentPlayer = typeof c.name1 === 'string' ? c.name1 : '';
+    const currentSpeaker = typeof msg.name === 'string' ? msg.name : '';
+    if (snapshot.player !== undefined && snapshot.player !== currentPlayer) return false;
+    if (snapshot.speaker !== undefined && snapshot.speaker !== currentSpeaker) return false;
     const row = el.closest?.('.mes[mesid]');
     if (!row || parseNonNegMesId(row) !== snapshot.mesid) return false;
     if (isMessageElementEditing(row, el)) return false;
@@ -1724,6 +1727,8 @@ function reconcileImmersiveElement(mesText, round, expectedEpoch) {
         epoch: expectedEpoch,
         mode: 'auto',
         theme: round.theme,
+        speaker,
+        player: round.player,
         allowThought,
         bareHudSig: round.bareHudSig,
         isCurrent: isImmersiveSnapshotCurrent,
@@ -2799,6 +2804,9 @@ function init() {
         }
         for (const event of new Set([E.MESSAGE_SWIPED, E.USER_AVATAR_CHANGED, E.PERSONA_CHANGED, E.SETTINGS_UPDATED])) {
             if (event) eventSource.on(event, onGreetingChanged);
+        }
+        if (E.PERSONA_CHANGED) {
+            eventSource.on(E.PERSONA_CHANGED, () => syncImmersiveForRuntimeChange());
         }
         for (const evName of ['CHARACTER_MESSAGE_RENDERED', 'MESSAGE_RENDERED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED']) {
             if (E[evName]) {
