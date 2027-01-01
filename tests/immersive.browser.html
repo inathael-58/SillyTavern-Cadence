@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence Immersive Auto · D01–D04</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+    body { font: 1rem system-ui; margin: 1rem; }
+    #chat { max-width: 36rem; }
+    .palette-fixture button { box-sizing: content-box; }
+    .mes_text > .cad-hud-masked, .hide-cards .cad-imm { display: none; }
+    output { display: block; }
+</style>
+<h1>Cadence Immersive Auto</h1>
+<output id="result" aria-live="polite">กำลังทดสอบ</output>
+<ul id="results"></ul>
+<button type="button" id="run">รันทดสอบ</button>
+<button type="button" id="clear">ล้างข้อมูลจำลอง</button>
+<div id="chat"></div>
+<script type="module">
+import { parseImmersive, readImmersiveQuote } from '../immersive.js';
+import { disposeImmersive, reconcileImmersive } from '../immersive-view.js';
+
+const chat = document.querySelector('#chat');
+const result = document.querySelector('#result');
+const results = document.querySelector('#results');
+const readJson = async path => (await fetch(path)).json();
+const [{ auto, defaults }, captures] = await Promise.all([
+    readJson('../docs/immersive/cases.json'),
+    readJson('./fixtures/immersive-host-dom.json'),
+]);
+const cases = new Map(auto.map(entry => [entry.id, entry]));
+let mounted;
+
+function check(condition, description) {
+    if (!condition) throw new Error(description);
+}
+
+function reset() {
+    if (mounted) disposeImmersive(mounted);
+    mounted = null;
+    chat.replaceChildren();
+}
+
+function element(tag, text) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+function textParagraphs(raw) {
+    return raw.split(/\r?\n[ \t]*\r?\n/).map(text => element('p', text));
+}
+
+function sample(raw, nodes = textParagraphs(raw)) {
+    reset();
+    const row = element('div');
+    row.className = 'mes';
+    row.setAttribute('mesid', '1');
+    const mesText = element('div');
+    mesText.className = 'mes_text';
+    mesText.append(...nodes);
+    row.append(mesText);
+    chat.append(row);
+    mounted = mesText;
+
+    const messageRef = { mes: raw, swipe_id: 0 };
+    const snapshot = {
+        chatId: 'fixture', botKey: 'ธาม', mesid: 1, messageRef, raw, epoch: 0,
+        mode: 'auto', theme: 'clean', allowThought: true,
+    };
+    const plan = parseImmersive(raw, defaults);
+    const reconcile = () => reconcileImmersive(mesText, snapshot, plan);
+    const cards = () => [...mesText.querySelectorAll(':scope > .cad-imm')];
+    const originalButton = () => mesText.querySelector(':scope > .cad-imm-original');
+    return { mesText, nodes, plan, snapshot, reconcile, cards, originalButton };
+}
+
+function quoteParagraph(raw, format) {
+    const { before, text } = readImmersiveQuote(raw);
+    if (format === 'straight') return element('p', before + '"' + text + '"');
+    if (format === 'curly') return element('p', before + '“' + text + '”');
+    const p = element('p');
+    p.append(before, element('q', format === 'quote-pair' ? '“' + text + '”' : text));
+    return p;
+}
+
+function displayed(element) {
+    return getComputedStyle(element).display !== 'none';
+}
+
+function d01() {
+    const { raw } = cases.get('A01');
+    for (const order of [[1, 0], [0, 1]]) {
+        const view = sample(raw);
+        view.reconcile();
+        const cards = view.cards();
+        check(cards.length === 2, 'A01 thought and ticket');
+        const buttons = cards.map(card => card.querySelector('button'));
+        const panels = cards.map(card => card.querySelector('.cad-imm-panel'));
+        check(panels.every(panel => panel.hidden && panel.textContent === ''), 'collapsed panels are empty');
+        check(panels[0].id !== panels[1].id, 'panel ids are unique');
+        check(buttons.every((button, i) => button.type === 'button'
+            && button.getAttribute('aria-controls') === panels[i].id
+            && button.getBoundingClientRect().height >= 44 && button.getBoundingClientRect().width >= 44),
+        'accessible controls have a 44px target');
+        buttons[order[0]].click();
+        check(panels[order[0]].textContent === view.plan.items[order[0]].text, 'first item reveals its own text');
+        check(panels[order[1]].textContent === '', 'second item remains folded');
+        buttons[order[1]].click();
+        buttons[order[0]].focus();
+        buttons[order[0]].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        check(panels[order[0]].hidden && panels[order[0]].textContent === '', 'Escape clears active panel');
+        check(!panels[order[1]].hidden, 'Escape preserves the other item');
+        check(document.activeElement === buttons[order[0]], 'focus remains on the button');
+        check(view.snapshot.messageRef.mes === raw, 'raw message is immutable');
+    }
+}
+
+function d02() {
+    for (const id of ['A25', 'A26', 'A27', 'A28']) {
+        const fixture = cases.get(id);
+        const rawLine = fixture.raw.split(/\r?\n/)[fixture.items[0].line - 1];
+        for (const format of ['straight', 'curly', 'quote', 'quote-pair']) {
+            const p = quoteParagraph(rawLine, format);
+            const view = sample(fixture.raw, [...textParagraphs(fixture.raw).slice(0, -1), p]);
+            view.reconcile();
+            check(view.cards().length === 1 && p.nextElementSibling === view.cards()[0], id + ' ' + format);
+            view.cards()[0].querySelector('button').click();
+            check(view.cards()[0].querySelector('.cad-imm-panel').textContent === fixture.items[0].text,
+                id + ' opens ' + format);
+            const item = view.plan.items[0];
+            check(fixture.raw.slice(item.start, item.end) === rawLine, id + ' preserves offsets');
+        }
+    }
+
+    const raw = cases.get('A27').raw;
+    const link = element('a', raw);
+    link.href = '#results';
+    const linked = element('p');
+    linked.append(link);
+    const broken = textParagraphs(raw)[0];
+    broken.append(element('br'), 'ต่อเรื่อง');
+    const widget = textParagraphs(raw)[0];
+    widget.prepend(element('span'));
+    const wrapped = element('section');
+    wrapped.append(...textParagraphs(raw));
+    const hidden = textParagraphs(raw)[0];
+    hidden.hidden = true;
+    const masked = textParagraphs(raw)[0];
+    masked.className = 'cad-hud-masked';
+    const extraBefore = element('p', 'เล่าต่อ ');
+    extraBefore.append(quoteParagraph(raw, 'quote').firstChild, element('q', 'กลับบ้านนะ'));
+    const extraAfter = quoteParagraph(raw, 'quote');
+    extraAfter.append(' เขาวางลง');
+    const badPair = quoteParagraph(raw, 'quote');
+    badPair.querySelector('q').textContent = '“กลับบ้านนะ"';
+    const wrongSpacing = quoteParagraph(raw, 'quote');
+    wrongSpacing.firstChild.data += ' ';
+    for (const nodes of [
+        [linked], [broken], [widget], [wrapped], [hidden], [masked],
+        [extraBefore], [extraAfter], [badPair], [wrongSpacing],
+        [document.createTextNode(raw), element('br')], [quoteParagraph(raw, 'quote'), ...textParagraphs(raw)],
+    ]) {
+        const view = sample(raw, nodes);
+        view.reconcile();
+        check(view.cards().length === 0 && !view.originalButton(), 'ambiguous host DOM stays original');
+    }
+    const duplicate = cases.get('A35');
+    const invalid = cases.get('A30');
+    for (const fixture of [duplicate, invalid]) {
+        const correctLook = fixture === duplicate
+            ? quoteParagraph(fixture.raw.split('\n')[0], 'quote')
+            : quoteParagraph(raw, 'quote');
+        const view = sample(fixture.raw, [correctLook]);
+        view.reconcile();
+        check(view.cards().length === 0, fixture.id + ' DOM cannot repair raw');
+    }
+
+    for (const { host, version, cases: messages } of captures) {
+        for (const { id, html } of messages) {
+            const { raw, items } = id === 'multiline'
+                ? { raw: 'ในจดหมายเขียนว่า "17B"\nแล้วเดินต่อ', items: [] }
+                : cases.get(id);
+            const template = element('template');
+            template.innerHTML = html;
+            const view = sample(raw, [...template.content.childNodes]);
+            view.reconcile();
+            check(view.cards().length === items.length, host + ' ' + version + ' ' + id);
+            disposeImmersive(view.mesText);
+            check(view.mesText.innerHTML === html, host + ' restores ' + id);
+        }
+    }
+}
+
+function d03() {
+    const raw = cases.get('A25').raw;
+    const original = textParagraphs(raw)[0];
+    original.setAttribute('class', 'host-format  dark-mode');
+    const link = element('a', 'อ่านรายละเอียด');
+    link.href = '#results';
+    const prose = element('p');
+    prose.append(link);
+    let linkClicks = 0;
+    link.addEventListener('click', event => { event.preventDefault(); linkClicks++; });
+    const masked = element('p', 'loc: สถานี');
+    masked.className = 'cad-hud-masked';
+    const view = sample(raw, [original, prose, masked]);
+    view.reconcile();
+    const button = view.originalButton();
+    button.click();
+    check(displayed(original) && !displayed(masked), 'original toggles preserve HUD mask');
+    check(button.textContent === 'โต้ตอบ' && view.cards()[0].hidden, 'original restores prose and hides cards');
+    button.click();
+    check(!displayed(original) && !view.cards()[0].hidden, 'interaction folds the same node again');
+    reconcileImmersive(view.mesText, { ...view.snapshot, mode: 'off' }, view.plan);
+    const children = [...view.mesText.children];
+    check(children.length === 3 && children.every((node, i) => node === view.nodes[i]), 'exact nodes and order');
+    check(original.getAttribute('class') === 'host-format  dark-mode', 'original class attribute is unchanged');
+    check(displayed(original) && !displayed(masked), 'disposal restores only the owned class');
+    link.click();
+    check(linkClicks === 1 && link.parentNode === prose, 'original link listener survives');
+    const editor = element('textarea');
+    editor.value = view.snapshot.messageRef.mes;
+    check(editor.value === raw, 'host edit source is unchanged');
+
+    view.reconcile();
+    original.classList.add('host-added');
+    disposeImmersive(view.mesText);
+    check(original.classList.contains('host-added'), 'classes added by the host survive disposal');
+}
+
+function d04() {
+    const raw = cases.get('A27').raw;
+    const view = sample(raw);
+    view.reconcile();
+    const root = view.cards()[0];
+    const button = root.querySelector('button');
+    button.click();
+    const observer = new MutationObserver(() => {});
+    observer.observe(view.mesText, { childList: true, subtree: true, attributes: true, characterData: true });
+    for (let i = 0; i < 20; i++) view.reconcile();
+    check(observer.takeRecords().length === 0, 'reconcile does not write to a stable DOM');
+    observer.disconnect();
+    check(view.cards().length === 1 && view.cards()[0] === root
+        && button.getAttribute('aria-expanded') === 'true', 'open state survives repeated reconcile');
+    root.remove();
+    check(displayed(view.nodes[0]), 'removed card immediately reveals its original');
+    view.reconcile();
+    check(!view.originalButton() && !view.nodes[0].classList.contains('cad-imm-folded'), 'reconcile clears damage');
+    check(!view.nodes[0].hasAttribute('class') && root.querySelector('.cad-imm-panel').textContent === '',
+        'recovery preserves absent class attribute and clears the detached panel');
+    view.reconcile();
+    check(view.cards().length === 1, 'later reconcile installs one new view');
+    view.snapshot.messageRef.swipe_id = 1;
+    view.cards()[0].querySelector('button').click();
+    check(view.cards().length === 0 && displayed(view.nodes[0]), 'stale Swipe callback restores prose');
+
+    const both = sample(cases.get('A01').raw);
+    const secondTarget = both.nodes.at(-1);
+    secondTarget.after = () => { throw new Error('fixture DOM failure'); };
+    both.reconcile();
+    check(!both.cards().length && !both.originalButton(), 'renderer rollback removes partial controls');
+    check(both.nodes.every(displayed), 'renderer rollback restores every paragraph');
+
+    const themed = sample(raw);
+    themed.mesText.classList.add('hide-cards');
+    themed.reconcile();
+    check(!themed.cards().length && displayed(themed.nodes[0]), 'theme conflict leaves prose visible');
+
+    const current = sample(raw);
+    let epoch = current.snapshot.epoch;
+    current.snapshot.isCurrent = snapshot => snapshot.epoch === epoch;
+    current.reconcile();
+    epoch++;
+    current.originalButton().click();
+    check(!current.cards().length && displayed(current.nodes[0]), 'stale chat epoch restores prose');
+
+    const reformatted = sample(raw);
+    reformatted.reconcile();
+    reformatted.nodes[0].prepend(element('span', '·'));
+    reformatted.reconcile();
+    check(!reformatted.cards().length && displayed(reformatted.nodes[0]), 'host reformat restores prose');
+
+    const forged = element('button', 'ปลอม');
+    forged.className = 'cad-imm-original';
+    const legit = sample(raw);
+    legit.mesText.prepend(forged);
+    legit.reconcile();
+    forged.click();
+    check(legit.cards().length === 1 && !displayed(legit.nodes[0]), 'foreign controls are ignored');
+}
+
+
+function paletteAndNarrowLayout() {
+    const view = sample(cases.get('A01').raw);
+    const items = view.plan.items.map(item => item.kind === 'thought'
+        ? { ...item, speaker: 'ก'.repeat(48) } : item);
+    reconcileImmersive(view.mesText, view.snapshot, { ...view.plan, items });
+    view.mesText.classList.add('palette-fixture');
+    view.mesText.style.inlineSize = 'min(100%, 320px)';
+    const buttons = [view.cards()[0].querySelector('button'), view.originalButton()];
+
+    for (const { chatColor, fg, surface, line, palette } of [
+        { chatColor: 'rgb(255, 255, 255)', fg: 'rgb(21, 21, 21)', surface: 'rgb(250, 250, 250)', line: 'rgb(98, 98, 98)', palette: true },
+        { chatColor: 'rgb(21, 21, 21)', fg: 'rgb(250, 250, 250)', surface: 'rgb(21, 21, 21)', line: 'rgb(174, 174, 174)', palette: true },
+        { chatColor: 'rgb(21, 21, 21)', fg: 'rgb(250, 250, 250)', surface: 'rgb(21, 21, 21)', line: 'rgb(174, 174, 174)', palette: false },
+    ]) {
+        const { style } = view.mesText;
+        style.color = chatColor;
+        style.backgroundColor = fg;
+        style.setProperty('--SmartThemeBodyColor', palette ? chatColor : fg);
+        style.setProperty('--SmartThemeBlurTintColor', palette ? chatColor : surface);
+        style.setProperty('--SmartThemeBorderColor', palette ? chatColor : line);
+        for (const [property, value] of [['--cad-p-fg', fg], ['--cad-p-surface', surface], ['--cad-p-line', line]]) {
+            if (palette) style.setProperty(property, value);
+            else style.removeProperty(property);
+        }
+        const bounds = view.mesText.getBoundingClientRect();
+        check(bounds.width <= 320, 'fixture stays at or below 320px');
+        for (const button of buttons) {
+            const computed = getComputedStyle(button);
+            check(computed.color === fg && computed.backgroundColor === surface
+                && computed.borderTopColor === line, 'button uses a matched foreground, surface and border after switching theme');
+            check(computed.boxSizing === 'border-box', 'button keeps border-box despite host content-box rule');
+            const rect = button.getBoundingClientRect();
+            check(rect.left >= bounds.left && rect.right <= bounds.right,
+                'button including padding and border fits the narrow message');
+        }
+        check(view.mesText.scrollWidth <= view.mesText.clientWidth, 'no horizontal message overflow');
+    }
+}
+
+function malformedSpeaker() {
+    const raw = cases.get('A01').raw;
+    const previousHost = globalThis.SillyTavern;
+    const previousFetch = globalThis.fetch;
+    let hostCalls = 0;
+    const unexpected = () => { hostCalls++; throw new Error('fixture cannot call host or network'); };
+    globalThis.SillyTavern = { getContext: unexpected };
+    globalThis.fetch = unexpected;
+    try {
+        for (const speaker of [null, undefined, 42, '', ' \t ']) {
+            const view = sample(raw);
+            Object.freeze(view.snapshot.messageRef);
+            const original = view.mesText.innerHTML;
+            const items = view.plan.items.map(item => item.kind === 'thought' ? { ...item, speaker } : item);
+            const thought = items.find(item => item.kind === 'thought');
+            const ticket = items.find(item => item.kind === 'ticket');
+            const thoughtNode = view.nodes.find(node => readImmersiveQuote(node.textContent)?.text === thought.text);
+            check(thoughtNode, 'expected a thought paragraph in the fixture');
+
+            reconcileImmersive(view.mesText, view.snapshot, { ...view.plan, items: [thought] });
+            check(view.mesText.innerHTML === original, 'malformed thought alone leaves prose unchanged');
+
+            reconcileImmersive(view.mesText, view.snapshot, { ...view.plan, items });
+            check(view.cards().length === 1 && view.cards()[0].previousElementSibling !== thoughtNode
+                && displayed(thoughtNode), 'malformed thought stays visible alongside a valid card');
+            const card = view.cards()[0];
+            card.querySelector('button').click();
+            check(card.querySelector('.cad-imm-panel').textContent === ticket.text, 'valid ticket still opens');
+            view.originalButton().click();
+            check(view.nodes.every(displayed), 'original toggle restores both paragraphs');
+            view.originalButton().click();
+            disposeImmersive(view.mesText);
+            check(view.mesText.innerHTML === original && view.nodes.every(node => node.parentNode === view.mesText),
+                'disposal restores exact host DOM and node identities');
+            check(view.snapshot.messageRef.mes === raw, 'serialized message text is unchanged');
+        }
+        check(hostCalls === 0, 'interacting with the display never touches host saves, prompts or network');
+    } finally {
+        if (previousHost === undefined) delete globalThis.SillyTavern;
+        else globalThis.SillyTavern = previousHost;
+        globalThis.fetch = previousFetch;
+    }
+}
+
+function run() {
+    results.replaceChildren();
+    let passed = 0;
+    const tests = [
+        ['D01 · เปิดแยกแต่ละชิ้น', d01],
+        ['D02 · จับคู่ raw กับ DOM', d02],
+        ['D03 · คืนโหนดต้นฉบับ', d03],
+        ['D04 · เรียกซ้ำและกู้คืน', d04],
+        ['สีธีมและจอแคบ', paletteAndNarrowLayout],
+        ['ชื่อผู้พูดผิดรูปแบบและการคืนต้นฉบับ', malformedSpeaker],
+    ];
+    for (const [name, test] of tests) {
+        try {
+            test();
+            passed++;
+            results.append(element('li', name + ' ผ่าน'));
+        } catch (error) {
+            results.append(element('li', name + ' ล้มเหลว · ' + error.message));
+            console.error(error);
+        }
+    }
+    const failed = tests.length - passed;
+    result.value = `ผ่าน ${passed} · ล้มเหลว ${failed}`;
+    result.dataset.passed = passed;
+    result.dataset.failed = failed;
+    sample(cases.get('A01').raw).reconcile();
+}
+
+document.querySelector('#run').addEventListener('click', run);
+document.querySelector('#clear').addEventListener('click', () => {
+    reset();
+    results.replaceChildren();
+    result.value = 'ล้างข้อมูลจำลองแล้ว';
+    delete result.dataset.passed;
+    delete result.dataset.failed;
+});
+run();
+</script>
