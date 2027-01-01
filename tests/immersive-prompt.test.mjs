@@ -840,6 +840,7 @@ async function bootCustomSession({
     chat,
     preset = buildProviderPreset('core'),
     immersiveMode = 'auto',
+    writingStyle,
     hudBundle = 'off',
     cueEnabled = false,
     freshSwipe = false,
@@ -881,7 +882,7 @@ async function bootCustomSession({
                 enabled: true,
                 autoPacer,
                 freshSwipe,
-                global: { immersiveMode, hudBundle },
+                global: { immersiveMode, writingStyle, hudBundle },
                 hudCustom: {
                     modules: {
                         scene: hudBundle === 'scene' || hudBundle === 'romance',
@@ -1694,6 +1695,112 @@ test('C07: Rhythm preview and runtime use the same cue order on actual HUD Auto-
     } finally {
         preview.click();
     }
+});
+
+test('IS-08a: reading a notification is local to the active Swipe and keeps the prose in the prompt', async t => {
+    const first = 'ข้อความจากธามระบุว่า “ถึงชานชาลาแล้ว”';
+    const second = 'ข้อความจากธามระบุว่า "อยู่หน้าป้อมยาม"';
+    const reply = { name: 'ธาม', mes: first, swipe_id: 0, swipes: [first, second] };
+    const chat = [{ is_user: true, mes: 'รออยู่ที่ไหน' }, reply];
+    const h = await bootCustomSession({ chat });
+    t.after(h.cleanup);
+    const { doc, eventSource, eventTypes, stContext, runPrompt } = h;
+    const { mesText } = h.mountRow(1, first);
+    const original = mesText.querySelector('p');
+    const composer = doc.createElement('textarea');
+    composer.id = 'send_textarea';
+    composer.value = 'ข้อความที่ยังพิมพ์อยู่';
+    doc.body.append(composer);
+    const history = () => [{ role: 'user', content: chat[0].mes }, { role: 'assistant', content: reply.mes }];
+    const before = runPrompt(history());
+
+    eventSource.emit(eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf();
+    const card = mesText.querySelector('.cad-imm');
+    assert.equal(mesText.querySelectorAll('.cad-imm').length, 1);
+    assert.equal(card.dataset.kind, 'phone');
+    const button = card.querySelector('button');
+    const panel = card.querySelector('.cad-imm-panel');
+    assert.equal(panel.hidden, true);
+    assert.equal(panel.textContent, '');
+    assert.equal(button.textContent, 'ดูการแจ้งเตือน');
+
+    const sideEffects = [];
+    for (const method of ['saveChat', 'saveMetadata', 'saveSettings', 'saveSettingsDebounced',
+        'generate', 'generateRaw', 'sendRequest', 'executeSlashCommandsWithOptions']) {
+        stContext[method] = () => sideEffects.push(method);
+    }
+    const emit = eventSource.emit;
+    eventSource.emit = (...args) => { sideEffects.push(args[0]); return emit(...args); };
+    const fetch = globalThis.fetch;
+    globalThis.fetch = (...args) => { sideEffects.push('fetch'); return fetch(...args); };
+    try {
+        button.click();
+        assert.equal(panel.textContent, 'ถึงชานชาลาแล้ว');
+        assert.equal(panel.hidden, false);
+        assert.match(button.textContent, /จากธาม$/);
+        mesText.querySelector('.cad-imm-original').click();
+        assert.equal(original.parentNode, mesText);
+        assert.equal(original.textContent, first);
+        assert.equal(original.classList.contains('cad-imm-folded'), false);
+        mesText.querySelector('.cad-imm-original').click();
+        assert.equal(panel.textContent, '');
+        button.click();
+        assert.equal(panel.textContent, 'ถึงชานชาลาแล้ว');
+        assert.equal(reply.mes, first);
+        assert.equal(composer.value, 'ข้อความที่ยังพิมพ์อยู่');
+        assert.deepEqual(sideEffects, []);
+    } finally {
+        globalThis.fetch = fetch;
+        eventSource.emit = emit;
+    }
+    assert.deepEqual(runPrompt(history()), before);
+    assert.equal(before.find(message => message.role === 'assistant').content, first);
+
+    reply.swipe_id = 1;
+    reply.mes = second;
+    original.textContent = second;
+    eventSource.emit(eventTypes.MESSAGE_SWIPED, 1);
+    h.flushRaf();
+    const nextCard = mesText.querySelector('.cad-imm');
+    assert.notEqual(nextCard, card);
+    assert.equal(nextCard.querySelector('.cad-imm-panel').textContent, '');
+    nextCard.querySelector('button').click();
+    assert.equal(nextCard.querySelector('.cad-imm-panel').textContent, 'อยู่หน้าป้อมยาม');
+    const assistant = runPrompt(history()).find(message => message.role === 'assistant');
+    assert.equal(assistant.content, second);
+});
+
+test('IS-08a: camera style folds and restores a notification while leaving thought prose visible', async t => {
+    const thought = 'ธามคิดในใจว่า “ยังพอมีเวลา”';
+    const phone = 'ข้อความจากธามระบุว่า “รถออกหกโมง”';
+    const raw = [thought, phone].join('\n\n');
+    const reply = { name: 'ธาม', mes: raw };
+    const chat = [{ is_user: true, mes: 'รถออกกี่โมง' }, reply];
+    const h = await bootCustomSession({ chat, writingStyle: 'camera' });
+    t.after(h.cleanup);
+    const { mesText } = h.mountRow(1, raw);
+    const [thoughtParagraph, phoneParagraph] = mesText.querySelectorAll('p');
+    assert.equal(globalThis.Cadence.getEffectiveConfig().effective.writingStyle, 'camera');
+
+    h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf();
+    const cards = mesText.querySelectorAll('.cad-imm');
+    assert.deepEqual(cards.map(card => card.dataset.kind), ['phone']);
+    assert.equal(thoughtParagraph.classList.contains('cad-imm-folded'), false);
+    assert.equal(thoughtParagraph.textContent, thought);
+    assert.equal(phoneParagraph.classList.contains('cad-imm-folded'), true);
+
+    cards[0].querySelector('button').click();
+    const panel = cards[0].querySelector('.cad-imm-panel');
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.textContent, 'รถออกหกโมง');
+    mesText.querySelector('.cad-imm-original').click();
+    assert.equal(phoneParagraph.classList.contains('cad-imm-folded'), false);
+    assert.equal(phoneParagraph.textContent, phone);
+    assert.equal(thoughtParagraph.classList.contains('cad-imm-folded'), false);
+    assert.deepEqual(mesText.querySelectorAll('p'), [thoughtParagraph, phoneParagraph]);
+    assert.equal(reply.mes, raw);
 });
 
 test('C06: measure optional T overhead with 24 simulated replies and no model calls', t => {
