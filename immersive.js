@@ -3,8 +3,15 @@ import { extractBareTrailingHud } from './hud.js';
 const MAX_RAW_UNITS = 65_536;
 const RESERVED_LINE = /^[ \t]{0,3}::cadfx1\|/;
 const BLANK_LINE = /^[ \t]*$/;
-const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const BLOCKQUOTE = /^ {0,3}>/;
+const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
 const VOID_TAGS = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
+const BLOCK_TAGS = new Set((
+    'address article aside blockquote caption center dd details dialog dir div dl dt fieldset figcaption figure ' +
+    'footer form h1 h2 h3 h4 h5 h6 header hgroup hr legend li main menu nav ol p pre script section style ' +
+    'summary table tbody td th thead tr ul think thinking thought reasoning hud cad_cue'
+).split(' '));
 const PRONOUNS = new Set(['ฉัน', 'ผม', 'เขา', 'เธอ', 'คุณ', 'เรา']);
 const QUOTE = /["“”]/;
 const QUOTED_TEXT = /^(?:"([^"“”]*)"|“([^"“”]*)”)$/u;
@@ -54,6 +61,7 @@ function readTagEnd(value, start, escaped) {
 function classifyHtml(value, state) {
     const marker = /(<|&lt;)(?:(!--)|(\/?)([a-z][\w:.-]*)(?=[ \t/>]|&gt;|$))/gi;
     let touched = state.wrapper !== null;
+    let inline = touched && !state.wrapper.block;
     let outsideText = false;
     let cursor = 0;
 
@@ -76,12 +84,14 @@ function classifyHtml(value, state) {
         const escaped = tag[1] !== '<';
         if (tag[2]) {
             if (state.wrapper) return null;
-            state.wrapper = { name: '!--', escaped };
+            state.wrapper = { name: '!--', escaped, block: true };
             cursor = marker.lastIndex;
             continue;
         }
 
         const name = tag[4].toLowerCase();
+        const block = BLOCK_TAGS.has(name);
+        inline ||= !block;
         const end = readTagEnd(value, marker.lastIndex, escaped);
         if (!end) return null;
         if (tag[3]) {
@@ -91,14 +101,14 @@ function classifyHtml(value, state) {
         } else {
             if (state.wrapper) return null;
             if (!VOID_TAGS.has(name)) {
-                state.wrapper = { name, escaped };
+                state.wrapper = { name, escaped, block };
             }
         }
         cursor = end.end;
     }
 
     if (!touched) return BLANK_LINE.test(value) ? 'blank' : 'prose';
-    return outsideText ? 'mixed' : 'excluded';
+    return outsideText || inline ? 'mixed' : 'excluded';
 }
 
 function classifyLines(lines) {
@@ -119,15 +129,22 @@ function classifyLines(lines) {
 
         if (line.reserved) {
             line.kind = 'excluded';
+            listIndent = null;
             continue;
         }
-        if (!state.wrapper && /^[ \t]*>/.test(value)) {
+        if (!state.wrapper && BLOCKQUOTE.test(value)) {
             line.kind = 'excluded';
+            if (listIndent !== null && value.indexOf('>') < listIndent) listIndent = null;
             continue;
         }
-        if (delimiter) {
+        if (delimiter && (delimiter[1][0] === '~' || !value.slice(delimiter[0].length).includes('`'))) {
             fence = delimiter[1];
             line.kind = 'excluded';
+            if (listIndent !== null && delimiter[0].length - fence.length < listIndent) listIndent = null;
+            continue;
+        }
+        if (!state.wrapper && INDENTED_CODE.test(value) && !BLANK_LINE.test(value)) {
+            line.kind = 'mixed';
             continue;
         }
 
@@ -141,8 +158,7 @@ function classifyLines(lines) {
             if (list) {
                 listIndent = Math.min(listIndent ?? Infinity, list[0].length);
                 line.kind = 'mixed';
-            } else if (/^(?: {4}| {0,3}\t)/.test(value)
-                || (listIndent !== null && value.match(/^ */)[0].length >= listIndent)) {
+            } else if (listIndent !== null && value.match(/^ */)[0].length >= listIndent) {
                 line.kind = 'mixed';
             } else {
                 listIndent = null;

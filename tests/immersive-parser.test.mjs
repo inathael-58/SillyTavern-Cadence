@@ -70,6 +70,39 @@ test('P03 treats proven trailing HUD and escaped Cue as paragraph boundaries', (
     assert.deepEqual(parseSceneCuesFromText(raw), originalCues);
 });
 
+test('P03 keeps trailing inline HTML in the prose paragraph', () => {
+    for (const suffix of ['<br>', '<em>เขาวางจดหมายลง</em>', '<span>\nเขาวางจดหมายลง\n</span>',
+        '&lt;BR /&gt;', '<q>กลับบ้านนะ</q>', '<x-widget>เนื้อเรื่อง</x-widget>']) {
+        assert.deepEqual(parse(letter + '\n' + suffix).items, [], suffix);
+        assert.equal(parse(letter + '\n\n' + suffix).items[0].kind, 'letter', suffix);
+    }
+});
+
+test('P03 accepts a candidate immediately before a trailing block', () => {
+    for (const suffix of [
+        '<hud>\nloc: สถานี\n</hud>',
+        '<cad_cue>\nA|ถาม|รอ\n</cad_cue>',
+        '<think>\nกลับบ้านนะ\n</think>',
+        '::cadfx1|T|ธาม|กลับบ้านนะ::',
+    ]) {
+        assert.equal(parse(letter + '\n' + suffix).items[0].kind, 'letter', suffix);
+    }
+});
+
+test('P03 distinguishes fenced blocks from inline and indented code', () => {
+    for (const code of ['```foo``` คือตัวอย่าง', '    ```text\n    hello',
+        '\t```text\n\t<details>', '  ~~~\nตัวอย่าง\n  ~~~']) {
+        assert.equal(parse(code + '\n\n' + letter).items[0].kind, 'letter', code);
+    }
+});
+
+test('P03 ends list indentation at a top-level block', () => {
+    for (const block of ['> คำพูด', '```text\nตัวอย่าง\n```', '::cadfx1|T|ธาม|ลับ::']) {
+        assert.equal(parse('- ข้อ 1\n\n' + block + '\n\n  ' + letter).items[0].kind, 'letter', block);
+    }
+    assert.deepEqual(parse('- ข้อ 1\n\n  > คำพูด\n\n  ' + letter).items, []);
+});
+
 test('P03 skips fenced, quoted, wrapped and list content', () => {
     const raw = [
         '> ธามกำลังอ่าน', thought, '',
