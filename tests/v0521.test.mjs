@@ -83,8 +83,8 @@ test('the background model default is 8192 on the main API and a Connection Mana
     assert.deepEqual(budgets, [8192, 8192]);
 });
 
-test('the bundled Cadence v0.4 preset keeps its existing identity and token budget', () => {
-    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.4.json');
+test('the bundled Cadence v0.5 preset keeps its existing identity and token budget', () => {
+    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.5.json');
     const preset = JSON.parse(read('presets/' + UNIVERSAL_PRESET_FILENAME));
     assert.equal(preset.openai_max_tokens, 8192);
 });

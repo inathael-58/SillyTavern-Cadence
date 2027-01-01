@@ -3,6 +3,8 @@
  * Zero DOM and zero SillyTavern imports so everything runs under `node --test`.
  */
 
+import { stripFxLines } from './immersive.js';
+
 const METADATA_BLOCK_PATTERNS = Object.freeze([
     /<hud\b[^>]*>[\s\S]*?<\/hud>/gi,
     /<thinking\b[^>]*>[\s\S]*?<\/thinking>/gi,
@@ -59,6 +61,11 @@ function isNonSystemMessage(msg) {
     return !msg.is_system;
 }
 
+function isAssistantMessage(msg) {
+    if (typeof msg?.role === 'string') return msg.role.toLowerCase() === 'assistant';
+    return Boolean(msg && !msg.is_user && !msg.is_system);
+}
+
 /** Strips <hud>, <thinking>, <thought>, <details>, and residual HTML tags before matching. */
 export function sanitizeForIntimacyDetection(text) {
     let clean = String(text ?? '');
@@ -81,7 +88,10 @@ export function detectIntimacySignal(messages) {
     const recent = messages.filter(isNonSystemMessage).slice(-2);
     if (recent.length === 0) return false;
 
-    const sanitizedTexts = recent.map(m => sanitizeForIntimacyDetection(extractMessageText(m)));
+    const sanitizedTexts = recent.map(m => {
+        const text = extractMessageText(m);
+        return sanitizeForIntimacyDetection(isAssistantMessage(m) ? stripFxLines(text) : text);
+    });
     const combined = sanitizedTexts.join('\n');
     if (!combined.trim()) return false;
 

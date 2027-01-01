@@ -41,6 +41,9 @@ import {
     UNIVERSAL_PRESET_NAME,
     UNIVERSAL_PRESET_FILENAME,
     HUD_DISPLAY_REGEX_ID,
+    CUE_HIDE_DISPLAY_REGEX_ID,
+    CUE_STRIP_PROMPT_REGEX_ID,
+    SCENE_CUE_USER_DISPLAY_REGEX_ID,
     REQUIRED_PRESET_REGEX_IDS,
     SCENE_CUE_PROMPT,
 } from './prompts.js';
@@ -67,6 +70,14 @@ import {
 import {
     detectIntimacySignal,
 } from './intimacy-detector.js';
+import {
+    stripFxLines,
+    stripFxFromPromptMessages,
+    FX1_HIDE_DISPLAY_REGEX_ID,
+    FX1_STRIP_PROMPT_REGEX_ID,
+    FX1_HIDE_DISPLAY_REGEX_SCRIPT,
+    FX1_STRIP_PROMPT_REGEX_SCRIPT,
+} from './immersive.js';
 
 export { sanitizeSpeechMatrix };
 
@@ -1300,7 +1311,7 @@ const OOC_EN_SIGNATURE_RE = /(?:\bas an ai\b|language model|cannot\s+(?:fulfill|
  * Strict AI-Signature OOC Refusal detector — ignores in-character refusals, <hud> turns, and prose > 900 chars.
  */
 export function detectOocRefusal(rawText) {
-    const visible = stripThinkingBlocks(rawText).trim();
+    const visible = stripThinkingBlocks(stripFxLines(rawText)).trim();
     if (!visible) {
         return { refused: true, reason: 'empty_response' };
     }
@@ -1458,6 +1469,24 @@ export function extractCadencePresetVersion(presetName) {
     return m ? m[1] : '';
 }
 
+function parseSlashRegexSpec(value) {
+    const m = String(value ?? '').match(/^\/([\s\S]*)\/([a-z]*)$/);
+    if (!m) return null;
+    const flags = [...new Set(m[2].split(''))].sort().join('');
+    return { pattern: m[1], flags };
+}
+
+const CUE_REGEX_ID_SET = new Set([
+    CUE_HIDE_DISPLAY_REGEX_ID,
+    CUE_STRIP_PROMPT_REGEX_ID,
+    SCENE_CUE_USER_DISPLAY_REGEX_ID,
+]);
+const HUD_OR_CUE_ORDER_IDS = new Set([
+    HUD_DISPLAY_REGEX_ID,
+    CUE_HIDE_DISPLAY_REGEX_ID,
+    CUE_STRIP_PROMPT_REGEX_ID,
+]);
+
 /**
  * Checks whether an active Cadence preset is outdated and should be re-imported.
  * Strictly ignores non-Cadence presets (Full Standby Mode) and unknown states.
@@ -1516,17 +1545,19 @@ export function inspectCadencePresetUpdate(
         && comparePresetVersion(currentPresetVersion, requiredVersion) < 0,
     );
     const missingHudRegex = !hasHudDisplayRegex;
+    const missingCueRegex = missingRegexIds.some(id => CUE_REGEX_ID_SET.has(id));
     const missingAnyRegex = !hasAllRequiredRegexes;
     const isOutdated = missingAnyRegex || isOlderVersion;
 
     let outdatedReason = '';
     if (missingAnyRegex && isOlderVersion) outdatedReason = 'both';
     else if (missingHudRegex) outdatedReason = 'missing_hud_regex';
-    else if (missingAnyRegex) outdatedReason = 'missing_cue_regex';
+    else if (missingCueRegex) outdatedReason = 'missing_cue_regex';
+    else if (missingAnyRegex) outdatedReason = 'missing_fx_regex';
     else if (isOlderVersion) outdatedReason = 'older_version';
 
     const outdatedKey = isOutdated
-        ? `${requiredPresetName}:${currentPresetVersion || (missingHudRegex ? 'no_hud_regex' : missingAnyRegex ? 'no_cue_regex' : 'outdated')}:${outdatedReason}`
+        ? `${requiredPresetName}:${currentPresetVersion || (missingHudRegex ? 'no_hud_regex' : missingCueRegex ? 'no_cue_regex' : missingAnyRegex ? 'no_fx_regex' : 'outdated')}:${outdatedReason}`
         : '';
 
     return {
@@ -1544,10 +1575,94 @@ export function inspectCadencePresetUpdate(
 }
 
 /**
+ * Strict Phase B preset gate (`SPEC.md` §8.3 / F07).
+ * Verifies Zone C is enabled, version is current, both fx1 scripts appear exactly once,
+ * are enabled and unmodified (placement, flags, pattern, replaceString, depth, runOnEdit),
+ * and run before any HUD/Cue regex script. Never mutates `oaiSettings`.
+ */
+export function inspectFxPresetCapability(
+    oaiSettings,
+    {
+        presetName = '',
+        presetStatus = null,
+        requiredPresetName = UNIVERSAL_PRESET_NAME,
+    } = {},
+) {
+    const base = presetStatus || inspectActivePresetForCadence(oaiSettings);
+    if (!base.known || !base.hasCadencePreset) {
+        return { ready: false, reason: 'preset_missing', requiredPresetName };
+    }
+    if (!base.zoneCEnabled) {
+        return { ready: false, reason: 'zone_c_disabled', requiredPresetName };
+    }
+    const resolvedName = String(presetName || oaiSettings?.preset_settings_openai || '').trim();
+    const currentPresetVersion = extractCadencePresetVersion(resolvedName);
+    const requiredVersion = parseNumericVersion(requiredPresetName);
+    if (currentPresetVersion && requiredVersion && comparePresetVersion(currentPresetVersion, requiredVersion) < 0) {
+        return { ready: false, reason: 'preset_outdated', requiredPresetName };
+    }
+
+    const scripts = Array.isArray(oaiSettings?.extensions?.regex_scripts)
+        ? oaiSettings.extensions.regex_scripts
+        : [];
+    const expectedDefs = [
+        [FX1_HIDE_DISPLAY_REGEX_ID, FX1_HIDE_DISPLAY_REGEX_SCRIPT],
+        [FX1_STRIP_PROMPT_REGEX_ID, FX1_STRIP_PROMPT_REGEX_SCRIPT],
+    ];
+    const indices = {};
+    for (const [id, expected] of expectedDefs) {
+        const hits = [];
+        for (let i = 0; i < scripts.length; i++) {
+            if (scripts[i] && typeof scripts[i] === 'object' && scripts[i].id === id) {
+                hits.push({ index: i, script: scripts[i] });
+            }
+        }
+        if (hits.length === 0) return { ready: false, reason: 'fx_script_missing', requiredPresetName };
+        if (hits.length > 1) return { ready: false, reason: 'fx_script_duplicate', requiredPresetName };
+        const { index, script } = hits[0];
+        if (script.disabled !== false) return { ready: false, reason: 'fx_script_disabled', requiredPresetName };
+        if (script.runOnEdit !== false) return { ready: false, reason: 'fx_script_invalid', requiredPresetName };
+        if (script.replaceString !== '') return { ready: false, reason: 'fx_script_invalid', requiredPresetName };
+        if (Number(script.substituteRegex ?? 0) !== 0) return { ready: false, reason: 'fx_script_invalid', requiredPresetName };
+        if (script.minDepth != null || script.maxDepth != null) return { ready: false, reason: 'fx_script_invalid', requiredPresetName };
+        if (!Array.isArray(script.placement) || script.placement.length !== 1 || Number(script.placement[0]) !== 2) {
+            return { ready: false, reason: 'fx_script_placement', requiredPresetName };
+        }
+        if (Array.isArray(script.trimStrings) && script.trimStrings.length > 0) {
+            return { ready: false, reason: 'fx_script_invalid', requiredPresetName };
+        }
+        if (Boolean(script.markdownOnly) !== expected.markdownOnly || Boolean(script.promptOnly) !== expected.promptOnly) {
+            return { ready: false, reason: 'fx_script_mode', requiredPresetName };
+        }
+        const actualRe = parseSlashRegexSpec(script.findRegex);
+        const expectedRe = parseSlashRegexSpec(expected.findRegex);
+        if (!actualRe || !expectedRe || actualRe.pattern !== expectedRe.pattern || actualRe.flags !== expectedRe.flags) {
+            return { ready: false, reason: 'fx_script_regex_modified', requiredPresetName };
+        }
+        indices[id] = index;
+    }
+
+    const hideIdx = indices[FX1_HIDE_DISPLAY_REGEX_ID];
+    const stripIdx = indices[FX1_STRIP_PROMPT_REGEX_ID];
+    if (!(hideIdx < stripIdx)) {
+        return { ready: false, reason: 'fx_script_order', requiredPresetName };
+    }
+    for (let i = 0; i < scripts.length; i++) {
+        const s = scripts[i];
+        if (s && HUD_OR_CUE_ORDER_IDS.has(s.id) && !(stripIdx < i)) {
+            return { ready: false, reason: 'fx_script_order', requiredPresetName };
+        }
+    }
+
+    return { ready: true, reason: 'ok', requiredPresetName };
+}
+
+/**
  * Type A Sentinel Injection with Safe Auto-Yield, Zero-Reimport Fallback, and Cache-Safe Zone B <hud> Strip.
  * Supports both string and multimodal array `content`, both new (`[[CADENCE:ZONE_A/C]]`) and legacy
  * (`<!-- CADENCE:ZONE_A/C -->`) sentinels, and optional tail `appendMessages` (e.g. Adult Cooperative Handshake).
- * Strips <hud> from chat history BEFORE replacing Zone A / Zone C sentinels or running fallback injection.
+ * Strips reserved `fx1` assistant lines and <hud> from chat history BEFORE replacing Zone A / Zone C sentinels
+ * or running fallback injection.
  *
  * @param {Array<{role?:string, content?:string|Array}>} messages
  * @param {{ zoneA?: string, zoneC?: string, stripHud?: boolean, bareHudKeys?: string[]|null, allowPresetFallback?: boolean, fallbackZoneA?: boolean, fallbackZoneC?: boolean, appendMessages?: Array<{role:string, content:string}> }} payload
@@ -1566,7 +1681,7 @@ export function applyCadenceToPromptMessages(
     } = {},
 ) {
     if (!Array.isArray(messages)) {
-        return { applied: false, yielded: true, fallbackInjected: false, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0, appendedCount: 0 };
+        return { applied: false, yielded: true, fallbackInjected: false, reason: 'invalid_messages', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0, strippedFxCount: 0, appendedCount: 0 };
     }
 
     const pushAppended = () => {
@@ -1583,7 +1698,8 @@ export function applyCadenceToPromptMessages(
     const hasSentinel = messages.some(messageHasAnySentinel);
     if (!hasSentinel) {
         if (allowPresetFallback) {
-            // Strip all <hud> blocks from Zone B chat history BEFORE fallback injection (keeps Zone A/C untouched)
+            // Strip reserved fx1 assistant lines and <hud> blocks from Zone B chat history BEFORE fallback injection
+            const { strippedCount: strippedFxCount } = stripFxFromPromptMessages(messages);
             const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages, { bareHudKeys }) : { strippedCount: 0 };
             let replacedA = 0;
             let replacedC = 0;
@@ -1609,15 +1725,17 @@ export function applyCadenceToPromptMessages(
                 replacedC,
                 removedEmptyC: 0,
                 strippedHudCount,
+                strippedFxCount,
                 appendedCount,
                 zoneAChars: replacedA ? trimmedA.length : 0,
                 zoneCChars: replacedC ? trimmedC.length : 0,
             };
         }
-        return { applied: false, yielded: true, fallbackInjected: false, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0, appendedCount: 0 };
+        return { applied: false, yielded: true, fallbackInjected: false, reason: 'no_sentinel', replacedA: 0, replacedC: 0, removedEmptyC: 0, strippedHudCount: 0, strippedFxCount: 0, appendedCount: 0 };
     }
 
-    // Strip all <hud> blocks from Zone B chat history BEFORE sentinel replacement (keeps Zone A/C untouched)
+    // Strip reserved fx1 assistant lines and <hud> blocks from Zone B chat history BEFORE sentinel replacement
+    const { strippedCount: strippedFxCount } = stripFxFromPromptMessages(messages);
     const { strippedCount: strippedHudCount } = stripHud ? stripHudFromPromptMessages(messages, { bareHudKeys }) : { strippedCount: 0 };
 
     let replacedA = 0;
@@ -1705,6 +1823,7 @@ export function applyCadenceToPromptMessages(
         replacedC,
         removedEmptyC,
         strippedHudCount,
+        strippedFxCount,
         appendedCount,
         zoneAChars: zoneA.length,
         zoneCChars: zoneC.length,

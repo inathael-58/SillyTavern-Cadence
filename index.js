@@ -30,6 +30,7 @@ import {
     sliceChatForCurrentTurn,
     inspectActivePresetForCadence,
     inspectCadencePresetUpdate,
+    inspectFxPresetCapability,
     shouldCadenceBeActive,
     applyCadenceToPromptMessages,
     makePromptAnchor,
@@ -57,6 +58,7 @@ import {
     detectBuiltinHudEngine,
     extractHudMaskLines,
     isDomTextPartOfHud,
+    detectTauriChatSurface,
     registerChatSurfaceHudParticipant,
 } from './hud.js';
 import {
@@ -102,7 +104,7 @@ import {
     isHudSheetOpen,
     refreshUI,
 } from './ui.js';
-import { parseImmersive } from './immersive.js';
+import { parseImmersive, resolveFxHostSupport } from './immersive.js';
 import {
     reconcileImmersive,
     disposeImmersive,
@@ -112,6 +114,8 @@ import {
     isImmersiveNode,
     hasOrphanedFoldedParagraph,
     syncImmersiveIfUnchanged,
+    maskFxInElement,
+    clearFxMasks,
 } from './immersive-view.js';
 
 const MODULE = 'cadence';
@@ -254,7 +258,30 @@ function getPresetStatus() {
     const base = inspectActivePresetForCadence(oai);
     const presetName = getActivePresetName(c, oai);
     const update = inspectCadencePresetUpdate(oai, { presetName, presetStatus: base });
-    return { ...base, ...update };
+    const fxPreset = inspectFxPresetCapability(oai, { presetName, presetStatus: base });
+    return { ...base, ...update, fxPresetReady: fxPreset.ready, fxPresetReason: fxPreset.reason };
+}
+
+function getFxCapability() {
+    const preset = getPresetStatus();
+    const chatRoot = document.getElementById('chat');
+    const hasChatRoot = Boolean(chatRoot);
+    const observerConnected = Boolean(chatObserver && chatObserverRoot === chatRoot && chatObserverRoot?.isConnected);
+    const host = resolveFxHostSupport({
+        tauriSurface: detectTauriChatSurface(globalThis),
+        hasSillyTavernContext: Boolean(globalThis.SillyTavern?.getContext),
+        chatSurfaceRegistered: Boolean(chatSurfaceState.registered),
+        hasChatRoot,
+        observerConnected,
+        presetFxReady: Boolean(preset.fxPresetReady),
+    });
+    return {
+        supported: Boolean(host.supported),
+        path: host.path,
+        reason: host.reason,
+        presetFxReady: Boolean(preset.fxPresetReady),
+        presetFxReason: preset.fxPresetReason || 'preset_missing',
+    };
 }
 
 const presetSignature = st => `${st.known}:${st.hasCadencePreset}:${st.zoneAEnabled}:${st.zoneCEnabled}:${st.isOutdated}:${st.outdatedReason}`;
@@ -1043,7 +1070,7 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '', bareHudK
         if (children.length) {
             let openTag = null;
             for (const child of children) {
-                if (child.classList.contains('cad-hud-masked')) continue;
+                if (child.classList.contains('cad-hud-masked') || child.classList.contains('cad-fx-masked')) continue;
                 const t = child.textContent || '';
                 if (!openTag) {
                     if (TAG_OPEN_RE.test(t)) {
@@ -1084,7 +1111,7 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '', bareHudK
 
         for (let i = directChildren.length - 1; i >= 0; i--) {
             const child = directChildren[i];
-            if (child.classList.contains('cad-hud-masked')) continue;
+            if (child.classList.contains('cad-hud-masked') || child.classList.contains('cad-fx-masked')) continue;
             const tag = (child.tagName || '').toUpperCase();
             if (tag === 'STYLE' || tag === 'SCRIPT') continue;
             const t = (child.textContent || '').trim();
@@ -1106,7 +1133,7 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '', bareHudK
                 let innerMatched = false;
                 for (let k = innerKids.length - 1; k >= 0; k--) {
                     const kid = innerKids[k];
-                    if (kid.classList.contains('cad-hud-masked')) continue;
+                    if (kid.classList.contains('cad-hud-masked') || kid.classList.contains('cad-fx-masked')) continue;
                     const kt = (kid.textContent || '').trim();
                     if (!kt) continue;
                     if (isDomTextPartOfHud(kt, rawHudLines, { streaming })) {
@@ -1125,7 +1152,7 @@ function maskHudInElement(mesTextEl, { streaming = false, rawText = '', bareHudK
                 }
                 if (innerMatched) {
                     matchedAny = true;
-                    const hasVisibleKid = innerKids.some(k => !k.classList.contains('cad-hud-masked') && (k.textContent || '').trim());
+                    const hasVisibleKid = innerKids.some(k => !k.classList.contains('cad-hud-masked') && !k.classList.contains('cad-fx-masked') && (k.textContent || '').trim());
                     if (!hasVisibleKid) {
                         child.classList.add('cad-hud-masked');
                         continue;
@@ -1183,7 +1210,7 @@ function maskTrailingHudNodesInElement(el, rawHudLines, { streaming = false } = 
     let i = nodes.length - 1;
     while (i >= 0) {
         const node = nodes[i];
-        if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains('cad-hud-masked')) {
+        if (node.nodeType === Node.ELEMENT_NODE && (node.classList.contains('cad-hud-masked') || node.classList.contains('cad-fx-masked'))) {
             i--;
             continue;
         }
@@ -1206,7 +1233,7 @@ function maskTrailingHudNodesInElement(el, rawHudLines, { streaming = false } = 
             segStart--;
         }
         if (segStart < i) {
-            const segNodes = nodes.slice(segStart, i + 1).filter(n => !(n.nodeType === Node.ELEMENT_NODE && n.classList.contains('cad-hud-masked')));
+            const segNodes = nodes.slice(segStart, i + 1).filter(n => !(n.nodeType === Node.ELEMENT_NODE && (n.classList.contains('cad-hud-masked') || n.classList.contains('cad-fx-masked'))));
             const segText = segNodes.map(n => n.textContent || '').join('').trim();
             if (segText && isDomTextPartOfHud(segText, rawHudLines, { streaming })) {
                 for (const sn of segNodes) {
@@ -1304,6 +1331,7 @@ function maskTextNodesInSubtree(root, streaming) {
                 node.nodeValue = '';
             }
         } else if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.classList?.contains('cad-fx-masked')) continue;
             if (openTag) {
                 const t = node.textContent || '';
                 if (closeTagRegex(openTag).test(t)) {
@@ -1333,14 +1361,28 @@ function resolveRawTextForElement(mesTextEl, { streaming = false, isLast = false
     return '';
 }
 
-function maskHudElementSync(el, { streaming = false, rawText = '', bareHudKeys = getActiveBareHudKeys(), mesid } = {}) {
+function maskHudElementSync(el, { streaming = false, rawText = '', bareHudKeys = getActiveBareHudKeys(), mesid, isNonAssistant: forceNonAssistant = false } = {}) {
     if (!el) return;
     const target = el.classList?.contains?.('mes_text')
         ? el
         : (el.querySelector?.('.mes_text') || el);
     const id = mesid ?? target.closest?.('.mes')?.getAttribute?.('mesid');
     const message = id != null && id !== '' ? ctx().chat?.[Number(id)] : null;
-    const isNonAssistant = message?.is_system || message?.is_user || (message?.role && message.role !== 'assistant');
+    const row = target.closest?.('.mes[mesid]') || target.closest?.('.mes');
+    const isNonAssistant = Boolean(
+        forceNonAssistant
+        || message?.is_system
+        || message?.is_user
+        || (message?.role && message.role !== 'assistant')
+        || row?.getAttribute?.('is_user') === 'true'
+        || row?.getAttribute?.('is_system') === 'true',
+    );
+    const isEditing = typeof isMessageElementEditing === 'function' && isMessageElementEditing(row, target);
+    if (isEditing) {
+        if (typeof clearFxMasks === 'function') clearFxMasks(target);
+    } else if (!isNonAssistant && typeof maskFxInElement === 'function') {
+        maskFxInElement(target, { streaming, rawText });
+    }
     maskHudInElement(target, { streaming, rawText, bareHudKeys: isNonAssistant ? null : bareHudKeys });
 }
 
@@ -1367,6 +1409,7 @@ function maskVisibleChatMessages({ streaming = false, onlyLast = false } = {}) {
             maskHudElementSync(el, { streaming, rawText, bareHudKeys });
         });
     } finally {
+        if (typeof chatObserver !== 'undefined' && typeof chatObserver?.takeRecords === 'function') chatObserver.takeRecords();
         isMaskingDom = false;
     }
 }
@@ -1428,13 +1471,21 @@ function ensureChatSurfaceParticipant() {
             const prevMasking = isMaskingDom;
             isMaskingDom = true;
             try {
+                const chatLen = ctx().chat?.length || 0;
+                const isActiveStream = Boolean(
+                    typeof isGenerating === 'boolean' && isGenerating
+                    && typeof liveStreamRaw === 'string' && liveStreamRaw
+                    && (payload?.mesid == null || Number(payload.mesid) >= Math.max(0, chatLen - 1)),
+                );
                 maskHudElementSync(content, {
-                    streaming: false,
-                    rawText: opts?.rawText || '',
+                    streaming: isActiveStream,
+                    rawText: isActiveStream ? liveStreamRaw : (opts?.rawText || ''),
                     mesid: payload?.mesid,
                     bareHudKeys: payload?.isSystem ? null : getActiveBareHudKeys(),
+                    isNonAssistant: Boolean(payload?.isUser || payload?.isSystem),
                 });
             } finally {
+                if (typeof chatObserver !== 'undefined' && typeof chatObserver?.takeRecords === 'function') chatObserver.takeRecords();
                 isMaskingDom = prevMasking;
             }
         },
@@ -2461,9 +2512,11 @@ function checkPresetUpdate(status = getPresetStatus()) {
     const safeVer = String(status.currentPresetVersion ? `v${status.currentPresetVersion}` : 'รุ่นเก่า').replace(/[<>&"]/g, '');
     const reasonText = status.hasAllRequiredRegexes
         ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget}`
-        : (status.hasHudDisplayRegex
-            ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ของ &lt;cad_cue&gt;)`
-            : `พรีเซต Cadence เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ซ่อน &lt;hud&gt; / &lt;cad_cue&gt;)`);
+        : (status.outdatedReason === 'missing_fx_regex'
+            ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ของ ::cadfx1|...)`
+            : (status.hasHudDisplayRegex
+                ? `พรีเซต ${safeVer} เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ของ &lt;cad_cue&gt;)`
+                : `พรีเซต Cadence เก่ากว่า ${safeTarget} (ยังไม่มี Preset Regex ซ่อน &lt;hud&gt; / &lt;cad_cue&gt;)`));
 
     globalThis.toastr?.info(
         `${reasonText}<br>แตะที่นี่เพื่อส่งออก/อัปเดตเป็น ${safeFile}`,
@@ -2888,6 +2941,7 @@ function init() {
         getHudSchema: () => getCurrentResolved().hud.schema,
         getEffectiveConfig: () => getCurrentResolved().resolved,
         getPresetStatus,
+        getFxCapability,
         getChatSurfaceStatus: () => ({
             registered: chatSurfaceState.registered,
             reason: chatSurfaceState.reason,

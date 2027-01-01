@@ -236,11 +236,15 @@ function canonicalHudKey(key) {
  * Finds an unwrapped HUD suffix outside reasoning. The body offsets refer to the
  * original text. Optional strip offsets also include a matching pair of fences.
  */
+const FX1_RESERVED_LINE_RE = /^[ \t]{0,3}::cadfx1\|[^\r\n]*(?:\r?\n|$)/gm;
+
 export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, streaming = false } = {}) {
     if (!Array.isArray(allowedKeys) || !allowedKeys.length) return null;
     const raw = String(text ?? '');
-    // Blank reasoning at the same offsets so consumers can slice the original message.
-    const visible = raw.replace(THINK_BLOCK_RE, block => block.replace(/[^\r\n]/g, ' '));
+    // Blank reasoning and reserved fx1 lines at the same offsets so consumers can slice the original message.
+    const visible = raw
+        .replace(THINK_BLOCK_RE, block => block.replace(/[^\r\n]/g, ' '))
+        .replace(FX1_RESERVED_LINE_RE, line => line.replace(/[^\r\n]/g, ' '));
     if (HUD_TAG_RE.test(visible)) return null;
 
     const allowed = new Set(allowedKeys.map(canonicalHudKey));
@@ -312,7 +316,7 @@ export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, s
  * Tolerates unclosed tags and uses a validated bare suffix when the wrapper is absent.
  */
 export function extractHudRaw(text, { allowedKeys } = {}) {
-    const visible = stripThinkingBlocks(text);
+    const visible = stripThinkingBlocks(text).replace(FX1_RESERVED_LINE_RE, '');
     const re = /(?:<|&lt;)hud\b[^>&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
     let lastMatch = null;
     for (const match of visible.matchAll(re)) lastMatch = match;
@@ -789,7 +793,7 @@ export function maskHudTextForDisplay(text, { streaming = false } = {}) {
  * Also accepts a validated bare HUD suffix when bareHudKeys is configured.
  */
 export function extractHudMaskLines(rawText, { streaming = false, bareHudKeys = null } = {}) {
-    const visible = stripThinkingBlocks(rawText);
+    const visible = stripThinkingBlocks(rawText).replace(FX1_RESERVED_LINE_RE, '');
     const hudRe = /(?:<|&lt;)hud\b[^>\&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
 
     let lastHud = null;
@@ -964,7 +968,7 @@ export function parseSceneCuesFromText(rawText, { requireClosed = false } = {}) 
     const empty = { actions: [], wildcard: null, closed: false, hasTag: false, count: 0 };
     try {
         if (typeof rawText !== 'string' || !rawText) return empty;
-        const visible = stripThinkingBlocks(rawText);
+        const visible = stripThinkingBlocks(rawText).replace(FX1_RESERVED_LINE_RE, '');
         const re = /(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)([\s\S]*?)((?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
 
         let lastBody = null;
@@ -1096,10 +1100,15 @@ export function detectBuiltinHudEngine({ char, chat } = {}) {
         }
     }
     if (Array.isArray(chat) && chat.length) {
-        // Check greeting and last 2 messages
-        samples.push(chat[0]?.mes);
-        if (chat.length > 1) samples.push(chat[chat.length - 1]?.mes);
-        if (chat.length > 2) samples.push(chat[chat.length - 2]?.mes);
+        // Check greeting and last 2 messages (strip reserved fx1 lines on assistant messages)
+        const sanitizeMsg = msg => {
+            const mes = typeof msg?.mes === 'string' ? msg.mes : '';
+            if (!mes) return '';
+            return (!msg.is_user && !msg.is_system) ? mes.replace(FX1_RESERVED_LINE_RE, '') : mes;
+        };
+        samples.push(sanitizeMsg(chat[0]));
+        if (chat.length > 1) samples.push(sanitizeMsg(chat[chat.length - 1]));
+        if (chat.length > 2) samples.push(sanitizeMsg(chat[chat.length - 2]));
     }
 
     const joined = samples.filter(Boolean).join('\n');

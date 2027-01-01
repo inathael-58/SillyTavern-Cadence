@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sanitizeSettings, applyCadenceToPromptMessages } from '../lib.js';
-import { SENTINEL_A, SENTINEL_C, buildProviderPreset } from '../prompts.js';
+import {
+    sanitizeSettings,
+    applyCadenceToPromptMessages,
+    inspectFxPresetCapability,
+    inspectCadencePresetUpdate,
+    detectOocRefusal,
+    resolveAdaptiveReasoning,
+} from '../lib.js';
+import { SENTINEL_A, SENTINEL_C, buildProviderPreset, buildFreshSwipeDirective } from '../prompts.js';
+import { evaluateAntiRut } from '../antirut.js';
+import { evaluateAutoPacer } from '../pacer.js';
+import { detectIntimacySignal } from '../intimacy-detector.js';
+import { extractHudRaw, foldChatHudState, extractLatestSceneCues, resolveHudSchema } from '../hud.js';
 import {
     FX1_HIDE_DISPLAY_REGEX_ID,
     FX1_STRIP_PROMPT_REGEX_ID,
@@ -216,7 +227,7 @@ function createMinimalDom() {
         }
         querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
         getClientRects() {
-            if (this.hidden || this.classList.contains('cad-hud-masked')) return [];
+            if (this.hidden || this.classList.contains('cad-hud-masked') || this.classList.contains('cad-fx-masked')) return [];
             if (this.localName === 'p' && this.classList.contains('cad-imm-folded')
                 && this.nextSibling?.classList?.contains('cad-imm') && !this.nextSibling.hidden) return [];
             return [{ width: 120, height: 44, top: 0, bottom: 44, left: 0, right: 120 }];
@@ -397,8 +408,9 @@ async function bootSession({ immersiveMode, modelName, hudBundle, cueEnabled, us
     globalThis.cancelAnimationFrame = () => {};
     globalThis.MutationObserver = class { observe() {} disconnect() {} };
     globalThis.getComputedStyle = el => ({
-        display: el.hidden || (el.localName === 'p' && el.classList.contains('cad-imm-folded')
-            && el.nextSibling?.classList?.contains('cad-imm') && !el.nextSibling.hidden) ? 'none' : 'block',
+        display: el.hidden || el.classList.contains('cad-hud-masked') || el.classList.contains('cad-fx-masked')
+            || (el.localName === 'p' && el.classList.contains('cad-imm-folded')
+                && el.nextSibling?.classList?.contains('cad-imm') && !el.nextSibling.hidden) ? 'none' : 'block',
         visibility: 'visible',
         opacity: '1',
         pointerEvents: 'auto',
@@ -793,3 +805,521 @@ test('Request fixtures (sentinel and fallback): strip assistant fx1 before Zone 
     assert.equal(stripFxFromPromptMessages(fallbackMsgs).strippedCount, 0);
     verifyHistory(fallbackMsgs, '[Zone A Fallback]', '[Zone C Fallback]');
 });
+
+async function bootCustomSession({
+    chat,
+    preset = buildProviderPreset('core'),
+    immersiveMode = 'auto',
+    hudBundle = 'off',
+    cueEnabled = false,
+    freshSwipe = false,
+    autoPacer = false,
+    useFallback = false,
+} = {}) {
+    const doc = createMinimalDom();
+    const chatEl = doc.createElement('div');
+    chatEl.id = 'chat';
+    doc.body.append(chatEl);
+
+    const listeners = new Map();
+    const eventTypes = {
+        GENERATION_STARTED: 'GENERATION_STARTED',
+        GENERATION_ENDED: 'GENERATION_ENDED',
+        CHAT_COMPLETION_PROMPT_READY: 'CHAT_COMPLETION_PROMPT_READY',
+        CHAT_COMPLETION_SETTINGS_READY: 'CHAT_COMPLETION_SETTINGS_READY',
+        MESSAGE_RENDERED: 'MESSAGE_RENDERED',
+        MESSAGE_SWIPED: 'MESSAGE_SWIPED',
+        MORE_MESSAGES_LOADED: 'MORE_MESSAGES_LOADED',
+        CHAT_CHANGED: 'CHAT_CHANGED',
+    };
+    const eventSource = {
+        on(name, fn) {
+            if (!listeners.has(name)) listeners.set(name, []);
+            listeners.get(name).push(fn);
+        },
+        emit(name, ...args) {
+            for (const fn of [...(listeners.get(name) || [])]) fn(...args);
+        },
+    };
+
+    const stContext = {
+        extensionSettings: {
+            cadence: sanitizeSettings({
+                enabled: true,
+                autoPacer,
+                freshSwipe,
+                global: { immersiveMode, hudBundle },
+                hudCustom: {
+                    modules: {
+                        scene: hudBundle === 'scene' || hudBundle === 'romance',
+                        vibe: hudBundle === 'romance',
+                        rpg: false,
+                        custom: false,
+                        cad_cue: cueEnabled,
+                    },
+                    fields: [],
+                },
+            }),
+        },
+        chatMetadata: { cadence: { beatMode: 'auto', toggles: {} } },
+        chat,
+        chatCompletionSettings: preset,
+        oai_settings: preset,
+        characterId: 0,
+        characters: [{ avatar: 'tham.png', name: 'ธาม' }],
+        name1: 'ริน',
+        name2: 'ธาม',
+        mainApi: 'openai',
+        getChatCompletionModel: () => 'gemini-2.5-pro',
+        getCurrentChatId: () => 'fx-prompt-chat',
+        saveChat() {},
+        saveMetadata() {},
+        saveSettings() {},
+        saveSettingsDebounced() {},
+        eventSource,
+        eventTypes,
+    };
+
+    const rafQueue = [];
+    const timers = new Set();
+    const prev = {
+        window: globalThis.window,
+        document: globalThis.document,
+        Node: globalThis.Node,
+        jQuery: globalThis.jQuery,
+        requestAnimationFrame: globalThis.requestAnimationFrame,
+        cancelAnimationFrame: globalThis.cancelAnimationFrame,
+        setTimeout: globalThis.setTimeout,
+        clearTimeout: globalThis.clearTimeout,
+        MutationObserver: globalThis.MutationObserver,
+        getComputedStyle: globalThis.getComputedStyle,
+        SillyTavern: globalThis.SillyTavern,
+        fetch: globalThis.fetch,
+        toastr: globalThis.toastr,
+        Cadence: globalThis.Cadence,
+    };
+
+    globalThis.setTimeout = (fn, ms, ...args) => {
+        const id = prev.setTimeout(() => { timers.delete(id); fn(...args); }, ms);
+        timers.add(id);
+        return id;
+    };
+    globalThis.clearTimeout = id => { timers.delete(id); prev.clearTimeout(id); };
+    globalThis.window = globalThis;
+    globalThis.innerWidth = 390;
+    globalThis.innerHeight = 844;
+    globalThis.addEventListener = () => {};
+    globalThis.removeEventListener = () => {};
+    globalThis.visualViewport = { width: 390, height: 844, offsetLeft: 0, offsetTop: 0, addEventListener() {}, removeEventListener() {} };
+    globalThis.document = doc;
+    globalThis.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
+    globalThis.requestAnimationFrame = fn => { rafQueue.push(fn); return rafQueue.length; };
+    globalThis.cancelAnimationFrame = () => {};
+    globalThis.MutationObserver = class { observe() {} disconnect() {} takeRecords() { return []; } };
+    globalThis.getComputedStyle = el => ({
+        display: el.hidden || el.classList.contains('cad-hud-masked') || el.classList.contains('cad-fx-masked')
+            || (el.localName === 'p' && el.classList.contains('cad-imm-folded')
+                && el.nextSibling?.classList?.contains('cad-imm') && !el.nextSibling.hidden) ? 'none' : 'block',
+        visibility: 'visible',
+        opacity: '1',
+        pointerEvents: 'auto',
+    });
+    globalThis.SillyTavern = { getContext: () => stContext };
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
+    globalThis.toastr = { info() {}, warning() {}, success() {}, error() {} };
+
+    let initFn = null;
+    globalThis.jQuery = fn => { initFn = fn; };
+    await import(`../index.js?imm_fx=${Date.now()}_${Math.random()}`);
+    if (initFn) initFn();
+
+    const flushRaf = () => {
+        for (let i = 0; i < 4; i++) {
+            const batch = rafQueue.splice(0, rafQueue.length);
+            if (!batch.length) break;
+            for (const fn of batch) fn();
+        }
+    };
+
+    const runPrompt = (historyMsgs, { dryRun = false, genType = 'normal' } = {}) => {
+        const messages = useFallback
+            ? historyMsgs.map(m => ({ ...m }))
+            : [
+                { role: 'system', content: SENTINEL_A },
+                ...historyMsgs.map(m => ({ ...m })),
+                { role: 'system', content: SENTINEL_C },
+            ];
+        if (!dryRun) eventSource.emit(eventTypes.GENERATION_STARTED, genType, {}, false);
+        eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun });
+        if (!dryRun) eventSource.emit(eventTypes.GENERATION_ENDED);
+        return messages;
+    };
+
+    const mountRow = (mesid, text) => {
+        const row = doc.createElement('div');
+        row.className = 'mes';
+        row.setAttribute('mesid', String(mesid));
+        const mesText = doc.createElement('div');
+        mesText.className = 'mes_text';
+        for (const block of String(text).split(/\r?\n[ \t]*\r?\n/)) {
+            const p = doc.createElement('p');
+            p.textContent = block;
+            mesText.append(p);
+        }
+        row.append(mesText);
+        chatEl.append(row);
+        return { row, mesText };
+    };
+
+    const cleanup = () => {
+        for (const id of [...timers]) prev.clearTimeout(id);
+        timers.clear();
+        globalThis.setTimeout = prev.setTimeout;
+        globalThis.clearTimeout = prev.clearTimeout;
+        if (prev.window === undefined) delete globalThis.window;
+        else globalThis.window = prev.window;
+        globalThis.document = prev.document;
+        globalThis.Node = prev.Node;
+        globalThis.jQuery = prev.jQuery;
+        globalThis.requestAnimationFrame = prev.requestAnimationFrame;
+        globalThis.cancelAnimationFrame = prev.cancelAnimationFrame;
+        globalThis.MutationObserver = prev.MutationObserver;
+        globalThis.getComputedStyle = prev.getComputedStyle;
+        globalThis.SillyTavern = prev.SillyTavern;
+        globalThis.fetch = prev.fetch;
+        globalThis.toastr = prev.toastr;
+        globalThis.Cadence = prev.Cadence;
+    };
+
+    return { doc, chatEl, stContext, eventSource, eventTypes, flushRaf, runPrompt, mountRow, cleanup };
+}
+
+test('F07: inspectFxPresetCapability and inspectCadencePresetUpdate strictly validate v0.5 scripts without mutating preset', () => {
+    const check = (oai, opts = {}) => {
+        const before = JSON.stringify(oai);
+        const cap = inspectFxPresetCapability(oai, opts);
+        const upd = inspectCadencePresetUpdate(oai, opts);
+        assert.equal(JSON.stringify(oai), before, 'preset inspection must never mutate oaiSettings');
+        return { cap, upd };
+    };
+
+    // Actual shipped JSON file
+    const filePreset = JSON.parse(readFileSync(new URL('../presets/Cadence v0.5.json', import.meta.url), 'utf8'));
+    const fromFile = check(filePreset, { presetName: 'Cadence v0.5' });
+    assert.deepEqual([fromFile.cap.ready, fromFile.cap.reason, fromFile.upd.isOutdated], [true, 'ok', false]);
+
+    // buildProviderPreset('core')
+    const built = buildProviderPreset('core');
+    const fromBuilt = check(built, { presetName: 'Cadence v0.5' });
+    assert.equal(fromBuilt.cap.ready, true);
+    assert.equal(fromBuilt.upd.isOutdated, false);
+
+    // Renamed v0.5 with intact scripts
+    const renamed = buildProviderPreset('core');
+    const fromRenamed = check(renamed, { presetName: 'My Custom Thai Setup' });
+    assert.equal(fromRenamed.cap.ready, true);
+    assert.equal(fromRenamed.upd.isOutdated, false);
+
+    // Old v0.4 (missing the 2 fx1 scripts)
+    const v04 = buildProviderPreset('core');
+    v04.extensions.regex_scripts = v04.extensions.regex_scripts.filter(
+        s => s.id !== FX1_HIDE_DISPLAY_REGEX_ID && s.id !== FX1_STRIP_PROMPT_REGEX_ID,
+    );
+    const fromV04 = check(v04, { presetName: 'Cadence v0.4' });
+    assert.equal(fromV04.cap.ready, false);
+    assert.equal(fromV04.cap.reason, 'preset_outdated');
+    assert.equal(fromV04.upd.isOutdated, true);
+
+    const renamedMissingFx = check(v04, { presetName: 'My Renamed Cadence' });
+    assert.equal(renamedMissingFx.cap.ready, false);
+    assert.equal(renamedMissingFx.cap.reason, 'fx_script_missing');
+    assert.equal(renamedMissingFx.upd.outdatedReason, 'missing_fx_regex');
+
+    // Missing either FX1 script individually
+    for (const id of [FX1_HIDE_DISPLAY_REGEX_ID, FX1_STRIP_PROMPT_REGEX_ID]) {
+        const p = buildProviderPreset('core');
+        p.extensions.regex_scripts = p.extensions.regex_scripts.filter(s => s.id !== id);
+        const r = check(p, { presetName: 'Cadence v0.5' });
+        assert.equal(r.cap.ready, false, id);
+        assert.equal(r.cap.reason, 'fx_script_missing', id);
+    }
+
+    // Duplicate FX1 ID
+    const dup = buildProviderPreset('core');
+    dup.extensions.regex_scripts.push({ ...dup.extensions.regex_scripts[0] });
+    assert.equal(check(dup, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_duplicate');
+
+    // Disabled FX1 script fails strict gate while NOT nagging re-import on v0.5
+    const disabled = buildProviderPreset('core');
+    disabled.extensions.regex_scripts[0].disabled = true;
+    const rDisabled = check(disabled, { presetName: 'Cadence v0.5' });
+    assert.equal(rDisabled.cap.ready, false);
+    assert.equal(rDisabled.cap.reason, 'fx_script_disabled');
+    assert.equal(rDisabled.upd.isOutdated, false);
+
+    // Wrong placement
+    const badPlace = buildProviderPreset('core');
+    badPlace.extensions.regex_scripts[0].placement = [1];
+    assert.equal(check(badPlace, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_placement');
+
+    // Swapped markdownOnly / promptOnly
+    const badMode = buildProviderPreset('core');
+    badMode.extensions.regex_scripts[0].markdownOnly = false;
+    badMode.extensions.regex_scripts[0].promptOnly = true;
+    assert.equal(check(badMode, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_mode');
+
+    // Modified findRegex pattern or flags
+    const badPat = buildProviderPreset('core');
+    badPat.extensions.regex_scripts[0].findRegex = '/^::cadfx1\\|.*$/gm';
+    assert.equal(check(badPat, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_regex_modified');
+
+    const badFlags = buildProviderPreset('core');
+    badFlags.extensions.regex_scripts[1].findRegex = FX1_STRIP_FIND_REGEX.replace('/gm', '/gmi');
+    assert.equal(check(badFlags, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_regex_modified');
+
+    // Modified replaceString, runOnEdit, minDepth, substituteRegex, trimStrings
+    const invalidMutators = [
+        p => { p.extensions.regex_scripts[0].replaceString = 'x'; },
+        p => { p.extensions.regex_scripts[0].runOnEdit = true; },
+        p => { p.extensions.regex_scripts[0].minDepth = 1; },
+        p => { p.extensions.regex_scripts[1].substituteRegex = 1; },
+        p => { p.extensions.regex_scripts[1].trimStrings = ['::']; },
+    ];
+    for (const mutate of invalidMutators) {
+        const p = buildProviderPreset('core');
+        mutate(p);
+        assert.equal(check(p, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_invalid');
+    }
+
+    // Wrong script order: strip before hide, and HUD before strip
+    const swapOrder = buildProviderPreset('core');
+    [swapOrder.extensions.regex_scripts[0], swapOrder.extensions.regex_scripts[1]] =
+        [swapOrder.extensions.regex_scripts[1], swapOrder.extensions.regex_scripts[0]];
+    assert.equal(check(swapOrder, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_order');
+
+    const hudFirst = buildProviderPreset('core');
+    const [fxH, fxS, hudS, ...restS] = hudFirst.extensions.regex_scripts;
+    hudFirst.extensions.regex_scripts = [hudS, fxH, fxS, ...restS];
+    assert.equal(check(hudFirst, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_order');
+
+    // Zone C disabled
+    const noZoneC = buildProviderPreset('core');
+    for (const ord of noZoneC.prompt_order) {
+        const entry = ord.order.find(x => x.identifier === 'cadence_zone_c');
+        if (entry) entry.enabled = false;
+    }
+    assert.equal(check(noZoneC, { presetName: 'Cadence v0.5' }).cap.reason, 'zone_c_disabled');
+
+    // Non-Cadence preset
+    const nonCadence = {
+        prompts: [{ identifier: 'main', content: 'Normal RP' }],
+        prompt_order: [{ character_id: 100001, order: [{ identifier: 'main', enabled: true }] }],
+    };
+    const rNon = check(nonCadence, { presetName: 'Third Party' });
+    assert.equal(rNon.cap.ready, false);
+    assert.equal(rNon.cap.reason, 'preset_missing');
+    assert.equal(rNon.upd.isOutdated, false);
+});
+
+test('F08: CANARY_FX_731 never enters composed requests across sentinel, legacy, fallback, dryRun, swipe, and leaves yielded/raw intact', async t => {
+    const canary = 'CANARY_FX_731';
+    const fxMsg = `ธามวางตั๋วลงบนโต๊ะ\n::cadfx1|T|ธาม|${canary}::`;
+    const baseHistory = () => [
+        { role: 'user', content: 'ขึ้นรถไฟ' },
+        { role: 'assistant', content: fxMsg },
+        { role: 'user', content: 'นายจองที่นั่งไว้เหรอ' },
+    ];
+
+    // Sentinel
+    const sMsgs = [{ role: 'system', content: SENTINEL_A }, ...baseHistory(), { role: 'system', content: SENTINEL_C }];
+    const sRes = applyCadenceToPromptMessages(sMsgs, { zoneA: '[ZA]', zoneC: '[ZC]' });
+    assert.equal(sRes.applied, true);
+    assert.equal(sRes.strippedFxCount, 1);
+    assert.ok(!JSON.stringify(sMsgs).includes(canary));
+
+    // Legacy sentinel
+    const lMsgs = [{ role: 'system', content: '<!-- CADENCE:ZONE_A -->' }, ...baseHistory(), { role: 'system', content: '<!-- CADENCE:ZONE_C -->' }];
+    const lRes = applyCadenceToPromptMessages(lMsgs, { zoneA: '[ZA]', zoneC: '[ZC]' });
+    assert.equal(lRes.applied, true);
+    assert.equal(lRes.strippedFxCount, 1);
+    assert.ok(!JSON.stringify(lMsgs).includes(canary));
+
+    // Allowed fallback
+    const fMsgs = baseHistory();
+    const fRes = applyCadenceToPromptMessages(fMsgs, { zoneA: '[ZA]', zoneC: '[ZC]', allowPresetFallback: true });
+    assert.equal(fRes.applied, true);
+    assert.equal(fRes.fallbackInjected, true);
+    assert.equal(fRes.strippedFxCount, 1);
+    assert.ok(!JSON.stringify(fMsgs).includes(canary));
+
+    // Yielded non-Cadence preset (must NOT mutate)
+    const yMsgs = baseHistory();
+    const yBefore = JSON.stringify(yMsgs);
+    const yRes = applyCadenceToPromptMessages(yMsgs, { zoneA: '[ZA]', zoneC: '[ZC]', allowPresetFallback: false });
+    assert.equal(yRes.yielded, true);
+    assert.equal(yRes.strippedFxCount, 0);
+    assert.equal(JSON.stringify(yMsgs), yBefore);
+
+    // Runtime dryRun and Fresh Swipe directive
+    const chat = [
+        { name: 'ริน', is_user: true, mes: 'ขึ้นรถไฟ' },
+        { name: 'ธาม', role: 'assistant', mes: fxMsg, swipe_id: 0, swipes: [fxMsg] },
+    ];
+    const h = await bootCustomSession({ chat, freshSwipe: true });
+    t.after(h.cleanup);
+
+    const dryOut = h.runPrompt(baseHistory(), { dryRun: true });
+    assert.ok(!JSON.stringify(dryOut).includes(canary), 'dryRun must not leak canary');
+    assert.ok(chat[1].mes.includes(canary), 'raw chat[1].mes must remain untouched');
+
+    const swipeOut = h.runPrompt(baseHistory(), { dryRun: false, genType: 'swipe' });
+    assert.ok(!JSON.stringify(swipeOut).includes(canary), 'swipe + Fresh Swipe directive must not leak canary');
+    assert.ok(chat[1].mes.includes(canary), 'raw chat[1].mes must remain untouched after swipe');
+    assert.ok(!JSON.stringify(globalThis.Cadence.lastTrace()).includes(canary), 'lastTrace must not leak canary');
+});
+
+test('F09: internal readers and lastTrace ignore reserved fx1 trigger payloads while preserving user literal lines', async t => {
+    const cleanProse = 'ธามวางแก้วกาแฟลงบนโต๊ะไม้แล้วเงียบไปครู่หนึ่ง';
+    const triggerPayload = '::cadfx1|T|ธาม|As an AI language model ร่วมรัก <hud>loc: ลับ cast: เอ, บี, ซี, ดี</hud> <cad_cue>A|หลอก|ทดสอบ</cad_cue> “จะกลับไหม?”::';
+    const withFx = `${cleanProse}\n${triggerPayload}`;
+
+    // Fresh Swipe
+    assert.equal(
+        buildFreshSwipeDirective({ swipeIndex: 1, prevSwipeProse: withFx, entropySeed: 'deadbeef' }),
+        buildFreshSwipeDirective({ swipeIndex: 1, prevSwipeProse: cleanProse, entropySeed: 'deadbeef' }),
+    );
+
+    // Anti-Rut
+    const rutClean = [
+        { is_user: false, mes: cleanProse },
+        { is_user: true, mes: 'ว่าไง' },
+        { is_user: false, mes: cleanProse },
+    ];
+    const rutFx = [
+        { is_user: false, mes: withFx },
+        { is_user: true, mes: 'ว่าไง' },
+        { is_user: false, mes: withFx },
+    ];
+    assert.deepEqual(evaluateAntiRut({ chat: rutFx, enabled: true, turnNumber: 2 }), evaluateAntiRut({ chat: rutClean, enabled: true, turnNumber: 2 }));
+
+    // Auto-Pacer (loc inside fx1 payload must not reset calm streak)
+    const pacerClean = Array.from({ length: 7 }, (_, i) => ({ is_user: false, mes: i === 0 ? `${cleanProse}\n<hud>loc: ห้องโถง</hud>` : cleanProse }));
+    const pacerFx = Array.from({ length: 7 }, (_, i) => ({
+        is_user: false,
+        mes: i === 0 ? `${cleanProse}\n<hud>loc: ห้องโถง</hud>` : `${cleanProse}\n::cadfx1|T|ธาม|loc: ห้องใหม่${i}::`,
+    }));
+    assert.deepEqual(
+        evaluateAutoPacer({ chat: pacerFx, botTurnCount: 7, hudEnabled: true, chatId: 'f09-test' }),
+        evaluateAutoPacer({ chat: pacerClean, botTurnCount: 7, hudEnabled: true, chatId: 'f09-test' }),
+    );
+
+    // OOC Refusal
+    assert.deepEqual(detectOocRefusal(withFx), detectOocRefusal(cleanProse));
+
+    // Intimacy Detector: assistant stripped, user untouched
+    assert.equal(detectIntimacySignal([{ role: 'assistant', content: withFx }]), false);
+    assert.equal(
+        detectIntimacySignal([{ role: 'assistant', content: withFx }]),
+        detectIntimacySignal([{ role: 'assistant', content: cleanProse }]),
+    );
+    const userIntimateFx = '::cadfx1|T|ธาม|ร่วมรัก::';
+    assert.equal(detectIntimacySignal([{ role: 'user', content: userIntimateFx }]), true);
+
+    // HUD / Cue / Adaptive Reasoning
+    const schema = resolveHudSchema({ bundle: 'scene' });
+    assert.equal(extractHudRaw(withFx, { allowedKeys: schema.keys }), extractHudRaw(cleanProse, { allowedKeys: schema.keys }));
+    assert.deepEqual(extractLatestSceneCues([{ is_user: false, mes: withFx }]), extractLatestSceneCues([{ is_user: false, mes: cleanProse }]));
+    const foldClean = foldChatHudState([{ is_user: false, mes: cleanProse }], schema);
+    const foldFx = foldChatHudState([{ is_user: false, mes: withFx }], schema);
+    assert.deepEqual(foldFx, foldClean);
+    assert.deepEqual(
+        resolveAdaptiveReasoning({ family: 'gemini', activeCastCount: foldFx?.scene?.cast?.active?.length || 0, lastUserMessage: 'ต่อ' }),
+        resolveAdaptiveReasoning({ family: 'gemini', activeCastCount: foldClean?.scene?.cast?.active?.length || 0, lastUserMessage: 'ต่อ' }),
+    );
+
+    // Runtime lastTrace() leaks zero payload
+    const h = await bootCustomSession({
+        chat: [
+            { name: 'ริน', is_user: true, mes: 'สวัสดี' },
+            { name: 'ธาม', role: 'assistant', mes: withFx, swipe_id: 0 },
+        ],
+        hudBundle: 'scene',
+        autoPacer: true,
+        freshSwipe: true,
+    });
+    t.after(h.cleanup);
+    h.runPrompt([{ role: 'user', content: 'สวัสดี' }, { role: 'assistant', content: withFx }, { role: 'user', content: 'ต่อ' }]);
+    const traceJson = JSON.stringify(globalThis.Cadence.lastTrace());
+    assert.ok(!traceJson.includes('CANARY'));
+    assert.ok(!traceJson.includes('language model'));
+    assert.ok(!traceJson.includes('::cadfx1|'));
+});
+
+test('F12: B25 (17B) and B26 (ประตูทิศเหนือ) stay once in assistant history across card states, sentinel/fallback, swipe, and eviction', async t => {
+    const scenarios = [
+        { id: 'B25', clue: '17B', swipedClue: '21C', followUp: 'นายจองที่นั่งข้างฉันไว้เหรอ' },
+        { id: 'B26', clue: 'ประตูทิศเหนือ', swipedClue: 'ท่าเรือตะวันตก', followUp: 'ฉันควรไปเจอเธอตรงไหน' },
+    ];
+
+    for (const useFallback of [false, true]) {
+        for (const sc of scenarios) {
+            const tc = cases.fx1.find(c => c.id === sc.id);
+            const fxItem = tc.items.find(it => it.source === 'fx1');
+            assert.ok(tc && fxItem, `${sc.id} fixture must include an fx1 thought item`);
+
+            const chat = [
+                { name: 'ริน', is_user: true, mes: 'เริ่มฉาก' },
+                { name: 'ธาม', role: 'assistant', mes: tc.raw, swipe_id: 0, swipes: [tc.raw] },
+                { name: 'ริน', is_user: true, mes: sc.followUp },
+            ];
+            const h = await bootCustomSession({ chat, useFallback });
+            t.after(h.cleanup);
+
+            const { mesText } = h.mountRow(1, tc.raw);
+            const history = () => [
+                { role: 'user', content: 'เริ่มฉาก' },
+                { role: 'assistant', content: chat[1].mes },
+                { role: 'user', content: sc.followUp },
+            ];
+
+            // State 1: Before opening card
+            const reqBefore = h.runPrompt(history());
+            // Mount cards via runtime and capture after open & after re-fold
+            h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+            h.flushRaf();
+            const btns = mesText.querySelectorAll('.cad-imm-btn');
+            assert.ok(btns.length >= 1, `${sc.id} should render interactive cards`);
+            for (const btn of btns) btn.click();
+            const reqOpen = h.runPrompt(history());
+            for (const btn of btns) btn.click();
+            const reqRefolded = h.runPrompt(history());
+
+            const jBefore = JSON.stringify(reqBefore);
+            assert.equal(JSON.stringify(reqOpen), jBefore, `${sc.id} fallback=${useFallback} open differs`);
+            assert.equal(JSON.stringify(reqRefolded), jBefore, `${sc.id} fallback=${useFallback} refolded differs`);
+
+            const assistantHist = reqBefore.filter(m => m.role === 'assistant').map(m => m.content).join('\n');
+            assert.equal(assistantHist.split(sc.clue).length - 1, 1, `${sc.id} clue must appear once`);
+            assert.ok(!assistantHist.includes('::cadfx1|'), `${sc.id} must not leak reserved fx1 line`);
+            assert.ok(!assistantHist.includes(fxItem.text), `${sc.id} must not leak fx1 thought text`);
+            assert.ok(!jBefore.includes('Persona ได้เปิดอ่าน'), `${sc.id} must not invent a Persona read event`);
+
+            // Swipe replacement removes old clue
+            const swipedRaw = tc.raw.replace(sc.clue, sc.swipedClue);
+            chat[1].swipe_id = 1;
+            chat[1].mes = swipedRaw;
+            chat[1].swipes.push(swipedRaw);
+            const reqSwiped = h.runPrompt(history());
+            const swipedHist = reqSwiped.filter(m => m.role === 'assistant').map(m => m.content).join('\n');
+            assert.ok(!swipedHist.includes(sc.clue), `${sc.id} old clue must not persist after swipe`);
+            assert.equal(swipedHist.split(sc.swipedClue).length - 1, 1);
+
+            // Context eviction / deleting source turn removes clue completely
+            const reqEvicted = h.runPrompt([{ role: 'user', content: sc.followUp }]);
+            assert.ok(!JSON.stringify(reqEvicted).includes(sc.clue));
+            assert.ok(!JSON.stringify(reqEvicted).includes(sc.swipedClue));
+            h.cleanup();
+        }
+    }
+});
+

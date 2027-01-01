@@ -13,10 +13,11 @@ test('manifest.json parses and matches VERSION in lib.js', () => {
     assert.equal(manifest.hooks?.activate, 'activate');
 });
 
-test('Cadence v0.4.json parses, stays Universal, and has both Cadence sentinels in Cache-First order', () => {
-    const preset = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.4.json', import.meta.url), 'utf8'));
+test('Cadence v0.5.json parses, stays Universal, embeds 6 regex scripts, and has both Cadence sentinels in Cache-First order', () => {
+    const preset = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.5.json', import.meta.url), 'utf8'));
     assert.equal(preset.chat_completion_source, undefined, 'Universal preset must not force chat_completion_source');
     assert.equal(preset.squash_system_messages, false);
+    assert.equal(preset.extensions?.regex_scripts?.length, 6, 'Cadence v0.5.json must embed 6 regex scripts');
     const zoneA = preset.prompts.find(p => p.identifier === 'cadence_zone_a');
     const zoneC = preset.prompts.find(p => p.identifier === 'cadence_zone_c');
     assert.ok(zoneA?.content.includes('[[CADENCE:ZONE_A]]'));

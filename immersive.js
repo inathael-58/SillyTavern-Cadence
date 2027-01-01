@@ -152,11 +152,15 @@ function classifyHtml(value, state) {
     const marker = /(<|&lt;)(?:(!--)|(\/?)([a-z][\w:.-]*)(?=[ \t/>]|&gt;|$))/gi;
     const blockTags = [];
     const closedBlockTags = [];
+    const blockEvents = [];
     const pushBlock = name => {
         if (blockTags[blockTags.length - 1] !== name) blockTags.push(name);
     };
     let touched = state.wrapper !== null;
-    if (state.wrapper?.block) pushBlock(state.wrapper.name);
+    if (state.wrapper?.block) {
+        pushBlock(state.wrapper.name);
+        blockEvents.push({ type: 'continue', name: state.wrapper.name });
+    }
     let inline = touched && !state.wrapper.block;
     let outsideText = false;
     let cursor = 0;
@@ -168,6 +172,7 @@ function classifyHtml(value, state) {
             const end = endComment.exec(value);
             if (!end) break;
             closedBlockTags.push('!--');
+            blockEvents.push({ type: 'close', name: '!--' });
             cursor = endComment.lastIndex;
             state.wrapper = null;
             continue;
@@ -183,6 +188,7 @@ function classifyHtml(value, state) {
             if (state.wrapper) return null;
             state.wrapper = { name: '!--', escaped, block: true };
             pushBlock('!--');
+            blockEvents.push({ type: 'open', name: '!--' });
             cursor = marker.lastIndex;
             continue;
         }
@@ -198,11 +204,15 @@ function classifyHtml(value, state) {
             if (block) {
                 pushBlock(name);
                 closedBlockTags.push(name);
+                blockEvents.push({ type: 'close', name });
             }
             state.wrapper = null;
         } else {
             if (state.wrapper) return null;
-            if (block) pushBlock(name);
+            if (block) {
+                pushBlock(name);
+                blockEvents.push({ type: 'open', name });
+            }
             if (!VOID_TAGS.has(name)) {
                 state.wrapper = { name, escaped, block };
             }
@@ -213,7 +223,7 @@ function classifyHtml(value, state) {
     const kind = !touched
         ? (BLANK_LINE.test(value) ? 'blank' : 'prose')
         : (outsideText || inline ? 'mixed' : 'excluded');
-    return { kind, blockTags, closedBlockTags };
+    return { kind, blockTags, closedBlockTags, blockEvents };
 }
 
 function classifyLines(lines) {
@@ -265,6 +275,7 @@ function classifyLines(lines) {
         line.kind = html.kind;
         line.blockTags = html.blockTags;
         line.closedBlockTags = html.closedBlockTags;
+        line.blockEvents = html.blockEvents;
         if (line.kind === 'prose' || line.kind === 'mixed') {
             line.storyVisible = true;
         } else if (line.kind === 'excluded') {
@@ -400,25 +411,37 @@ function parseFxThought(raw, lines, speaker, bareHudKeys) {
             hudIsBare = true;
             continue;
         }
-        if (line.kind === 'excluded' && line.blockTags.length > 0
-            && line.blockTags.every(tag => tag === 'hud' || tag === 'cad_cue')) {
-            for (const tag of line.blockTags) {
-                if (tag === 'hud') {
-                    if (!(stage === 0 || (stage === 1 && !hudClosed && !hudIsBare))) {
-                        return { item: null, invalid: true };
+        if (line.kind === 'excluded' && line.blockEvents?.length > 0
+            && line.blockEvents.every(ev => ev.name === 'hud' || ev.name === 'cad_cue')) {
+            for (const ev of line.blockEvents) {
+                if (ev.name === 'hud') {
+                    if (ev.type === 'open') {
+                        if (stage !== 0) return { item: null, invalid: true };
+                        stage = 1;
+                        hudIsBare = false;
+                        hudClosed = false;
+                    } else if (ev.type === 'continue') {
+                        if (!(stage === 1 && !hudClosed && !hudIsBare)) {
+                            return { item: null, invalid: true };
+                        }
+                    } else if (ev.type === 'close') {
+                        if (!(stage === 1 && !hudClosed && !hudIsBare)) {
+                            return { item: null, invalid: true };
+                        }
+                        hudClosed = true;
                     }
-                    stage = 1;
-                    hudIsBare = false;
-                } else {
-                    if (!(stage < 2 || (stage === 2 && !cueClosed))) {
-                        return { item: null, invalid: true };
-                    }
+                } else if (ev.type === 'open') {
+                    if (stage >= 2) return { item: null, invalid: true };
                     if (stage === 1) hudClosed = true;
                     stage = 2;
+                    cueClosed = false;
+                } else if (ev.type === 'continue') {
+                    if (!(stage === 2 && !cueClosed)) return { item: null, invalid: true };
+                } else if (ev.type === 'close') {
+                    if (!(stage === 2 && !cueClosed)) return { item: null, invalid: true };
+                    cueClosed = true;
                 }
             }
-            if (line.closedBlockTags.includes('hud')) hudClosed = true;
-            if (line.closedBlockTags.includes('cad_cue')) cueClosed = true;
             continue;
         }
         return { item: null, invalid: true };
@@ -529,4 +552,86 @@ export function parseImmersive(raw, context) {
     }
     plan.items.sort((a, b) => a.start - b.start);
     return plan;
+}
+
+export const FX1_PARTIAL_PREFIX_RE = /^[ \t]{0,3}:(?::(?:c(?:a(?:d(?:f(?:x(?:1)?)?)?)?)?)?)?$/;
+
+/**
+ * Pure streaming/DOM mask analyzer for reserved `::cadfx1|...` lines.
+ * Runs independently of the 65,536-unit parser ceiling.
+ * @param {string} rawText
+ * @param {{streaming?: boolean}} [opts]
+ * @returns {{hasAny: boolean, reservedLines: string[], streamingPrefix: string}}
+ */
+export function analyzeFxMaskTargets(rawText, { streaming = false } = {}) {
+    if (typeof rawText !== 'string' || !rawText) {
+        return { hasAny: false, reservedLines: [], streamingPrefix: '' };
+    }
+    const lines = rawText.split(/\r?\n/);
+    const reservedLines = [];
+    for (const line of lines) {
+        if (RESERVED_LINE.test(line)) reservedLines.push(line.trim());
+    }
+    let streamingPrefix = '';
+    if (streaming && lines.length > 0) {
+        const last = lines[lines.length - 1];
+        if (!RESERVED_LINE.test(last) && FX1_PARTIAL_PREFIX_RE.test(last)) {
+            streamingPrefix = last.trim();
+        }
+    }
+    return {
+        hasAny: reservedLines.length > 0 || Boolean(streamingPrefix),
+        reservedLines,
+        streamingPrefix,
+    };
+}
+
+export const DEFAULT_FX_HOST_CERTIFICATION = Object.freeze({
+    'st-dom': false,
+    'tauri-managed': false,
+    'tauri-dom': false,
+});
+
+/**
+ * Pure host capability gate for Phase B (`fx1`) streaming protection.
+ * All paths default to uncertified (`false`) until proven on live hosts.
+ */
+export function resolveFxHostSupport({
+    tauriSurface = null,
+    hasSillyTavernContext = false,
+    chatSurfaceRegistered = false,
+    hasChatRoot = false,
+    observerConnected = false,
+    presetFxReady = false,
+    certification = DEFAULT_FX_HOST_CERTIFICATION,
+} = {}) {
+    if (!presetFxReady) {
+        return { supported: false, path: null, reason: 'preset_missing' };
+    }
+    if (!tauriSurface || typeof tauriSurface !== 'object') {
+        return { supported: false, path: null, reason: 'host_unverified' };
+    }
+    let path = null;
+    if (tauriSurface.isTauriTavern) {
+        if (tauriSurface.managedOwnershipRequired) {
+            if (!chatSurfaceRegistered) {
+                return { supported: false, path: 'tauri-managed', reason: 'chat_surface_unregistered' };
+            }
+            path = 'tauri-managed';
+        } else {
+            if (!hasChatRoot || !observerConnected) {
+                return { supported: false, path: 'tauri-dom', reason: 'observer_unready' };
+            }
+            path = 'tauri-dom';
+        }
+    } else {
+        if (!hasSillyTavernContext || !hasChatRoot || !observerConnected) {
+            return { supported: false, path: 'st-dom', reason: 'observer_unready' };
+        }
+        path = 'st-dom';
+    }
+    if (certification?.[path] !== true) {
+        return { supported: false, path, reason: 'host_unverified' };
+    }
+    return { supported: true, path, reason: 'ok' };
 }

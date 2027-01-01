@@ -298,6 +298,40 @@
   "extensions": {
     "regex_scripts": [
       {
+        "id": "cadence-fx1-hide-display",
+        "scriptName": "Cadence: Hide ::cadfx1:: (Display Only)",
+        "findRegex": "/^[ \\t]{0,3}::cadfx1\\|[^\\r\\n]*(?:\\r?\\n|$)/gm",
+        "replaceString": "",
+        "trimStrings": [],
+        "placement": [
+          2
+        ],
+        "disabled": false,
+        "markdownOnly": true,
+        "promptOnly": false,
+        "runOnEdit": false,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+      },
+      {
+        "id": "cadence-fx1-strip-prompt",
+        "scriptName": "Cadence: Strip ::cadfx1:: (Prompt Only)",
+        "findRegex": "/^[ \\t]{0,3}::cadfx1\\|[^\\r\\n]*(?:\\r?\\n|$)/gm",
+        "replaceString": "",
+        "trimStrings": [],
+        "placement": [
+          2
+        ],
+        "disabled": false,
+        "markdownOnly": false,
+        "promptOnly": true,
+        "runOnEdit": false,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+      },
+      {
         "id": "cadence-hide-hud-display",
         "scriptName": "Cadence: Hide <hud> (Display Only)",
         "findRegex": "/(?:```[a-z0-9_-]*\\s*)?(?:<|&lt;)hud\\b[^>&]*(?:>|&gt;)[\\s\\S]*?(?:(?:<|&lt;)\\/hud(?:>|&gt;)(?:\\s*```)?|$)/gi",

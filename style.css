@@ -3865,7 +3865,8 @@ ul.cad-greeting-notice {
 /* Immersive Auto (Phase A). Keep prose visible if a host removes its card. */
 .mes_text > p.cad-imm-folded:has(+ .cad-imm:not([hidden])),
 .mes_text > .cad-imm[hidden],
-.mes_text > .cad-imm > .cad-imm-panel[hidden] {
+.mes_text > .cad-imm > .cad-imm-panel[hidden],
+.mes_text .cad-fx-masked {
     display: none !important;
 }
 
