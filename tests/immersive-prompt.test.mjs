@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
     sanitizeSettings,
+    composeZoneA,
+    composeZoneC,
+    resolveEffectiveConfig,
+    resolveEffectiveHud,
+    sliceChatForCurrentTurn,
+    makePromptAnchor,
     applyCadenceToPromptMessages,
     inspectFxPresetCapability,
     inspectCadencePresetUpdate,
@@ -13,7 +19,7 @@ import { SENTINEL_A, SENTINEL_C, buildProviderPreset, buildFreshSwipeDirective }
 import { evaluateAntiRut } from '../antirut.js';
 import { evaluateAutoPacer } from '../pacer.js';
 import { detectIntimacySignal } from '../intimacy-detector.js';
-import { extractHudRaw, foldChatHudState, extractLatestSceneCues, resolveHudSchema } from '../hud.js';
+import { extractHudRaw, foldChatHudState, extractLatestSceneCues, resolveHudSchema, buildHudZoneCReminder, formatCurrentSceneState } from '../hud.js';
 import {
     FX1_HIDE_DISPLAY_REGEX_ID,
     FX1_STRIP_PROMPT_REGEX_ID,
@@ -21,6 +27,9 @@ import {
     FX1_PRESET_REGEX_SCRIPTS,
     stripFxLines,
     stripFxFromPromptMessages,
+    buildFxDirective,
+    parseImmersive,
+    getFxTurnReason,
 } from '../immersive.js';
 
 const cases = JSON.parse(readFileSync(new URL('../docs/immersive/cases.json', import.meta.url), 'utf8'));
@@ -806,6 +815,27 @@ test('Request fixtures (sentinel and fallback): strip assistant fx1 before Zone 
     verifyHistory(fallbackMsgs, '[Zone A Fallback]', '[Zone C Fallback]');
 });
 
+async function importCertifiedTestRuntime() {
+    const indexUrl = new URL('../index.js', import.meta.url);
+    const immersiveUrl = new URL('./immersive.js', indexUrl).href;
+    const asModule = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
+    // Exercise the real capability checks with only the simulated ST host certified.
+    const certifiedImmersive = asModule(`
+        import { resolveFxHostSupport as resolve } from ${JSON.stringify(immersiveUrl)};
+        export * from ${JSON.stringify(immersiveUrl)};
+        export const resolveFxHostSupport = options => resolve({
+            ...options, certification: { 'st-dom': true },
+        });
+    `);
+    const source = readFileSync(indexUrl, 'utf8')
+        .replace(/from '\.\/(.+?)';/g, (_, file) => {
+            const url = file === 'immersive.js' ? certifiedImmersive : new URL(file, indexUrl).href;
+            return `from '${url}';`;
+        })
+        .replace('import.meta.url', JSON.stringify(indexUrl.href));
+    return import(asModule(source) + '#session-' + Math.random());
+}
+
 async function bootCustomSession({
     chat,
     preset = buildProviderPreset('core'),
@@ -815,6 +845,7 @@ async function bootCustomSession({
     freshSwipe = false,
     autoPacer = false,
     useFallback = false,
+    certifiedHost = false,
 } = {}) {
     const doc = createMinimalDom();
     const chatEl = doc.createElement('div');
@@ -829,6 +860,8 @@ async function bootCustomSession({
         CHAT_COMPLETION_SETTINGS_READY: 'CHAT_COMPLETION_SETTINGS_READY',
         MESSAGE_RENDERED: 'MESSAGE_RENDERED',
         MESSAGE_SWIPED: 'MESSAGE_SWIPED',
+        MESSAGE_EDITED: 'MESSAGE_EDITED',
+        MESSAGE_DELETED: 'MESSAGE_DELETED',
         MORE_MESSAGES_LOADED: 'MORE_MESSAGES_LOADED',
         CHAT_CHANGED: 'CHAT_CHANGED',
     };
@@ -930,7 +963,8 @@ async function bootCustomSession({
 
     let initFn = null;
     globalThis.jQuery = fn => { initFn = fn; };
-    await import(`../index.js?imm_fx=${Date.now()}_${Math.random()}`);
+    if (certifiedHost) await importCertifiedTestRuntime();
+    else await import(`../index.js?imm_fx=${Date.now()}_${Math.random()}`);
     if (initFn) initFn();
 
     const flushRaf = () => {
@@ -941,8 +975,10 @@ async function bootCustomSession({
         }
     };
 
-    const runPrompt = (historyMsgs, { dryRun = false, genType = 'normal' } = {}) => {
-        const messages = useFallback
+    const runPrompt = (historyMsgs, {
+        dryRun = false, genType = 'normal', type, finish = true, sentinels = !useFallback,
+    } = {}) => {
+        const messages = !sentinels
             ? historyMsgs.map(m => ({ ...m }))
             : [
                 { role: 'system', content: SENTINEL_A },
@@ -950,8 +986,10 @@ async function bootCustomSession({
                 { role: 'system', content: SENTINEL_C },
             ];
         if (!dryRun) eventSource.emit(eventTypes.GENERATION_STARTED, genType, {}, false);
-        eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: messages, dryRun });
-        if (!dryRun) eventSource.emit(eventTypes.GENERATION_ENDED);
+        eventSource.emit(eventTypes.CHAT_COMPLETION_PROMPT_READY, {
+            chat: messages, dryRun, ...(type === undefined ? {} : { type }),
+        });
+        if (!dryRun && finish) eventSource.emit(eventTypes.GENERATION_ENDED);
         return messages;
     };
 
@@ -1327,3 +1365,369 @@ test('F12: B25 (17B) and B26 (ประตูทิศเหนือ) stay once
     }
 });
 
+
+const eligibleFxTurn = {
+    enabled: true,
+    mode: 'immersive',
+    singleChat: true,
+    speaker: 'ธาม',
+    player: 'ริน',
+    lastUserMessage: 'นายจองที่นั่งข้างฉันไว้เหรอ',
+    presetReady: true,
+    hostSupported: true,
+    genType: 'normal',
+    allowThought: true,
+};
+
+test('C03/C07: optional T shares one Zone C output contract with active HUD and Cue within budget', () => {
+    const fxDirective = buildFxDirective(eligibleFxTurn);
+    assert.ok(fxDirective);
+    const resolved = resolveEffectiveConfig({ global: { immersiveMode: 'immersive' } });
+    const auto = resolveEffectiveConfig({ global: { immersiveMode: 'auto' } });
+    const status = resolveHudSchema({ bundle: 'scene' });
+    const disabled = { ...status, enabled: false, cueEnabled: true };
+    const resolvedHud = resolveEffectiveConfig({ global: { hudBundle: 'custom', immersiveMode: 'immersive' } });
+    const autoYielded = [false, true].map(cueEnabled => {
+        const hud = resolveEffectiveHud({
+            resolved: resolvedHud,
+            settings: { hudCustom: { modules: { scene: true, cad_cue: cueEnabled } } },
+            builtinEngine: { detected: true },
+        });
+        assert.equal(hud.autoYielded, true);
+        return [hud.schema, false, cueEnabled];
+    });
+    assert.equal(composeZoneA(resolved), composeZoneA(auto));
+
+    for (const [schema, hud, cue] of [
+        [null, false, false],
+        [disabled, false, false],
+        [status, true, false],
+        [{ ...status, cueEnabled: true }, true, true],
+        ...autoYielded,
+    ]) {
+        const baseState = formatCurrentSceneState(null, schema);
+        const baseline = composeZoneC(auto, { hudSchema: schema, hudStateBlock: baseState });
+        const zoneC = composeZoneC(resolved, {
+            hudSchema: schema,
+            hudStateBlock: formatCurrentSceneState(null, schema, { fxDirective }),
+            fxDirective,
+        });
+        assert.equal(zoneC.split('[Output Format]').length - 1, 1);
+        assert.equal(zoneC.split(fxDirective).length - 1, 1);
+        assert.doesNotMatch(zoneC, /::cadfx1\|[LK]\|/);
+        assert.ok(Array.from(zoneC).length - Array.from(baseline).length <= 360);
+        const output = zoneC.split('[Output Format]')[1];
+        assert.equal(output.includes('<hud>'), hud);
+        assert.equal(output.includes('<cad_cue>'), cue);
+        if (hud) {
+            assert.ok(output.indexOf(fxDirective) < output.indexOf('<hud>'));
+            for (const key of schema.keys) assert.ok(output.includes(key + ': ...'));
+        }
+        if (cue) {
+            assert.match(output, /Last: <cad_cue>.*A\|Move\|Subtext x3, W\|Event\|Subtext x1\)\.$/);
+            assert.ok(output.indexOf(fxDirective) < output.indexOf('<cad_cue>'));
+            if (hud) assert.ok(output.indexOf('</hud>\n2.') < output.indexOf('<cad_cue>'));
+        }
+        assert.equal(composeZoneC(resolved, {
+            hudSchema: schema,
+            hudStateBlock: baseState,
+            fxDirective: buildFxDirective({ ...eligibleFxTurn, allowThought: false }),
+        }), baseline);
+        assert.equal(buildHudZoneCReminder(schema, { fxDirective: '' }), buildHudZoneCReminder(schema));
+        assert.doesNotMatch(composeZoneC(resolved, { hudSchema: schema, fxDirective, isImpersonate: true }), /::cadfx1\|/);
+    }
+});
+
+test('C04/C05: cooldown follows surviving assistant history and unsafe turns cannot request T', () => {
+    const older = { mes: 'ร้อยแก้วเดิม' };
+    const replyWithBrokenFx = { mes: 'ร้อยแก้ว\r\n  ::cadfx1|broken', is_user: false };
+    const user = { mes: '::cadfx1|user', is_user: true };
+    const system = { mes: '::cadfx1|system', is_system: true };
+    const chat = [older, user, replyWithBrokenFx];
+    const choose = (genType, history) => buildFxDirective({
+        ...eligibleFxTurn, genType, chatForTurn: sliceChatForCurrentTurn(history, genType),
+    });
+    assert.equal(choose('normal', [...chat, user, system]), '');
+    assert.ok(choose('swipe', chat));
+    assert.ok(choose('regenerate', chat));
+    assert.ok(choose('normal', [older, user, system]));
+    assert.equal(choose('swipe', [replyWithBrokenFx, user, older]), '');
+    assert.equal(getFxTurnReason({ ...eligibleFxTurn, chatForTurn: null }), 'ok');
+    for (const genType of ['', 'quiet', 'impersonate', 'continue', 'greeting', 'background']) {
+        assert.equal(choose(genType, [older]), '');
+    }
+    for (const [overrides, reason] of [
+        [{ mode: 'auto' }, 'mode_inactive'],
+        [{ enabled: false }, 'mode_inactive'],
+        [{ singleChat: false }, 'chat_ineligible'],
+        [{ speaker: 'ริน' }, 'chat_ineligible'],
+        [{ speaker: 'ธาม|ริน' }, 'chat_ineligible'],
+        [{ lastUserMessage: ' ' }, 'chat_ineligible'],
+        [{ presetReady: false }, 'preset_unready'],
+        [{ hostSupported: false }, 'host_unready'],
+        [{ hasTurnOverride: true }, 'turn_override'],
+        [{ allowThought: false }, 'thought_disabled'],
+    ]) {
+        const turn = { ...eligibleFxTurn, ...overrides };
+        assert.equal(getFxTurnReason(turn), reason);
+        assert.equal(buildFxDirective(turn), '');
+    }
+});
+
+test('IS-07: uncertified runtime keeps Immersive on the Auto display and request path', async t => {
+    const raw = cases.auto.find(entry => entry.id === 'A01').raw;
+    const chat = [{ is_user: true, mes: 'ขึ้นรถกันไหม' }, { name: 'ธาม', mes: raw }];
+    const session = await bootCustomSession({ chat, immersiveMode: 'immersive' });
+    t.after(session.cleanup);
+
+    assert.equal(globalThis.Cadence.getFxCapability().supported, false);
+    const { mesText } = session.mountRow(1, raw);
+    session.eventSource.emit(session.eventTypes.MESSAGE_RENDERED, 1);
+    session.flushRaf();
+    assert.equal(mesText.querySelectorAll('.cad-imm').length, 2);
+
+    const history = [{ role: 'user', content: chat[0].mes }, { role: 'assistant', content: raw }];
+    const immersive = session.runPrompt(history);
+    session.stContext.extensionSettings.cadence.global.immersiveMode = 'auto';
+    assert.deepEqual(immersive, session.runPrompt(history));
+});
+
+const optionalThought = /::cadfx1\|T\|name\|unspoken thought::/;
+const promptText = messages => messages.map(message => message.content).join('\n');
+
+test('C04/C05: certified test runtime gates actual prompt events and recovers after edit or delete', async t => {
+    const user = { name: 'ริน', is_user: true, mes: 'ไปกันหรือยัง' };
+    const reply = { name: 'ธาม', mes: 'ธามมองตั๋วรถไฟ' };
+    const chat = [user, reply];
+    const session = await bootCustomSession({ chat, immersiveMode: 'immersive', certifiedHost: true });
+    t.after(session.cleanup);
+    const { eventSource, eventTypes, stContext, runPrompt } = session;
+    const history = () => chat.map(msg => ({ role: msg.is_user ? 'user' : 'assistant', content: msg.mes }));
+    const send = options => promptText(runPrompt(history(), options));
+
+    assert.equal(globalThis.Cadence.getFxCapability().supported, true);
+    assert.match(send(), optionalThought, 'normal baseline on the certified test host');
+    for (const genType of ['quiet', 'impersonate', 'continue']) {
+        assert.doesNotMatch(send({ genType }), optionalThought, genType);
+    }
+
+    stContext.extensionPrompts = { as_you_command: { value: 'ควบคุมฉากนี้' } };
+    assert.doesNotMatch(send(), optionalThought, 'active AYC');
+    delete stContext.extensionPrompts;
+    user.mes = '[Scene Cue: เสียงหวูดดังขึ้น]';
+    const sceneBreak = send();
+    assert.match(sceneBreak, /\[Scene Break Active\]/);
+    assert.doesNotMatch(sceneBreak, optionalThought);
+    user.mes = '.';
+    const dotContinue = send();
+    assert.match(dotContinue, /\[Continue Beat\]/);
+    assert.doesNotMatch(dotContinue, optionalThought);
+    user.mes = 'ไปกันหรือยัง';
+
+    stContext.generate = genType => {
+        assert.equal(genType, 'normal');
+        assert.doesNotMatch(send({ genType }), optionalThought, 'forced OOC retry');
+        assert.equal(globalThis.Cadence.lastTrace().reasoningReason, 'ooc_retry');
+    };
+    assert.equal(await globalThis.Cadence.cleanRetryOocRefusal(), true);
+    assert.match(send(), optionalThought, 'the retry override was consumed');
+
+    const prose = reply.mes;
+    const reserved = '\n::cadfx1|T|ธาม|อยากอยู่ต่อ::';
+    reply.mes = prose + reserved;
+    chat.push(reply);
+    assert.doesNotMatch(send(), optionalThought, 'latest assistant reply has an fx1 line');
+    reply.mes = prose;
+    eventSource.emit(eventTypes.MESSAGE_EDITED, 1);
+    assert.match(send(), optionalThought, 'editing out the line ends the cooldown');
+    reply.mes = prose + reserved;
+    assert.doesNotMatch(send(), optionalThought);
+    chat.pop();
+    eventSource.emit(eventTypes.MESSAGE_DELETED, 1);
+    assert.match(send(), optionalThought, 'deleting the reply ends the cooldown');
+
+    stContext.chatCompletionSettings = null;
+    stContext.oai_settings = null;
+    assert.equal(globalThis.Cadence.getPresetStatus().known, false);
+    assert.doesNotMatch(send(), optionalThought, 'unknown preset even if the hook receives sentinels');
+    assert.deepEqual(runPrompt(history(), { sentinels: false }), history());
+});
+
+test('C05: typed and untyped dry runs preserve the live turn state and sampling anchor', async t => {
+    const chat = [{ name: 'ริน', is_user: true, mes: 'ไปกันหรือยัง' }];
+    const session = await bootCustomSession({ chat, immersiveMode: 'immersive', certifiedHost: true });
+    t.after(session.cleanup);
+    const { eventSource, eventTypes, stContext, runPrompt } = session;
+    const history = [{ role: 'user', content: chat[0].mes }];
+    const saves = [];
+    for (const method of ['saveChat', 'saveMetadata', 'saveSettings', 'saveSettingsDebounced']) {
+        stContext[method] = () => saves.push(method);
+    }
+    const snapshot = () => structuredClone({
+        trace: globalThis.Cadence.lastTrace(),
+        pacer: globalThis.Cadence.getPacerStatus(),
+        antiRut: globalThis.Cadence.getAntiRutStatus(),
+        adaptive: globalThis.Cadence.getAdaptiveReasoningStatus(),
+        chat,
+        metadata: stContext.chatMetadata,
+        settings: stContext.extensionSettings,
+        saves,
+    });
+    const live = runPrompt(history, { finish: false });
+    assert.match(promptText(live), optionalThought);
+    const baseline = snapshot();
+    const sample = messages => {
+        const data = { messages, model: 'gemini-2.5-pro', temperature: 0.01 };
+        eventSource.emit(eventTypes.CHAT_COMPLETION_SETTINGS_READY, data);
+        return data.temperature;
+    };
+
+    const typed = runPrompt(history, { dryRun: true, type: 'normal' });
+    assert.deepEqual(typed, live, 'typed dry run includes the same FX prompt');
+    assert.deepEqual(snapshot(), baseline);
+    const otherHistory = [
+        { role: 'system', content: 'Unrelated dry-run prefix' },
+        { role: 'system', content: SENTINEL_A },
+        ...history,
+        { role: 'system', content: SENTINEL_C },
+    ];
+    for (const type of ['normal', undefined]) {
+        const dry = runPrompt(otherHistory, { dryRun: true, type, sentinels: false });
+        if (type) assert.match(promptText(dry), optionalThought);
+        else assert.doesNotMatch(promptText(dry), optionalThought);
+        assert.notEqual(makePromptAnchor(dry), makePromptAnchor(live));
+        assert.equal(sample(dry), 0.01, 'the dry run cannot set a sampling anchor');
+        assert.deepEqual(snapshot(), baseline);
+    }
+    assert.notEqual(sample(live), 0.01, 'the original live anchor still applies');
+    eventSource.emit(eventTypes.GENERATION_ENDED);
+});
+
+function mountRhythmTab(doc) {
+    // The minimal DOM does not parse HTML. Mount the overlay shell and retain
+    // the rendered body so assertions inspect the actual Rhythm markup.
+    const overlay = doc.createElement('div');
+    overlay.id = 'cad_overlay';
+    const body = doc.createElement('main');
+    body.id = 'cad_ov_body';
+    Object.defineProperty(body, 'innerHTML', { writable: true, value: '' });
+    const preview = doc.createElement('button');
+    preview.id = 'cad_toggle_preview_btn';
+    body.append(preview);
+    overlay.append(body);
+    doc.body.append(overlay);
+    return { body, preview };
+}
+
+function immersiveModeCard(body) {
+    const card = body.innerHTML.split('for="cad_ov_immersiveMode"')[1];
+    assert.ok(card, 'Rhythm rendered the Immersive setting');
+    return card.split('<div class="cad-card cad-toggle-card">')[0];
+}
+
+test('C07: Rhythm shows Auto and preset export even when the chat is ineligible', async t => {
+    const chat = [{ name: 'ธาม', mes: 'สวัสดี' }];
+    const session = await bootCustomSession({ chat, immersiveMode: 'immersive' });
+    t.after(session.cleanup);
+    const { body } = mountRhythmTab(session.doc);
+    const { stContext } = session;
+    const preset = stContext.chatCompletionSettings;
+    const currentScripts = preset.extensions.regex_scripts;
+    for (const groupId of [undefined, 'group-1']) {
+        stContext.groupId = groupId;
+        preset.preset_settings_openai = 'Cadence v0.4';
+        preset.extensions.regex_scripts = currentScripts.filter(script => !script.id.startsWith('cadence-fx1-'));
+        globalThis.Cadence.open();
+        const outdated = immersiveModeCard(body);
+        assert.match(outdated, /ใช้จริง: อัตโนมัติ/);
+        assert.match(outdated, /พรีเซตนี้ยังซ่อนรายละเอียดเสริมไม่ได้/);
+        assert.match(outdated, /id="cad_fx_export_preset"/);
+
+        preset.preset_settings_openai = 'Cadence v0.5';
+        preset.extensions.regex_scripts = currentScripts;
+        globalThis.Cadence.open();
+        const unverified = immersiveModeCard(body);
+        assert.match(unverified, /ใช้จริง: อัตโนมัติ/);
+        assert.match(unverified, /โฮสต์นี้ยังไม่มีผลยืนยันการซ่อนระหว่างสตรีม/);
+        assert.doesNotMatch(unverified, /id="cad_fx_export_preset"/);
+        assert.equal(stContext.extensionSettings.cadence.global.immersiveMode, 'immersive');
+    }
+});
+
+test('C07: Rhythm preview and runtime use the same cue order on actual HUD Auto-Yield', async t => {
+    const chat = [{ name: 'ริน', is_user: true, mes: 'ไปกันหรือยัง' }];
+    const session = await bootCustomSession({
+        chat, immersiveMode: 'immersive', certifiedHost: true, hudBundle: 'custom',
+    });
+    t.after(session.cleanup);
+    const { body, preview } = mountRhythmTab(session.doc);
+    const { stContext } = session;
+    stContext.characters[0].description = 'TavernHelper';
+    const modules = stContext.extensionSettings.cadence.hudCustom.modules;
+    modules.scene = true;
+    globalThis.Cadence.open();
+    assert.match(immersiveModeCard(body), /ใช้จริง: เพิ่มลูกเล่น/);
+    preview.click();
+    try {
+        for (const cueEnabled of [false, true]) {
+            modules.cad_cue = cueEnabled;
+            globalThis.Cadence.open();
+            const schema = globalThis.Cadence.getHudSchema();
+            assert.deepEqual(schema.keys, []);
+            assert.equal(schema.cueEnabled, cueEnabled);
+            const messages = session.runPrompt([{ role: 'user', content: chat[0].mes }]);
+            const runtime = messages.at(-1).content;
+            const previewHtml = body.innerHTML.split('Zone C — Dynamic Tail')[1];
+            assert.ok(previewHtml, 'Rhythm renders Zone C preview');
+            for (const output of [runtime, previewHtml]) {
+                assert.match(output, optionalThought);
+                assert.doesNotMatch(output, /<hud>|&lt;hud&gt;|::cadfx1\|[LK]\|/);
+                const cueIndex = output.indexOf(output.includes('Last: <cad_cue>') ? 'Last: <cad_cue>' : 'Last: &lt;cad_cue&gt;');
+                assert.equal(cueIndex >= 0, cueEnabled);
+                if (cueEnabled) assert.ok(cueIndex > output.search(optionalThought));
+            }
+        }
+        stContext.groupId = 'group-1';
+        globalThis.Cadence.open();
+        assert.match(immersiveModeCard(body), /ใช้จริง: ปิด/);
+        assert.doesNotMatch(body.innerHTML.split('Zone C — Dynamic Tail')[1], optionalThought);
+    } finally {
+        preview.click();
+    }
+});
+
+test('C06: measure optional T overhead with 24 simulated replies and no model calls', t => {
+    const samples = [
+        ['ธามเลื่อนตั๋วมาข้างแก้ว\n::cadfx1|T|ธาม|อยากให้รินอยู่ต่อ::', true],
+        ['ฝนตกหนักขึ้น', false],
+        ['ประตูกำลังจะปิด\n::cadfx1|T|ธาม|ยังไม่จบ', false],
+        ['ธามก้าวขึ้นรถไฟ', false],
+    ];
+    const totals = { allowed: 0, produced: 0, malformed: 0, inputCodePoints: 0, outputCodePoints: 0 };
+    const context = { speaker: 'ธาม', player: 'ริน', allowThought: true };
+    let chatForTurn = [];
+    for (let i = 0; i < 24; i++) {
+        const [raw, valid] = samples[i % samples.length];
+        const directive = buildFxDirective({ ...eligibleFxTurn, chatForTurn });
+        const stripped = stripFxLines(raw);
+        const produced = raw !== stripped;
+        const accepted = parseImmersive(raw, context).items.some(item => item.source === 'fx1');
+        assert.equal(accepted, valid);
+        assert.ok(!produced || directive);
+        if (directive) {
+            totals.allowed++;
+            totals.inputCodePoints += Array.from(buildHudZoneCReminder(null, { fxDirective: directive })).length;
+        }
+        if (produced) {
+            totals.produced++;
+            totals.outputCodePoints += Array.from(raw).length - Array.from(stripped).length;
+            if (!accepted) totals.malformed++;
+        }
+        chatForTurn = [...chatForTurn, { mes: raw }];
+    }
+    assert.equal(totals.allowed, 12);
+    assert.equal(totals.produced, 12);
+    assert.equal(totals.malformed, 6);
+    assert.ok(totals.inputCodePoints / totals.allowed <= 360);
+    t.diagnostic(JSON.stringify(totals));
+});

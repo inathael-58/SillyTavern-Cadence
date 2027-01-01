@@ -586,6 +586,36 @@ export function analyzeFxMaskTargets(rawText, { streaming = false } = {}) {
     };
 }
 
+const FX_TURN_TYPES = new Set(['normal', 'swipe', 'regenerate']);
+const FX_DIRECTIVE = 'Keep letters/tickets in prose. Thai paragraph forms: ในจดหมายเขียนว่า "…" or บนตั๋วรถไฟเขียนว่า "…". Only if meaningful, add one optional line just after prose (exact replying name, never player, story language, ≤120 chars, no markup, pipes in fields or essential facts): ::cadfx1|T|name|unspoken thought::';
+
+export function getFxTurnReason({
+    enabled, mode, singleChat, speaker, player, lastUserMessage, presetReady, hostSupported,
+    genType, hasTurnOverride, allowThought, chatForTurn = [],
+} = {}) {
+    if (!enabled || mode !== 'immersive') return 'mode_inactive';
+    const replyingName = getSpeaker({ speaker, player, allowThought: true });
+    if (!singleChat || !replyingName || replyingName.includes('|') || !lastUserMessage?.trim()) {
+        return 'chat_ineligible';
+    }
+    if (!presetReady) return 'preset_unready';
+    if (!hostSupported) return 'host_unready';
+    if (!FX_TURN_TYPES.has(genType)) return 'generation_ineligible';
+    if (hasTurnOverride) return 'turn_override';
+    const history = Array.isArray(chatForTurn) ? chatForTurn : [];
+    const previousReply = history.findLast(message => message && !message.is_user && !message.is_system
+        && (!message.role || message.role === 'assistant'));
+    if (typeof previousReply?.mes === 'string' && previousReply.mes.split(/\r?\n/).some(line => RESERVED_LINE.test(line))) {
+        return 'previous_fx';
+    }
+    if (allowThought !== true) return 'thought_disabled';
+    return 'ok';
+}
+
+export function buildFxDirective(turn) {
+    return getFxTurnReason(turn) === 'ok' ? FX_DIRECTIVE : '';
+}
+
 export const DEFAULT_FX_HOST_CERTIFICATION = Object.freeze({
     'st-dom': false,
     'tauri-managed': false,

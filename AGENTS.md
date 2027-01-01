@@ -76,6 +76,10 @@ Companion preset engine (Type A: Universal `Cadence v0.5.json` sentinels + 6 emb
 - Keep `#cad_overlay` and `#cad_hud` z-index (`10035`) below Quick Dock.
 - Never use `window.confirm()`, `window.prompt()`, or native `<dialog>`.
 
+## Immersive development
+
+- IS-07 (development branch): `immersiveMode: 'immersive'` opts in to optional fx1 thoughts. Preview and generation share the turn gate. `buildHudZoneCReminder()` owns output order and keeps the original reminder when fx1 is paused. Keep all host certification entries false until live-host F06–F11 pass. Untyped dry-run events omit the directive because the hook cannot distinguish quiet generation from a normal turn.
+
 ## Latest changes (newest first)
 
 - 2026-12-30 Tune base Gemini, Thinking Hygiene, Trope Radar, and Deep Scene Craft for character-driven conviction and pushback. Reinforce the Zone C anti-clinical guard (#80) (0.5.29).

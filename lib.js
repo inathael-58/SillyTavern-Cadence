@@ -317,7 +317,7 @@ export const TOGGLE_DEFS = Object.freeze([
     {
         key: 'immersiveMode',
         label: 'ฉากโต้ตอบ',
-        hint: 'พับเสียงในใจ จดหมาย และตั๋วจากข้อความที่มีอยู่แล้วโดยไม่เปลี่ยนพรอมต์',
+        hint: 'พับเสียงในใจ จดหมาย และตั๋วจากข้อความ หรือให้บอทเสริมเสียงในใจบางเทิร์น',
         options: [
             {
                 value: 'off',
@@ -328,6 +328,11 @@ export const TOGGLE_DEFS = Object.freeze([
                 value: 'auto',
                 label: 'อัตโนมัติ',
                 desc: 'พับเฉพาะข้อความที่มีอยู่แล้วหลังบอทตอบจบ ไม่เพิ่มโทเค็น ระหว่างพิมพ์อาจเห็นต้นฉบับ',
+            },
+            {
+                value: 'immersive',
+                label: 'เพิ่มลูกเล่น',
+                desc: 'ให้บอทเลือกเสริมเสียงในใจบางเทิร์น ใช้โทเค็นคำสั่งและคำตอบเพิ่ม ไม่มีการเรียก AI รอบพิเศษ',
             },
         ],
     },
@@ -1132,6 +1137,7 @@ export function composeZoneC(
         beatMode = 'auto',
         hudStateBlock = '',
         hudSchema = null,
+        fxDirective = '',
         extraBlocks = [],
         thinkingHygiene = false,
         applyAntiClinicalGuard = false,
@@ -1211,7 +1217,7 @@ export function composeZoneC(
         if (clean) blocks.push(clean);
     }
 
-    const hudReminder = buildHudZoneCReminder(hudSchema);
+    const hudReminder = buildHudZoneCReminder(hudSchema, { fxDirective });
     if (hudReminder) blocks.push(hudReminder);
 
     return blocks.filter(Boolean).join('\n\n');
