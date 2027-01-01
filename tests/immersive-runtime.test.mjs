@@ -1321,6 +1321,12 @@ test('F06: masks every character prefix of B01/B02/B03/B05/B06, recovers ::caden
         const fresh = buildDomFromRawWithBr(ht.doc, prefix, { splitFxSpans: true });
         mt.replaceChildren(...fresh.childNodes);
         registeredParticipant.prepareContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+        const visBeforeEvent = visibleTextIgnoringMasked(mt);
+        assert.ok(!visBeforeEvent.includes('::cadfx1|'), `tauri prepareContent leaked ::cadfx1| at len=${len}`);
+        const lastLine = prefix.split(/\r?\n/).at(-1);
+        if (/^[ \t]{0,3}:(?::(?:c(?:a(?:d(?:f(?:x(?:1)?)?)?)?)?)?)?$/.test(lastLine)) {
+            assert.equal(visBeforeEvent.includes(lastLine.trim()), false, `tauri prepareContent leaked partial prefix at len=${len}`);
+        }
         ht.eventSource.emit(ht.eventTypes.STREAM_TOKEN_RECEIVED, prefix);
         assert.ok(!visibleTextIgnoringMasked(mt).includes('::cadfx1|'), `tauri stream leaked at len=${len}`);
     }
@@ -1329,6 +1335,81 @@ test('F06: masks every character prefix of B01/B02/B03/B05/B06, recovers ::caden
     ht.flushRaf(4);
     assert.ok(!visibleTextIgnoringMasked(mt).includes('::cadfx1|'));
     assert.equal(ht.stContext.chat[1].mes, b01);
+
+    // 4. PR #87 blocking race: prepareContent fires BEFORE STREAM_TOKEN_RECEIVED with empty/stale liveStreamRaw and chat[1].mes
+    ht.eventSource.emit(ht.eventTypes.GENERATION_STARTED, 'normal', {}, false);
+    for (const raceCase of [
+        { name: 'first token colon', staleRaw: '', domRaw: ':' },
+        { name: 'first token ::cad', staleRaw: '', domRaw: '::cad' },
+        { name: 'boundary into :', staleRaw: 'เขาหยุด\n', domRaw: 'เขาหยุด\n:' },
+        { name: 'boundary into full fx1', staleRaw: 'เขาหยุด\n', domRaw: 'เขาหยุด\n::cadfx1|T|ธาม|ลับ::' },
+    ]) {
+        ht.stContext.chat[1].mes = raceCase.staleRaw;
+        if (raceCase.staleRaw) ht.eventSource.emit(ht.eventTypes.STREAM_TOKEN_RECEIVED, raceCase.staleRaw);
+        const freshRace = buildDomFromRawWithBr(ht.doc, raceCase.domRaw, { splitFxSpans: true });
+        mt.replaceChildren(...freshRace.childNodes);
+        registeredParticipant.prepareContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+        const visRace = visibleTextIgnoringMasked(mt);
+        assert.ok(!visRace.includes('::cadfx1|'), `race ${raceCase.name} leaked ::cadfx1|`);
+        const tail = raceCase.domRaw.split(/\r?\n/).at(-1);
+        assert.ok(!visRace.includes(tail), `race ${raceCase.name} leaked "${tail}" before STREAM_TOKEN_RECEIVED`);
+    }
+    ht.eventSource.emit(ht.eventTypes.GENERATION_ENDED);
+
+    // 5. Empty rawText mutation inside an already-masked <p> (::cad -> ::cadence) recovers immediately
+    const mutEl = h.doc.createElement('div');
+    mutEl.className = 'mes_text';
+    const mutP = h.doc.createElement('p');
+    const mutText = h.doc.createTextNode('::cad');
+    mutP.append(mutText);
+    mutEl.append(mutP);
+    h.chatEl.append(mutEl);
+    assert.equal(maskFxInElement(mutEl, { streaming: true, rawText: '' }), true);
+    assert.equal(mutP.classList.contains('cad-fx-masked'), true);
+    mutText.nodeValue = '::cadence';
+    assert.equal(maskFxInElement(mutEl, { streaming: true, rawText: '' }), false);
+    assert.equal(mutP.classList.contains('cad-fx-masked'), false, 'non-matching ::cadence inside previously masked <p> must reappear');
+    mutEl.remove();
+
+    // 6. Two consecutive trailing ::cadfx1| lines in one <p> leave no dangling <br> or \n
+    const brConsec = buildDomFromRawWithBr(h.doc, 'เขาหันมอง\n::cadfx1|T|ธาม|หนึ่ง::\n::cadfx1|T|ธาม|สอง::');
+    h.chatEl.append(brConsec);
+    assert.equal(maskFxInElement(brConsec, { streaming: false }), true);
+    assert.equal(visibleTextIgnoringMasked(brConsec), 'เขาหันมอง');
+    brConsec.remove();
+
+    const nlConsec = h.doc.createElement('div');
+    nlConsec.className = 'mes_text';
+    const nlP = h.doc.createElement('p');
+    nlP.append(h.doc.createTextNode('เขาหันมอง\n::cadfx1|T|ธาม|หนึ่ง::\n::cadfx1|T|ธาม|สอง::'));
+    nlConsec.append(nlP);
+    h.chatEl.append(nlConsec);
+    assert.equal(maskFxInElement(nlConsec, { streaming: false }), true);
+    assert.equal(visibleTextIgnoringMasked(nlConsec), 'เขาหันมอง');
+    nlConsec.remove();
+
+    // 7. Recycled .mes_text node reused for a user/system row clears stale cad-fx-masked state
+    const recycleRow = ht.doc.createElement('div');
+    recycleRow.className = 'mes';
+    recycleRow.setAttribute('mesid', '2');
+    const recycleMt = buildDomFromRawWithBr(ht.doc, '::cadfx1|T|ธาม|ลับ::');
+    recycleMt.className = 'mes_text';
+    recycleRow.append(recycleMt);
+    ht.chatEl.append(recycleRow);
+    ht.stContext.chat[2] = { name: 'ธาม', role: 'assistant', mes: '::cadfx1|T|ธาม|ลับ::', swipe_id: 0 };
+    registeredParticipant.prepareContent({ content: recycleMt, mesid: 2, isUser: false, isSystem: false });
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), true);
+    // Reuse DOM node for a system message (and user row via maskChatNow)
+    ht.stContext.chat[2] = { name: 'System', is_system: true, mes: '::cadfx1|T|ธาม|ตัวอย่าง::' };
+    registeredParticipant.prepareContent({ content: recycleMt, mesid: 2, isUser: false, isSystem: true });
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), false, 'recycled system row must clear stale cad-fx-masked');
+    ht.stContext.chat[2] = { name: 'ธาม', role: 'assistant', mes: '::cadfx1|T|ธาม|ลับ::', swipe_id: 0 };
+    registeredParticipant.prepareContent({ content: recycleMt, mesid: 2, isUser: false, isSystem: false });
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), true);
+    ht.stContext.chat[2] = { name: 'ริน', is_user: true, mes: '::cadfx1|T|ธาม|ผู้ใช้::' };
+    recycleRow.setAttribute('is_system', 'true');
+    globalThis.Cadence.maskChatNow();
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), false, 'recycled user/system row via maskChatNow must clear stale cad-fx-masked');
 });
 
 test('F10: Auto -> ต้นฉบับ -> Off -> Standby -> Edit keeps reserved fx1 line hidden and raw chat[i].mes exact', async t => {

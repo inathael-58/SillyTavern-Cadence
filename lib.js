@@ -1472,7 +1472,7 @@ export function extractCadencePresetVersion(presetName) {
 function parseSlashRegexSpec(value) {
     const m = String(value ?? '').match(/^\/([\s\S]*)\/([a-z]*)$/);
     if (!m) return null;
-    const flags = [...new Set(m[2].split(''))].sort().join('');
+    const flags = m[2].split('').sort().join('');
     return { pattern: m[1], flags };
 }
 

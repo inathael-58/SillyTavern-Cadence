@@ -1378,9 +1378,9 @@ function maskHudElementSync(el, { streaming = false, rawText = '', bareHudKeys =
         || row?.getAttribute?.('is_system') === 'true',
     );
     const isEditing = typeof isMessageElementEditing === 'function' && isMessageElementEditing(row, target);
-    if (isEditing) {
+    if (isEditing || isNonAssistant) {
         if (typeof clearFxMasks === 'function') clearFxMasks(target);
-    } else if (!isNonAssistant && typeof maskFxInElement === 'function') {
+    } else if (typeof maskFxInElement === 'function') {
         maskFxInElement(target, { streaming, rawText });
     }
     maskHudInElement(target, { streaming, rawText, bareHudKeys: isNonAssistant ? null : bareHudKeys });
@@ -1471,15 +1471,22 @@ function ensureChatSurfaceParticipant() {
             const prevMasking = isMaskingDom;
             isMaskingDom = true;
             try {
-                const chatLen = ctx().chat?.length || 0;
+                const chatArr = ctx().chat;
+                const chatLen = Array.isArray(chatArr) ? chatArr.length : 0;
+                const idNum = payload?.mesid != null && payload.mesid !== '' ? Number(payload.mesid) : NaN;
                 const isActiveStream = Boolean(
                     typeof isGenerating === 'boolean' && isGenerating
-                    && typeof liveStreamRaw === 'string' && liveStreamRaw
-                    && (payload?.mesid == null || Number(payload.mesid) >= Math.max(0, chatLen - 1)),
+                    && (payload?.mesid == null || (Number.isFinite(idNum) && idNum >= Math.max(0, chatLen - 1))),
                 );
+                const optRaw = typeof opts?.rawText === 'string' ? opts.rawText : '';
+                const chatRaw = Number.isFinite(idNum) && typeof chatArr?.[idNum]?.mes === 'string' ? chatArr[idNum].mes : '';
+                const streamRaw = isActiveStream && typeof liveStreamRaw === 'string' ? liveStreamRaw : '';
+                let rawText = optRaw;
+                if (chatRaw.length > rawText.length) rawText = chatRaw;
+                if (streamRaw.length > rawText.length) rawText = streamRaw;
                 maskHudElementSync(content, {
                     streaming: isActiveStream,
-                    rawText: isActiveStream ? liveStreamRaw : (opts?.rawText || ''),
+                    rawText,
                     mesid: payload?.mesid,
                     bareHudKeys: payload?.isSystem ? null : getActiveBareHudKeys(),
                     isNonAssistant: Boolean(payload?.isUser || payload?.isSystem),

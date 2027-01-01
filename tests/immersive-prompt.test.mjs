@@ -1077,6 +1077,10 @@ test('F07: inspectFxPresetCapability and inspectCadencePresetUpdate strictly val
     badFlags.extensions.regex_scripts[1].findRegex = FX1_STRIP_FIND_REGEX.replace('/gm', '/gmi');
     assert.equal(check(badFlags, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_regex_modified');
 
+    const dupFlags = buildProviderPreset('core');
+    dupFlags.extensions.regex_scripts[1].findRegex = FX1_STRIP_FIND_REGEX.replace('/gm', '/ggm');
+    assert.equal(check(dupFlags, { presetName: 'Cadence v0.5' }).cap.reason, 'fx_script_regex_modified');
+
     // Modified replaceString, runOnEdit, minDepth, substituteRegex, trimStrings
     const invalidMutators = [
         p => { p.extensions.regex_scripts[0].replaceString = 'x'; },

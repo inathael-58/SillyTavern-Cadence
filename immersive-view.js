@@ -768,19 +768,19 @@ export function maskFxInElement(mesTextEl, { streaming = false, rawText = '' } =
     const streamFlag = Boolean(streaming);
     const rawKey = String(rawText ?? '');
     const saved = fxMasks.get(mesTextEl);
-    if (saved && saved.streaming === streamFlag && saved.rawText === rawKey) {
+    if (!streamFlag && rawKey && saved && !saved.streaming && saved.rawText === rawKey) {
         const elementsValid = [...saved.elements].every(el => el.isConnected && el.classList?.contains('cad-fx-masked'));
         const textEditsValid = elementsValid
             && [...saved.textEdits].every(([node, rec]) => node.isConnected && node.nodeValue === rec.masked);
         if (textEditsValid) {
-            const visibleCheck = collectFxLinesWithMatches(mesTextEl, { streaming: streamFlag, skipFxMasked: true });
+            const visibleCheck = collectFxLinesWithMatches(mesTextEl, { streaming: false, skipFxMasked: true });
             if (!visibleCheck.hasMatch) return true;
         }
     }
 
     clearFxMasks(mesTextEl);
-    if (rawKey) {
-        const plan = analyzeFxMaskTargets(rawKey, { streaming: streamFlag });
+    if (!streamFlag && rawKey) {
+        const plan = analyzeFxMaskTargets(rawKey, { streaming: false });
         if (!plan.hasAny) return false;
     }
 
@@ -834,11 +834,13 @@ export function maskFxInElement(mesTextEl, { streaming = false, rawText = '' } =
             } else if (entry.line.brAfter) {
                 hideElement(entry.line.brAfter);
             } else {
-                const prev = i > 0 ? entries[i - 1] : null;
-                if (prev && prev.line.trailingBreak && !prev.matched) {
+                let runStart = i;
+                while (runStart > 0 && entries[runStart - 1].matched) runStart--;
+                const prev = runStart > 0 ? entries[runStart - 1] : null;
+                if (prev && prev.line.trailingBreak) {
                     addSlice(prev.line.trailingBreak.node, prev.line.trailingBreak.start, prev.line.trailingBreak.end);
-                } else if (entry.line.brBefore) {
-                    hideElement(entry.line.brBefore);
+                } else if (entries[runStart].line.brBefore) {
+                    hideElement(entries[runStart].line.brBefore);
                 }
             }
         }
