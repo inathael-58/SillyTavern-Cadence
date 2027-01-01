@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
     sanitizeSettings,
+    composeZoneA,
+    composeZoneC,
+    resolveEffectiveConfig,
+    sliceChatForCurrentTurn,
     applyCadenceToPromptMessages,
     inspectFxPresetCapability,
     inspectCadencePresetUpdate,
@@ -13,7 +17,7 @@ import { SENTINEL_A, SENTINEL_C, buildProviderPreset, buildFreshSwipeDirective }
 import { evaluateAntiRut } from '../antirut.js';
 import { evaluateAutoPacer } from '../pacer.js';
 import { detectIntimacySignal } from '../intimacy-detector.js';
-import { extractHudRaw, foldChatHudState, extractLatestSceneCues, resolveHudSchema } from '../hud.js';
+import { extractHudRaw, foldChatHudState, extractLatestSceneCues, resolveHudSchema, buildHudZoneCReminder, formatCurrentSceneState } from '../hud.js';
 import {
     FX1_HIDE_DISPLAY_REGEX_ID,
     FX1_STRIP_PROMPT_REGEX_ID,
@@ -21,6 +25,9 @@ import {
     FX1_PRESET_REGEX_SCRIPTS,
     stripFxLines,
     stripFxFromPromptMessages,
+    buildFxDirective,
+    parseImmersive,
+    getFxTurnReason,
 } from '../immersive.js';
 
 const cases = JSON.parse(readFileSync(new URL('../docs/immersive/cases.json', import.meta.url), 'utf8'));
@@ -1327,3 +1334,154 @@ test('F12: B25 (17B) and B26 (ประตูทิศเหนือ) stay once
     }
 });
 
+
+const eligibleFxTurn = {
+    enabled: true,
+    mode: 'immersive',
+    singleChat: true,
+    speaker: 'ธาม',
+    player: 'ริน',
+    lastUserMessage: 'นายจองที่นั่งข้างฉันไว้เหรอ',
+    presetReady: true,
+    hostSupported: true,
+    genType: 'normal',
+    allowThought: true,
+};
+
+test('C03/C07: optional T shares one Zone C output contract with active HUD and Cue within budget', () => {
+    const fxDirective = buildFxDirective(eligibleFxTurn);
+    assert.ok(fxDirective);
+    const resolved = resolveEffectiveConfig({ global: { immersiveMode: 'immersive' } });
+    const auto = resolveEffectiveConfig({ global: { immersiveMode: 'auto' } });
+    const status = resolveHudSchema({ bundle: 'scene' });
+    const disabled = { ...status, enabled: false, cueEnabled: true };
+    assert.equal(composeZoneA(resolved), composeZoneA(auto));
+
+    for (const [schema, hud, cue] of [
+        [null, false, false],
+        [disabled, false, false],
+        [status, true, false],
+        [{ ...status, cueEnabled: true }, true, true],
+        [{ ...status, keys: [], cueEnabled: true }, false, true],
+        [{ ...status, keys: [], cueEnabled: false }, false, false],
+    ]) {
+        const baseState = formatCurrentSceneState(null, schema);
+        const baseline = composeZoneC(auto, { hudSchema: schema, hudStateBlock: baseState });
+        const zoneC = composeZoneC(resolved, {
+            hudSchema: schema,
+            hudStateBlock: formatCurrentSceneState(null, schema, { fxDirective }),
+            fxDirective,
+        });
+        assert.equal(zoneC.split('[Output Format]').length - 1, 1);
+        assert.equal(zoneC.split(fxDirective).length - 1, 1);
+        assert.ok(Array.from(zoneC).length - Array.from(baseline).length <= 360);
+        const output = zoneC.split('[Output Format]')[1];
+        assert.equal(output.includes('<hud>'), hud);
+        assert.equal(output.includes('<cad_cue>'), cue);
+        if (hud) {
+            assert.ok(output.indexOf(fxDirective) < output.indexOf('<hud>'));
+            for (const key of schema.keys) assert.ok(output.includes(key + ': ...'));
+        }
+        if (cue) {
+            assert.match(output, /Last: <cad_cue>.*A\|Move\|Subtext x3, W\|Event\|Subtext x1\)\.$/);
+            assert.ok(output.indexOf(fxDirective) < output.indexOf('<cad_cue>'));
+            if (hud) assert.ok(output.indexOf('</hud>\n2.') < output.indexOf('<cad_cue>'));
+        }
+        assert.equal(composeZoneC(resolved, {
+            hudSchema: schema,
+            hudStateBlock: baseState,
+            fxDirective: buildFxDirective({ ...eligibleFxTurn, allowThought: false }),
+        }), baseline);
+        assert.equal(buildHudZoneCReminder(schema, { fxDirective: '' }), buildHudZoneCReminder(schema));
+        assert.doesNotMatch(composeZoneC(resolved, { hudSchema: schema, fxDirective, isImpersonate: true }), /::cadfx1\|/);
+    }
+});
+
+test('C04/C05: cooldown follows surviving assistant history and unsafe turns cannot request T', () => {
+    const older = { mes: 'ร้อยแก้วเดิม' };
+    const replyWithBrokenFx = { mes: 'ร้อยแก้ว\r\n  ::cadfx1|broken', is_user: false };
+    const user = { mes: '::cadfx1|user', is_user: true };
+    const system = { mes: '::cadfx1|system', is_system: true };
+    const chat = [older, user, replyWithBrokenFx];
+    const choose = (genType, history) => buildFxDirective({
+        ...eligibleFxTurn, genType, chatForTurn: sliceChatForCurrentTurn(history, genType),
+    });
+    assert.equal(choose('normal', [...chat, user, system]), '');
+    assert.ok(choose('swipe', chat));
+    assert.ok(choose('regenerate', chat));
+    assert.ok(choose('normal', [older, user, system]));
+    assert.equal(choose('swipe', [replyWithBrokenFx, user, older]), '');
+    for (const genType of ['', 'quiet', 'impersonate', 'continue', 'greeting', 'background']) {
+        assert.equal(choose(genType, [older]), '');
+    }
+    for (const [overrides, reason] of [
+        [{ mode: 'auto' }, 'mode_inactive'],
+        [{ enabled: false }, 'mode_inactive'],
+        [{ singleChat: false }, 'chat_ineligible'],
+        [{ speaker: 'ริน' }, 'chat_ineligible'],
+        [{ speaker: 'ธาม|ริน' }, 'chat_ineligible'],
+        [{ lastUserMessage: ' ' }, 'chat_ineligible'],
+        [{ presetReady: false }, 'preset_unready'],
+        [{ hostSupported: false }, 'host_unready'],
+        [{ hasTurnOverride: true }, 'turn_override'],
+        [{ allowThought: false }, 'thought_disabled'],
+    ]) {
+        const turn = { ...eligibleFxTurn, ...overrides };
+        assert.equal(getFxTurnReason(turn), reason);
+        assert.equal(buildFxDirective(turn), '');
+    }
+});
+
+test('IS-07: uncertified runtime keeps Immersive on the Auto display and request path', async t => {
+    const raw = cases.auto.find(entry => entry.id === 'A01').raw;
+    const chat = [{ is_user: true, mes: 'ขึ้นรถกันไหม' }, { name: 'ธาม', mes: raw }];
+    const session = await bootCustomSession({ chat, immersiveMode: 'immersive' });
+    t.after(session.cleanup);
+
+    assert.equal(globalThis.Cadence.getFxCapability().supported, false);
+    const { mesText } = session.mountRow(1, raw);
+    session.eventSource.emit(session.eventTypes.MESSAGE_RENDERED, 1);
+    session.flushRaf();
+    assert.equal(mesText.querySelectorAll('.cad-imm').length, 2);
+
+    const history = [{ role: 'user', content: chat[0].mes }, { role: 'assistant', content: raw }];
+    const immersive = session.runPrompt(history);
+    session.stContext.extensionSettings.cadence.global.immersiveMode = 'auto';
+    assert.deepEqual(immersive, session.runPrompt(history));
+});
+
+test('C06: measure optional T overhead with 24 simulated replies and no model calls', t => {
+    const samples = [
+        ['ธามเลื่อนตั๋วมาข้างแก้ว\n::cadfx1|T|ธาม|อยากให้รินอยู่ต่อ::', true],
+        ['ฝนตกหนักขึ้น', false],
+        ['ประตูกำลังจะปิด\n::cadfx1|T|ธาม|ยังไม่จบ', false],
+        ['ธามก้าวขึ้นรถไฟ', false],
+    ];
+    const totals = { allowed: 0, produced: 0, malformed: 0, inputCodePoints: 0, outputCodePoints: 0 };
+    const context = { speaker: 'ธาม', player: 'ริน', allowThought: true };
+    let chatForTurn = [];
+    for (let i = 0; i < 24; i++) {
+        const [raw, valid] = samples[i % samples.length];
+        const directive = buildFxDirective({ ...eligibleFxTurn, chatForTurn });
+        const stripped = stripFxLines(raw);
+        const produced = raw !== stripped;
+        const accepted = parseImmersive(raw, context).items.some(item => item.source === 'fx1');
+        assert.equal(accepted, valid);
+        assert.ok(!produced || directive);
+        if (directive) {
+            totals.allowed++;
+            totals.inputCodePoints += Array.from(buildHudZoneCReminder(null, { fxDirective: directive })).length;
+        }
+        if (produced) {
+            totals.produced++;
+            totals.outputCodePoints += Array.from(raw).length - Array.from(stripped).length;
+            if (!accepted) totals.malformed++;
+        }
+        chatForTurn = [...chatForTurn, { mes: raw }];
+    }
+    assert.equal(totals.allowed, 12);
+    assert.equal(totals.produced, 12);
+    assert.equal(totals.malformed, 6);
+    assert.ok(totals.inputCodePoints / totals.allowed <= 360);
+    t.diagnostic(JSON.stringify(totals));
+});

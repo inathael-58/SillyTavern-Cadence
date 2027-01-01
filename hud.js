@@ -689,7 +689,7 @@ function buildHudExample(keys) {
  * Formats the single folded [Current Scene State] snapshot for Zone C,
  * plus a 1-line syntax anchor so models never forget <hud> when Zone B tags are stripped.
  */
-export function formatCurrentSceneState(folded, schema) {
+export function formatCurrentSceneState(folded, schema, { fxDirective = '' } = {}) {
     if (!schema?.enabled || !schema.keys.length) return '';
 
     const rows = [];
@@ -746,7 +746,9 @@ export function formatCurrentSceneState(folded, schema) {
     const directive = schema.cueEnabled
         ? 'output updated <hud>...</hud> after any other trailing blocks and before <cad_cue>'
         : 'append updated <hud>...</hud> at the end after any other trailing blocks';
-    const requirement = `(Required every reply outside reasoning: ${directive} using keys: ${schema.keys.join(', ')})`;
+    const requirement = fxDirective
+        ? `(Required every reply outside reasoning: follow the final output instructions using keys: ${schema.keys.join(', ')})`
+        : `(Required every reply outside reasoning: ${directive} using keys: ${schema.keys.join(', ')})`;
     if (!rows.length) return `[Current Scene State]\n(No state recorded yet: establish the initial state.)\n${requirement}`;
 
     const missingKeys = schema.keys.filter(key => !recordedKeys.has(key));
@@ -760,19 +762,22 @@ export function formatCurrentSceneState(folded, schema) {
  * Zone C tail contract requiring active blocks on every reply in output order.
  * Emits zero <hud> text when status keys are inactive or Auto-Yielded.
  */
-export function buildHudZoneCReminder(schema) {
-    if (!schema?.enabled) return '';
-    const hasStatusHud = Array.isArray(schema.keys) && schema.keys.length > 0;
-    const hasCue = Boolean(schema.cueEnabled);
-    if (!hasStatusHud && !hasCue) return '';
+export function buildHudZoneCReminder(schema, { fxDirective = '' } = {}) {
+    const hasStatusHud = schema?.enabled && Array.isArray(schema.keys) && schema.keys.length > 0;
+    const hasCue = schema?.enabled && Boolean(schema.cueEnabled);
+    const heading = fxDirective ? `[Output Format]\n${fxDirective}` : '[Output Format]';
+    if (!hasStatusHud && !hasCue) return fxDirective ? heading : '';
 
-    const heading = '[Output Format]';
+    const fxPlacement = 'after prose and optional T';
     const cue = "Last: <cad_cue>...</cad_cue> (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).";
-    if (!hasStatusHud) return `${heading}\nRequired on EVERY reply after any other trailing blocks. ${cue}`;
+    if (!hasStatusHud) {
+        const placement = fxDirective ? fxPlacement : 'after any other trailing blocks';
+        return `${heading}\nRequired on EVERY reply ${placement}. ${cue}`;
+    }
 
     const hud = 'Always output <hud>...</hud> with all active keys (never omit <hud>; never output bare key: value lines):';
     const example = buildHudExample(schema.keys);
-    const placement = 'after any other trailing blocks (e.g. character thoughts)';
+    const placement = fxDirective ? fxPlacement : 'after any other trailing blocks (e.g. character thoughts)';
     if (!hasCue) return `${heading}\nRequired on EVERY reply ${placement}. ${hud}\n${example}`;
 
     return `${heading}\nRequired on EVERY reply, in exact order ${placement}:\n1. ${hud}\n${example}\n2. ${cue}`;

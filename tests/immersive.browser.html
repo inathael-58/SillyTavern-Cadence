@@ -7,7 +7,7 @@
 <style>
     body { font: 1rem system-ui; margin: 1rem; }
     #chat { max-width: 36rem; }
-    .palette-fixture button { box-sizing: content-box; }
+    .palette-fixture button { box-sizing: content-box; transition: none !important; }
     .mes_text > .cad-hud-masked, .hide-cards .cad-imm { display: none; }
     output { display: block; }
 </style>
@@ -413,23 +413,24 @@ function s04() {
     const samples = [
         {
             name: 'A01',
-            view: sample(cases.get('A01').raw),
+            raw: cases.get('A01').raw,
             mapItems: items => items.map(item => item.kind === 'thought' ? { ...item, speaker: 'ก'.repeat(48) } : item),
         },
         {
             name: 'letter',
-            view: sample('ในจดหมายเขียนว่า “ข้อความทดสอบภาษาไทยยาวๆ ที่ไม่มีช่องว่างมากนักเพื่อให้ตัดบรรทัดได้สวยงามบนหน้าจอกว้าง 320px โดยไม่ล้นแนวนอน”'),
+            raw: 'ในจดหมายเขียนว่า “ข้อความทดสอบภาษาไทยยาวๆ ที่ไม่มีช่องว่างมากนักเพื่อให้ตัดบรรทัดได้สวยงามบนหน้าจอกว้าง 320px โดยไม่ล้นแนวนอน”',
             mapItems: items => items,
         },
     ];
-    for (const entry of samples) entry.view.mesText.style.inlineSize = 'min(100%, 320px)';
     const themes = ['clean', 'fantasy', 'oriental', 'romcom', 'gothic'];
     const prevScheme = document.documentElement.dataset.cadScheme;
     try {
-        for (const scheme of ['light', 'dark']) {
-            document.documentElement.dataset.cadScheme = scheme;
-            for (const theme of themes) {
-                for (const { name, view, mapItems } of samples) {
+        for (const { name, raw, mapItems } of samples) {
+            const view = sample(raw);
+            view.mesText.style.inlineSize = 'min(100%, 320px)';
+            for (const scheme of ['light', 'dark']) {
+                document.documentElement.dataset.cadScheme = scheme;
+                for (const theme of themes) {
                     const items = mapItems(view.plan.items);
                     reconcileImmersive(view.mesText, { ...view.snapshot, theme }, { ...view.plan, items });
                     const cards = view.cards();

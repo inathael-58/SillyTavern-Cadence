@@ -104,7 +104,7 @@ import {
     isHudSheetOpen,
     refreshUI,
 } from './ui.js';
-import { parseImmersive, resolveFxHostSupport } from './immersive.js';
+import { buildFxDirective, getFxTurnReason, parseImmersive, resolveFxHostSupport } from './immersive.js';
 import {
     reconcileImmersive,
     disposeImmersive,
@@ -262,8 +262,7 @@ function getPresetStatus() {
     return { ...base, ...update, fxPresetReady: fxPreset.ready, fxPresetReason: fxPreset.reason };
 }
 
-function getFxCapability() {
-    const preset = getPresetStatus();
+function getFxCapability(preset = getPresetStatus()) {
     const chatRoot = document.getElementById('chat');
     const hasChatRoot = Boolean(chatRoot);
     const observerConnected = Boolean(chatObserver && chatObserverRoot === chatRoot && chatObserverRoot?.isConnected);
@@ -281,6 +280,31 @@ function getFxCapability() {
         reason: host.reason,
         presetFxReady: Boolean(preset.fxPresetReady),
         presetFxReason: preset.fxPresetReason || 'preset_missing',
+    };
+}
+
+function getFxTurnContext(resolved, genType, chatForTurn, preset) {
+    const mode = resolved.effective.immersiveMode;
+    if (mode !== 'immersive') return { mode };
+
+    const c = ctx();
+    const bot = currentBotInfo();
+    const capability = getFxCapability(preset);
+    const lastUserMessage = getLastUserMessageText(chatForTurn);
+    return {
+        enabled: getSettings().enabled,
+        mode,
+        singleChat: Boolean(String(c.getCurrentChatId?.() ?? '').trim() && bot.key && !bot.isGroup),
+        speaker: c.name2 || bot.char?.name,
+        player: c.name1,
+        lastUserMessage,
+        presetReady: capability.presetFxReady,
+        hostSupported: capability.supported,
+        genType,
+        hasTurnOverride: isAsYouCommandActive() || forceIntimateRetryNextTurn
+            || hasSceneCueInput(lastUserMessage) || isDotContinueInput(lastUserMessage),
+        allowThought: resolved.effective.writingStyle !== 'camera',
+        chatForTurn,
     };
 }
 
@@ -1689,7 +1713,7 @@ function resolveImmersiveRoundConfig() {
     const bot = currentBotInfo();
     if (!chatId || !bot.key || bot.isGroup || c.groupId) return { active: false };
     const { resolved, hud } = getCurrentResolved({ includeHudState: false });
-    if (resolved.effective.immersiveMode !== 'auto') return { active: false };
+    if (resolved.effective.immersiveMode === 'off') return { active: false };
     const bareHudKeys = hud.schema.enabled && hud.schema.keys.length ? hud.schema.keys : null;
     return {
         active: true,
@@ -1724,7 +1748,7 @@ function isImmersiveSnapshotCurrent(snapshot, el) {
         chat: chatMeta?.toggles,
         modelName: currentModelName(),
     });
-    if (resolved.effective.immersiveMode !== 'auto') return false;
+    if (resolved.effective.immersiveMode === 'off') return false;
     if (snapshot.allowThought && resolved.effective.writingStyle === 'camera') return false;
     const chat = Array.isArray(c.chat) ? c.chat : [];
     const msg = chat[snapshot.mesid];
@@ -2195,7 +2219,14 @@ function onChatCompletionPromptReady(data) {
             ? getSwipeContext(rawChat, currentGenType)
             : { active: false, swipeIndex: 0, prevSwipeProse: '', swipeBoost: 0 };
 
-        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudStateForTurn, hud.schema) : '';
+        let fxDirective = '';
+        if (resolved.effective.immersiveMode === 'immersive') {
+            // Untyped dry runs cannot borrow the type of an unrelated live turn.
+            const fxGenType = isDry ? data.type : (data.type || currentGenType);
+            const fxChat = fxGenType === currentGenType ? chatForTurn : sliceChatForCurrentTurn(rawChat, fxGenType);
+            fxDirective = buildFxDirective(getFxTurnContext(resolved, fxGenType, fxChat, presetInfo));
+        }
+        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudStateForTurn, hud.schema, { fxDirective }) : '';
         const extraBlocks = [];
         if (antiRutRes.nudge) extraBlocks.push(antiRutRes.nudge);
         if (pacerRes.applied && pacerRes.directive) extraBlocks.push(pacerRes.directive);
@@ -2215,6 +2246,7 @@ function onChatCompletionPromptReady(data) {
             beatMode,
             hudStateBlock,
             hudSchema: hud.schema,
+            fxDirective,
             extraBlocks,
             thinkingHygiene: s.thinkingHygiene,
             applyAntiClinicalGuard: adaptiveRes.applyAntiClinicalGuard,
@@ -2682,6 +2714,10 @@ function init() {
         getCurrentResolved,
         applySceneCue: applySceneCueToInput,
         getRecentMessages: () => (Array.isArray(ctx().chat) ? ctx().chat : []),
+        getFxPreview: resolved => {
+            const turn = getFxTurnContext(resolved, 'normal', sliceChatForCurrentTurn(ctx().chat, 'normal'));
+            return { directive: buildFxDirective(turn), reason: getFxTurnReason(turn) };
+        },
         getPresetStatus,
         getBeatMode,
         setBeatMode,

@@ -627,18 +627,18 @@ async function createRuntimeHarness({
     };
 }
 
-test('S01: 3-tier immersiveMode defaults off, rejects immersive, ignores Pre-Flight, and registers FILES', () => {
+test('S01: 3-tier immersiveMode defaults off, accepts opt-in immersive, ignores Pre-Flight, and registers FILES', () => {
     const def = TOGGLE_DEFS.find(d => d.key === 'immersiveMode');
     assert.ok(def);
-    assert.deepEqual(def.options.map(o => o.value), ['off', 'auto']);
+    assert.deepEqual(def.options.map(o => o.value), ['off', 'auto', 'immersive']);
     assert.equal(def.options.find(o => o.value === 'auto')?.desc, 'พับเฉพาะข้อความที่มีอยู่แล้วหลังบอทตอบจบ ไม่เพิ่มโทเค็น ระหว่างพิมพ์อาจเห็นต้นฉบับ');
     assert.ok(RHYTHM_TOGGLE_KEYS.includes('immersiveMode'));
     assert.equal(DEFAULT_GLOBAL_TOGGLES.immersiveMode, 'off');
 
     assert.equal(sanitizeToggleLayer({}, { isGlobal: true }).immersiveMode, 'off');
-    assert.equal(sanitizeToggleLayer({ immersiveMode: 'immersive' }, { isGlobal: true }).immersiveMode, 'off');
+    assert.equal(sanitizeToggleLayer({ immersiveMode: 'immersive' }, { isGlobal: true }).immersiveMode, 'immersive');
     assert.equal(sanitizeToggleLayer({}, { isGlobal: false }).immersiveMode, INHERIT);
-    assert.equal(sanitizeToggleLayer({ immersiveMode: 'immersive' }, { isGlobal: false }).immersiveMode, INHERIT);
+    assert.equal(sanitizeToggleLayer({ immersiveMode: 'immersive' }, { isGlobal: false }).immersiveMode, 'immersive');
 
     const effBotOff = resolveEffectiveConfig({
         global: { immersiveMode: 'auto' },
