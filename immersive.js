@@ -1,7 +1,12 @@
 import { extractBareTrailingHud } from './hud.js';
 
 const MAX_RAW_UNITS = 65_536;
+const MAX_FX_LINE_POINTS = 256;
+const MAX_FX_TEXT_POINTS = 160;
+const FX1_PREFIX = '::cadfx1|';
+const FX1_SUFFIX = '::';
 const RESERVED_LINE = /^[ \t]{0,3}::cadfx1\|/;
+const FX1_STRIP_RE = /^[ \t]{0,3}::cadfx1\|[^\r\n]*(?:\r?\n|$)/gm;
 const BLANK_LINE = /^[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const BLOCKQUOTE = /^ {0,3}>/;
@@ -12,17 +17,91 @@ const BLOCK_TAGS = new Set((
     'footer form h1 h2 h3 h4 h5 h6 header hgroup hr legend li main menu nav ol p pre script section style ' +
     'summary table tbody td th thead tr ul think thinking thought reasoning hud cad_cue'
 ).split(' '));
+const NON_STORY_TAGS = new Set(['think', 'thinking', 'thought', 'reasoning', 'details', 'hud', 'cad_cue', '!--']);
 const PRONOUNS = new Set(['ฉัน', 'ผม', 'เขา', 'เธอ', 'คุณ', 'เรา']);
 const QUOTE = /["“”]/;
 const QUOTED_TEXT = /^(?:"([^"“”]*)"|“([^"“”]*)”)$/u;
 const UNSAFE_FIELD = /[<>\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]|::|\{\{|\}\}|\[\[CADENCE:|^\s*\/|\b[a-z][a-z\d+.-]*:\/\/|\b(?:mailto|data|javascript|vbscript|file|tel|sms|blob|urn):|&(?:lt|gt|amp|quot|apos|lbrace|rbrace|lcub|rcub|colon|sol|tab|newline|#\d+|#x[0-9a-f]+);/i;
 
+export const FX1_HIDE_DISPLAY_REGEX_ID = 'cadence-fx1-hide-display';
+export const FX1_STRIP_PROMPT_REGEX_ID = 'cadence-fx1-strip-prompt';
+export const FX1_STRIP_FIND_REGEX = '/^[ \\t]{0,3}::cadfx1\\|[^\\r\\n]*(?:\\r?\\n|$)/gm';
+
+export const FX1_HIDE_DISPLAY_REGEX_SCRIPT = Object.freeze({
+    id: FX1_HIDE_DISPLAY_REGEX_ID,
+    scriptName: 'Cadence: Hide ::cadfx1:: (Display Only)',
+    findRegex: FX1_STRIP_FIND_REGEX,
+    replaceString: '',
+    trimStrings: Object.freeze([]),
+    placement: Object.freeze([2]),
+    disabled: false,
+    markdownOnly: true,
+    promptOnly: false,
+    runOnEdit: false,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+});
+
+export const FX1_STRIP_PROMPT_REGEX_SCRIPT = Object.freeze({
+    id: FX1_STRIP_PROMPT_REGEX_ID,
+    scriptName: 'Cadence: Strip ::cadfx1:: (Prompt Only)',
+    findRegex: FX1_STRIP_FIND_REGEX,
+    replaceString: '',
+    trimStrings: Object.freeze([]),
+    placement: Object.freeze([2]),
+    disabled: false,
+    markdownOnly: false,
+    promptOnly: true,
+    runOnEdit: false,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+});
+
+export const FX1_PRESET_REGEX_SCRIPTS = Object.freeze([
+    FX1_HIDE_DISPLAY_REGEX_SCRIPT,
+    FX1_STRIP_PROMPT_REGEX_SCRIPT,
+]);
+
 /**
  * @typedef {{speaker: string, player: string, allowThought: boolean, bareHudKeys: string[] | null}} Context
- * @typedef {{source: 'auto', kind: 'thought' | 'letter' | 'ticket', speaker: string | null,
+ * @typedef {{source: 'auto' | 'fx1', kind: 'thought' | 'letter' | 'ticket', speaker: string | null,
  *   text: string, start: number, end: number}} Item
  * @typedef {{items: Item[], reasons: string[], reservedLines: [number, number][]}} Plan
  */
+
+/**
+ * Strip reserved `::cadfx1|...` lines (LF/CRLF, 0–3 leading spaces/tabs) without
+ * touching surrounding prose, inline mentions, or other protocol versions.
+ * Runs independently of the 65,536-unit parser ceiling and is idempotent.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function stripFxLines(raw) {
+    if (typeof raw !== 'string' || !raw) return '';
+    return raw.replace(FX1_STRIP_RE, '');
+}
+
+/**
+ * Strip reserved `::cadfx1|...` lines in-place from assistant string messages only.
+ * Never mutates user, system, tool, unknown roles, or multimodal array content.
+ * @param {Array<{role?: string, content?: unknown}>} messages
+ * @returns {{strippedCount: number}}
+ */
+export function stripFxFromPromptMessages(messages) {
+    if (!Array.isArray(messages)) return { strippedCount: 0 };
+    let strippedCount = 0;
+    for (const msg of messages) {
+        if (msg?.role !== 'assistant' || typeof msg.content !== 'string') continue;
+        const cleaned = stripFxLines(msg.content);
+        if (cleaned !== msg.content) {
+            msg.content = cleaned;
+            strippedCount++;
+        }
+    }
+    return { strippedCount };
+}
 
 function readLines(raw, reservedLines) {
     const lines = [];
@@ -33,7 +112,18 @@ function readLines(raw, reservedLines) {
         const value = match[0].replace(/\r?\n$/, '');
         const reserved = RESERVED_LINE.test(value);
         if (reserved) reservedLines.push([start, end]);
-        lines.push({ value, start, end, reserved, kind: BLANK_LINE.test(value) ? 'blank' : 'prose' });
+        lines.push({
+            value,
+            start,
+            end,
+            reserved,
+            kind: BLANK_LINE.test(value) ? 'blank' : 'prose',
+            inProtectedZone: false,
+            blockTags: [],
+            closedBlockTags: [],
+            bareHud: false,
+            storyVisible: false,
+        });
     }
     return lines;
 }
@@ -60,7 +150,13 @@ function readTagEnd(value, start, escaped) {
 
 function classifyHtml(value, state) {
     const marker = /(<|&lt;)(?:(!--)|(\/?)([a-z][\w:.-]*)(?=[ \t/>]|&gt;|$))/gi;
+    const blockTags = [];
+    const closedBlockTags = [];
+    const pushBlock = name => {
+        if (blockTags[blockTags.length - 1] !== name) blockTags.push(name);
+    };
     let touched = state.wrapper !== null;
+    if (state.wrapper?.block) pushBlock(state.wrapper.name);
     let inline = touched && !state.wrapper.block;
     let outsideText = false;
     let cursor = 0;
@@ -71,6 +167,7 @@ function classifyHtml(value, state) {
             endComment.lastIndex = cursor;
             const end = endComment.exec(value);
             if (!end) break;
+            closedBlockTags.push('!--');
             cursor = endComment.lastIndex;
             state.wrapper = null;
             continue;
@@ -85,6 +182,7 @@ function classifyHtml(value, state) {
         if (tag[2]) {
             if (state.wrapper) return null;
             state.wrapper = { name: '!--', escaped, block: true };
+            pushBlock('!--');
             cursor = marker.lastIndex;
             continue;
         }
@@ -97,9 +195,14 @@ function classifyHtml(value, state) {
         if (tag[3]) {
             if (state.wrapper?.name !== name || state.wrapper.escaped !== escaped
                 || value.slice(marker.lastIndex, end.contentEnd).trim()) return null;
+            if (block) {
+                pushBlock(name);
+                closedBlockTags.push(name);
+            }
             state.wrapper = null;
         } else {
             if (state.wrapper) return null;
+            if (block) pushBlock(name);
             if (!VOID_TAGS.has(name)) {
                 state.wrapper = { name, escaped, block };
             }
@@ -107,8 +210,10 @@ function classifyHtml(value, state) {
         cursor = end.end;
     }
 
-    if (!touched) return BLANK_LINE.test(value) ? 'blank' : 'prose';
-    return outsideText || inline ? 'mixed' : 'excluded';
+    const kind = !touched
+        ? (BLANK_LINE.test(value) ? 'blank' : 'prose')
+        : (outsideText || inline ? 'mixed' : 'excluded');
+    return { kind, blockTags, closedBlockTags };
 }
 
 function classifyLines(lines) {
@@ -121,6 +226,8 @@ function classifyLines(lines) {
         const delimiter = state.wrapper ? null : FENCE.exec(value);
         if (fence) {
             line.kind = 'excluded';
+            line.inProtectedZone = true;
+            line.storyVisible = !line.reserved;
             if (delimiter && delimiter[1][0] === fence[0]
                 && delimiter[1].length >= fence.length
                 && BLANK_LINE.test(value.slice(delimiter[0].length))) fence = null;
@@ -129,27 +236,42 @@ function classifyLines(lines) {
 
         if (line.reserved) {
             line.kind = 'excluded';
+            line.inProtectedZone = Boolean(state.wrapper);
+            line.storyVisible = false;
             listIndent = null;
             continue;
         }
         if (!state.wrapper && BLOCKQUOTE.test(value)) {
             line.kind = 'excluded';
+            line.storyVisible = true;
             if (listIndent !== null && value.indexOf('>') < listIndent) listIndent = null;
             continue;
         }
         if (delimiter && (delimiter[1][0] === '~' || !value.slice(delimiter[0].length).includes('`'))) {
             fence = delimiter[1];
             line.kind = 'excluded';
+            line.storyVisible = true;
             if (listIndent !== null && delimiter[0].length - fence.length < listIndent) listIndent = null;
             continue;
         }
         if (!state.wrapper && INDENTED_CODE.test(value) && !BLANK_LINE.test(value)) {
             line.kind = 'mixed';
+            line.storyVisible = true;
             continue;
         }
 
-        line.kind = classifyHtml(value, state);
-        if (line.kind === null) return false;
+        const html = classifyHtml(value, state);
+        if (!html) return false;
+        line.kind = html.kind;
+        line.blockTags = html.blockTags;
+        line.closedBlockTags = html.closedBlockTags;
+        if (line.kind === 'prose' || line.kind === 'mixed') {
+            line.storyVisible = true;
+        } else if (line.kind === 'excluded') {
+            line.storyVisible = line.blockTags.some(tag => !NON_STORY_TAGS.has(tag));
+        } else {
+            line.storyVisible = false;
+        }
 
         // A blank line can occur inside a Markdown list item. Its indented
         // continuation is still inside the list and cannot be a card.
@@ -234,9 +356,120 @@ function collectCandidates(lines, speaker) {
     return candidates;
 }
 
+function parseFxThought(raw, lines, speaker, bareHudKeys) {
+    const reservedIndices = [];
+    for (let i = 0; i < lines.length; i++) {
+        if (lines[i].reserved) reservedIndices.push(i);
+    }
+    if (!reservedIndices.length) return { item: null, invalid: false };
+    if (reservedIndices.length !== 1) return { item: null, invalid: true };
+
+    const fxIdx = reservedIndices[0];
+    const fxLine = lines[fxIdx];
+    if (fxLine.inProtectedZone) return { item: null, invalid: true };
+
+    let hasStoryBefore = false;
+    for (let i = 0; i < fxIdx; i++) {
+        const line = lines[i];
+        if (line.bareHud || line.blockTags.includes('hud') || line.blockTags.includes('cad_cue')) {
+            return { item: null, invalid: true };
+        }
+        if (line.storyVisible) hasStoryBefore = true;
+    }
+    if (!hasStoryBefore) return { item: null, invalid: true };
+    if (bareHudKeys && extractBareTrailingHud(raw.slice(0, fxLine.start), { allowedKeys: bareHudKeys })) {
+        return { item: null, invalid: true };
+    }
+
+    let stage = 0; // 0 = none, 1 = hud, 2 = cue
+    let hudClosed = false;
+    let hudIsBare = false;
+    let cueClosed = false;
+    for (let i = fxIdx + 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.kind === 'blank') {
+            if (stage === 1) hudClosed = true;
+            if (stage === 2) cueClosed = true;
+            continue;
+        }
+        if (line.bareHud) {
+            if (!(stage === 0 || (stage === 1 && !hudClosed && hudIsBare))) {
+                return { item: null, invalid: true };
+            }
+            stage = 1;
+            hudIsBare = true;
+            continue;
+        }
+        if (line.kind === 'excluded' && line.blockTags.length > 0
+            && line.blockTags.every(tag => tag === 'hud' || tag === 'cad_cue')) {
+            for (const tag of line.blockTags) {
+                if (tag === 'hud') {
+                    if (!(stage === 0 || (stage === 1 && !hudClosed && !hudIsBare))) {
+                        return { item: null, invalid: true };
+                    }
+                    stage = 1;
+                    hudIsBare = false;
+                } else {
+                    if (!(stage < 2 || (stage === 2 && !cueClosed))) {
+                        return { item: null, invalid: true };
+                    }
+                    if (stage === 1) hudClosed = true;
+                    stage = 2;
+                }
+            }
+            if (line.closedBlockTags.includes('hud')) hudClosed = true;
+            if (line.closedBlockTags.includes('cad_cue')) cueClosed = true;
+            continue;
+        }
+        return { item: null, invalid: true };
+    }
+
+    const withoutLeading = fxLine.value.replace(/^[ \t]{0,3}/, '');
+    const trimmed = withoutLeading.replace(/[ \t]+$/, '');
+    if (trimmed.length > MAX_FX_LINE_POINTS * 2 || Array.from(trimmed).length > MAX_FX_LINE_POINTS) {
+        return { item: null, invalid: true };
+    }
+    if (!trimmed.startsWith(FX1_PREFIX) || !trimmed.endsWith(FX1_SUFFIX)
+        || trimmed.length <= FX1_PREFIX.length + FX1_SUFFIX.length) {
+        return { item: null, invalid: true };
+    }
+
+    const parts = trimmed.slice(FX1_PREFIX.length, -FX1_SUFFIX.length).split('|');
+    if (parts.length !== 3 || parts[0] !== 'T' || !speaker) return { item: null, invalid: true };
+    if (UNSAFE_FIELD.test(parts[1]) || parts[1].trim().normalize('NFC') !== speaker) {
+        return { item: null, invalid: true };
+    }
+    if (UNSAFE_FIELD.test(parts[2])) return { item: null, invalid: true };
+    const text = parts[2].trim();
+    if (!safeField(text, MAX_FX_TEXT_POINTS)) return { item: null, invalid: true };
+
+    const visibleStoryNfc = lines
+        .filter(line => line.storyVisible)
+        .map(line => line.value)
+        .join('\n')
+        .normalize('NFC');
+    if (visibleStoryNfc.includes(text.normalize('NFC'))) {
+        return { item: null, invalid: false };
+    }
+
+    const start = fxLine.start + (fxLine.value.length - withoutLeading.length);
+    return {
+        item: {
+            source: 'fx1',
+            kind: 'thought',
+            speaker,
+            text,
+            start,
+            end: start + trimmed.length,
+        },
+        invalid: false,
+    };
+}
+
 /**
- * Plan Auto cards for a raw assistant message that the caller has already
- * checked for eligibility. Offsets refer to the original UTF-16 string.
+ * Plan Auto and Phase B (`fx1` thought-only) cards for a raw assistant message
+ * that the caller has already checked for eligibility. Offsets refer to the
+ * original UTF-16 string.
  * @param {string} raw
  * @param {Context} context
  * @returns {Plan}
@@ -255,21 +488,38 @@ export function parseImmersive(raw, context) {
         return plan;
     }
     const bareHudKeys = context?.bareHudKeys;
-    if (Array.isArray(bareHudKeys) && bareHudKeys.length && bareHudKeys.every(key => typeof key === 'string')) {
-        const hud = extractBareTrailingHud(raw, { allowedKeys: bareHudKeys });
+    const validBareHudKeys = Array.isArray(bareHudKeys) && bareHudKeys.length
+        && bareHudKeys.every(key => typeof key === 'string')
+        ? bareHudKeys
+        : null;
+    if (validBareHudKeys) {
+        const hud = extractBareTrailingHud(raw, { allowedKeys: validBareHudKeys });
         if (hud) {
             const start = hud.stripStartIndex ?? hud.startIndex;
             const end = hud.stripEndIndex ?? hud.endIndex;
             for (const line of lines) {
-                if (line.start < end && line.end > start) line.kind = 'excluded';
+                if (line.start < end && line.end > start) {
+                    line.kind = 'excluded';
+                    line.bareHud = true;
+                    line.storyVisible = false;
+                }
             }
         }
     }
 
-    const candidates = collectCandidates(lines, getSpeaker(context));
+    const speaker = getSpeaker(context);
+    const fxResult = parseFxThought(raw, lines, speaker, validBareHudKeys);
+    const used = new Set();
+    if (fxResult.item) {
+        used.add('thought');
+        plan.items.push(fxResult.item);
+    } else if (fxResult.invalid) {
+        plan.reasons.push('invalid_fx');
+    }
+
+    const candidates = collectCandidates(lines, speaker);
     const counts = new Map();
     for (const { key } of candidates) counts.set(key, (counts.get(key) ?? 0) + 1);
-    const used = new Set();
     for (const { item, key } of candidates) {
         const slot = item.kind === 'thought' ? 'thought' : 'object';
         if (counts.get(key) !== 1 || used.has(slot)) continue;
@@ -277,5 +527,6 @@ export function parseImmersive(raw, context) {
         plan.items.push(item);
         if (used.size === 2) break;
     }
+    plan.items.sort((a, b) => a.start - b.start);
     return plan;
 }
