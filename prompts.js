@@ -4,6 +4,20 @@
  */
 
 import { stripThinkingBlocks, HUD_FINAL_HIDE_RE } from './hud.js';
+import {
+    stripFxLines,
+    FX1_HIDE_DISPLAY_REGEX_ID,
+    FX1_STRIP_PROMPT_REGEX_ID,
+    FX1_HIDE_DISPLAY_REGEX_SCRIPT,
+    FX1_STRIP_PROMPT_REGEX_SCRIPT,
+} from './immersive.js';
+
+export {
+    FX1_HIDE_DISPLAY_REGEX_ID,
+    FX1_STRIP_PROMPT_REGEX_ID,
+    FX1_HIDE_DISPLAY_REGEX_SCRIPT,
+    FX1_STRIP_PROMPT_REGEX_SCRIPT,
+};
 
 export const SENTINEL_A = '[[CADENCE:ZONE_A]]';
 export const SENTINEL_C = '[[CADENCE:ZONE_C]]';
@@ -444,7 +458,7 @@ export function buildFreshSwipeDirective({ swipeIndex = 1, prevSwipeProse = '', 
     const seed = generateVarianceSeed(entropySeed);
 
     HUD_FINAL_HIDE_RE.lastIndex = 0;
-    const cleaned = stripThinkingBlocks(prevSwipeProse)
+    const cleaned = stripThinkingBlocks(stripFxLines(prevSwipeProse))
         .replace(HUD_FINAL_HIDE_RE, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -586,8 +600,8 @@ export function buildSceneBreakDirective(text) {
 The user triggered an external scene-breaking event via [Scene Cue: ...]. Commit fully to this disruption right now: interrupt the prior conversation loop, force immediate concrete reactions from the characters, and visibly shift the scene's stakes, privacy, or direction rather than brushing past it in one passing sentence. Never attribute this external event to {{user}}'s own action or speech.`;
 }
 
-export const UNIVERSAL_PRESET_NAME = 'Cadence v0.4';
-export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.4.json';
+export const UNIVERSAL_PRESET_NAME = 'Cadence v0.5';
+export const UNIVERSAL_PRESET_FILENAME = 'Cadence v0.5.json';
 export const HUD_DISPLAY_REGEX_ID = 'cadence-hide-hud-display';
 export const CUE_HIDE_DISPLAY_REGEX_ID = 'cadence-cue-hide-display';
 export const CUE_STRIP_PROMPT_REGEX_ID = 'cadence-cue-strip-prompt';
@@ -658,6 +672,8 @@ export const SCENE_CUE_USER_DISPLAY_REGEX_SCRIPT = Object.freeze({
 });
 
 export const PRESET_REGEX_SCRIPTS = Object.freeze([
+    FX1_HIDE_DISPLAY_REGEX_SCRIPT,
+    FX1_STRIP_PROMPT_REGEX_SCRIPT,
     HUD_DISPLAY_REGEX_SCRIPT,
     CUE_HIDE_DISPLAY_REGEX_SCRIPT,
     CUE_STRIP_PROMPT_REGEX_SCRIPT,
@@ -680,7 +696,7 @@ export const REASONING_EFFORT_OPTIONS = Object.freeze([
 export const PROVIDER_SAMPLING = Object.freeze({
     core: Object.freeze({
         fileName: UNIVERSAL_PRESET_FILENAME,
-        label: 'Cadence v0.4 (Universal)',
+        label: 'Cadence v0.5 (Universal)',
         temperature: 0.9,
         top_p: 0.95,
         min_p: 0,
@@ -772,7 +788,7 @@ export const VARIANT_SAMPLING = Object.freeze({
 });
 
 /**
- * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.4.json")
+ * Builds the Universal SillyTavern Chat Completion preset JSON ("Cadence v0.5.json")
  * or an optional provider-specific snapshot with Cache-First sentinel markers, legacy jailbreak disabled,
  * and the embedded Preset Regex scripts for <hud>, <cad_cue>, and [Scene Cue: ...] without mutating chat[].mes.
  */

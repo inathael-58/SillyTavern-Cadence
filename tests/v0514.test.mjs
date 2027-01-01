@@ -19,6 +19,8 @@ import {
     UNIVERSAL_PRESET_FILENAME,
     PROVIDER_SAMPLING,
     MODEL_FAMILIES,
+    FX1_HIDE_DISPLAY_REGEX_ID,
+    FX1_STRIP_PROMPT_REGEX_ID,
     HUD_DISPLAY_REGEX_ID,
     CUE_HIDE_DISPLAY_REGEX_ID,
     CUE_STRIP_PROMPT_REGEX_ID,
@@ -157,18 +159,26 @@ test('v0.5.14 smart #send_textarea insert/replace/append preserves user drafts a
     assert.equal(r5.value, 'ร่างข้อความ\nวางแก้วชาลงช้าๆ ');
 });
 
-test('v0.5.14 Cadence v0.4.json and buildProviderPreset() embed all 4 Preset Regex scripts with exact parity and safe behavior', () => {
-    assert.equal(UNIVERSAL_PRESET_NAME, 'Cadence v0.4');
-    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.4.json');
-    assert.equal(PROVIDER_SAMPLING.core.label, 'Cadence v0.4 (Universal)');
+test('v0.5.14 Cadence v0.5.json and buildProviderPreset() embed all 6 Preset Regex scripts with exact parity and safe behavior', () => {
+    assert.equal(UNIVERSAL_PRESET_NAME, 'Cadence v0.5');
+    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.5.json');
+    assert.equal(PROVIDER_SAMPLING.core.label, 'Cadence v0.5 (Universal)');
     assert.equal(fs.existsSync(new URL('../presets/Cadence v0.3.json', import.meta.url)), false);
+    assert.equal(fs.existsSync(new URL('../presets/Cadence v0.4.json', import.meta.url)), false);
 
-    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.4.json', import.meta.url), 'utf8'));
+    const presetFile = JSON.parse(fs.readFileSync(new URL('../presets/Cadence v0.5.json', import.meta.url), 'utf8'));
     const fileScripts = presetFile?.extensions?.regex_scripts;
-    assert.ok(Array.isArray(fileScripts) && fileScripts.length === 4);
+    assert.ok(Array.isArray(fileScripts) && fileScripts.length === 6);
     assert.deepEqual(
         fileScripts.map(s => s.id),
-        [HUD_DISPLAY_REGEX_ID, CUE_HIDE_DISPLAY_REGEX_ID, CUE_STRIP_PROMPT_REGEX_ID, SCENE_CUE_USER_DISPLAY_REGEX_ID],
+        [
+            FX1_HIDE_DISPLAY_REGEX_ID,
+            FX1_STRIP_PROMPT_REGEX_ID,
+            HUD_DISPLAY_REGEX_ID,
+            CUE_HIDE_DISPLAY_REGEX_ID,
+            CUE_STRIP_PROMPT_REGEX_ID,
+            SCENE_CUE_USER_DISPLAY_REGEX_ID,
+        ],
     );
     assert.deepEqual(REQUIRED_PRESET_REGEX_IDS, fileScripts.map(s => s.id));
 
@@ -178,11 +188,12 @@ test('v0.5.14 Cadence v0.4.json and buildProviderPreset() embed all 4 Preset Reg
 
     for (const family of ['core', ...MODEL_FAMILIES]) {
         const built = buildProviderPreset(family);
-        assert.deepEqual(built.extensions.regex_scripts, fileScripts, `${family} preset regex_scripts must match Cadence v0.4.json`);
+        assert.deepEqual(built.extensions.regex_scripts, fileScripts, `${family} preset regex_scripts must match Cadence v0.5.json`);
     }
 
     // Verify Display-Only <cad_cue> hide regex
-    const hideCueRe = parseSlashRegex(fileScripts[1].findRegex);
+    const hideCueScript = fileScripts.find(s => s.id === CUE_HIDE_DISPLAY_REGEX_ID);
+    const hideCueRe = parseSlashRegex(hideCueScript.findRegex);
     assert.equal(
         'เธอยิ้มบางๆ\n<cad_cue>\nA|ก้าวถอย|ดูเชิง\nW|ไฟดับ|พลิกฉาก\n</cad_cue>'.replace(hideCueRe, ''),
         'เธอยิ้มบางๆ',
@@ -201,14 +212,16 @@ test('v0.5.14 Cadence v0.4.json and buildProviderPreset() embed all 4 Preset Reg
     );
 
     // Verify Prompt-Only <cad_cue> strip regex removes <cad_cue> and preserves [Scene Cue: ...]
-    const stripCueRe = parseSlashRegex(fileScripts[2].findRegex);
+    const stripCueScript = fileScripts.find(s => s.id === CUE_STRIP_PROMPT_REGEX_ID);
+    const stripCueRe = parseSlashRegex(stripCueScript.findRegex);
     const histSample = '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\nเธอมองแก้วน้ำ\n<cad_cue>\nA|เงียบ|คุมเกม\n</cad_cue>';
     assert.equal(histSample.replace(stripCueRe, ''), '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\nเธอมองแก้วน้ำ');
 
     // Verify User Display [Scene Cue: ...] regex preserves trailing newline so Markdown on the next line renders cleanly
-    const userCueRe = parseSlashRegex(fileScripts[3].findRegex);
+    const userCueScript = fileScripts.find(s => s.id === SCENE_CUE_USER_DISPLAY_REGEX_ID);
+    const userCueRe = parseSlashRegex(userCueScript.findRegex);
     const userMsg = '[Scene Cue: น้ำแข็งละลายจนล้นแก้ว]\n*ฉันเหลือบมองโต๊ะ*';
-    const userRendered = userMsg.replace(userCueRe, fileScripts[3].replaceString);
+    const userRendered = userMsg.replace(userCueRe, userCueScript.replaceString);
     assert.equal(
         userRendered,
         '<div class="cad-scene-cue"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>น้ำแข็งละลายจนล้นแก้ว</span></div>\n*ฉันเหลือบมองโต๊ะ*',
@@ -301,24 +314,25 @@ test('v0.5.14 Scene Cue prompt gate honors its toggle, HUD Auto-Yield, and Full 
     );
 });
 
-test('v0.5.14 outdated-preset detector flags Cadence v0.3 / missing cue regexes and clears on Cadence v0.4', () => {
+test('v0.5.14 outdated-preset detector flags Cadence v0.3 / v0.4 / missing cue or fx regexes and clears on Cadence v0.5', () => {
+    const hudOnlyScript = buildProviderPreset('core').extensions.regex_scripts.find(s => s.id === HUD_DISPLAY_REGEX_ID);
     const v03Preset = buildProviderPreset('core');
     v03Preset.preset_settings_openai = 'Cadence v0.3';
     // Simulate v0.3 having only cadence-hide-hud-display
-    v03Preset.extensions.regex_scripts = [v03Preset.extensions.regex_scripts[0]];
+    v03Preset.extensions.regex_scripts = [hudOnlyScript];
 
     const rV03 = inspectCadencePresetUpdate(v03Preset);
     assert.equal(rV03.isOutdated, true);
     assert.equal(rV03.hasHudDisplayRegex, true);
     assert.equal(rV03.hasAllRequiredRegexes, false);
-    assert.equal(rV03.missingRegexIds.length, 3);
+    assert.equal(rV03.missingRegexIds.length, 5);
     assert.equal(rV03.outdatedReason, 'both');
-    assert.ok(rV03.outdatedKey.includes('Cadence v0.4'));
+    assert.ok(rV03.outdatedKey.includes('Cadence v0.5'));
 
-    // Renamed v0.3 preset missing only cue regexes -> outdated (missing_cue_regex)
+    // Renamed v0.3 preset missing cue + fx regexes -> outdated (missing_cue_regex)
     const renamedV03 = buildProviderPreset('core');
     renamedV03.preset_settings_openai = 'My Renamed Preset';
-    renamedV03.extensions.regex_scripts = [renamedV03.extensions.regex_scripts[0]];
+    renamedV03.extensions.regex_scripts = [hudOnlyScript];
     const rRenamedV03 = inspectCadencePresetUpdate(renamedV03);
     assert.equal(rRenamedV03.isOutdated, true);
     assert.equal(rRenamedV03.outdatedReason, 'missing_cue_regex');
@@ -332,13 +346,24 @@ test('v0.5.14 outdated-preset detector flags Cadence v0.3 / missing cue regexes 
     assert.equal(inspectActivePresetForCadence(nonCadence).hasCadencePreset, false);
     assert.equal(inspectCadencePresetUpdate(nonCadence).isOutdated, false);
 
-    // Cadence v0.4 -> clean
+    // Cadence v0.4 (missing the 2 fx1 scripts) -> outdated
     const v04 = buildProviderPreset('core');
     v04.preset_settings_openai = 'Cadence v0.4';
+    v04.extensions.regex_scripts = v04.extensions.regex_scripts.filter(
+        s => s.id !== FX1_HIDE_DISPLAY_REGEX_ID && s.id !== FX1_STRIP_PROMPT_REGEX_ID,
+    );
     const rV04 = inspectCadencePresetUpdate(v04);
-    assert.equal(rV04.isOutdated, false);
-    assert.equal(rV04.hasAllRequiredRegexes, true);
-    assert.deepEqual(rV04.missingRegexIds, []);
+    assert.equal(rV04.isOutdated, true);
+    assert.equal(rV04.hasAllRequiredRegexes, false);
+    assert.deepEqual(rV04.missingRegexIds, [FX1_HIDE_DISPLAY_REGEX_ID, FX1_STRIP_PROMPT_REGEX_ID]);
+
+    // Cadence v0.5 -> clean
+    const v05 = buildProviderPreset('core');
+    v05.preset_settings_openai = 'Cadence v0.5';
+    const rV05 = inspectCadencePresetUpdate(v05);
+    assert.equal(rV05.isOutdated, false);
+    assert.equal(rV05.hasAllRequiredRegexes, true);
+    assert.deepEqual(rV05.missingRegexIds, []);
 });
 
 test('v0.5.14 settings defaults, UI/CSS mobile & One Visual System guardrails, and version parity', () => {

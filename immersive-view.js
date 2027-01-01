@@ -1,9 +1,12 @@
-import { readImmersiveQuote } from './immersive.js';
+import { readImmersiveQuote, analyzeFxMaskTargets, FX1_PARTIAL_PREFIX_RE } from './immersive.js';
 import { sanitizeHudTheme } from './hud-themes.js';
 
 const FOLDED = 'cad-imm-folded';
-const OCCLUDED = '[hidden], [inert], [aria-hidden="true"], .cad-hud-masked';
+const OCCLUDED = '[hidden], [inert], [aria-hidden="true"], .cad-hud-masked, .cad-fx-masked';
 const IDENTITY_KEYS = ['chatId', 'botKey', 'mesid', 'messageRef', 'raw', 'epoch', 'mode', 'allowThought'];
+const FX_BLOCK_TAGS = new Set(['P', 'LI', 'DIV', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'DT', 'DD', 'TD', 'TH']);
+const FX1_LINE_START_RE = /^[ \t]{0,3}::cadfx1\|/;
+const fxMasks = new WeakMap();
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const LABELS = Object.freeze({
     thought: ['เสียงในใจ', 'พับเสียงในใจ'],
@@ -81,14 +84,48 @@ function visible(element) {
     return style.visibility === 'visible' && style.opacity !== '0';
 }
 
+function shouldSkipFxEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    return tag === 'STYLE' || tag === 'SCRIPT'
+        || el.classList?.contains('cad-imm')
+        || el.classList?.contains('cad-imm-original')
+        || el.classList?.contains('cad-hud-masked');
+}
+
+function hasVisibleStoryContent(mesText) {
+    const walk = node => {
+        for (const child of [...(node.childNodes || [])]) {
+            if (child.nodeType === 3) {
+                if ((child.nodeValue || '').trim()) return true;
+            } else if (child.nodeType === 1) {
+                if (shouldSkipFxEl(child) || child.classList?.contains('cad-fx-masked')) continue;
+                if (child.hidden || child.closest?.('[hidden], [inert], [aria-hidden="true"]')) continue;
+                if (child.classList?.contains(FOLDED)) return true;
+                if (walk(child)) return true;
+            }
+        }
+        return false;
+    };
+    return walk(mesText);
+}
+
 function selectTargets(mesText, snapshot, items) {
     const paragraphs = [...mesText.children].filter(child => child.localName === 'p')
         .map(original => ({ original, quote: readParagraph(original) }));
     const targets = [];
     for (const item of items) {
-        if (item.source !== 'auto' || !Object.hasOwn(LABELS, item.kind)
+        if (!Object.hasOwn(LABELS, item.kind)
             || !Number.isInteger(item.start) || !Number.isInteger(item.end)
             || item.start < 0 || item.end <= item.start || item.end > snapshot.raw.length) continue;
+        if (item.source === 'fx1') {
+            if (item.kind !== 'thought' || typeof item.speaker !== 'string' || !item.speaker.trim()
+                || typeof item.text !== 'string' || !item.text.trim()) continue;
+            if (!hasVisibleStoryContent(mesText)) continue;
+            targets.push({ original: null, expected: null, item: { ...item } });
+            continue;
+        }
+        if (item.source !== 'auto') continue;
         if (item.kind === 'thought' && (typeof item.speaker !== 'string' || !item.speaker.trim())) continue;
 
         const expected = readImmersiveQuote(snapshot.raw.slice(item.start, item.end));
@@ -234,25 +271,34 @@ function applyThemeToView(view, theme) {
 function intact(view) {
     const { mesText, originalButton } = view;
     return originalButton.parentNode === mesText && originalButton.classList.contains('cad-imm-original')
-        && view.cards.every(card => (
-            card.original.parentNode === mesText && card.original.nextSibling === card.root
-            && card.root.classList.contains('cad-imm')
-            && card.button.parentNode === card.root && card.label.parentNode === card.button
-            && card.panel.parentNode === card.root
-            && card.original.classList.contains(FOLDED) === card.folded
-            && card.root.hidden === view.showOriginal
-            && sameQuote(readParagraph(card.original, false), card.expected)
-        ));
+        && view.cards.every(card => {
+            const baseOk = card.root.classList.contains('cad-imm')
+                && card.button.parentNode === card.root && card.label.parentNode === card.button
+                && card.panel.parentNode === card.root
+                && card.root.hidden === view.showOriginal;
+            if (!baseOk) return false;
+            if (!card.original) return card.root.parentNode === mesText;
+            return card.original.parentNode === mesText && card.original.nextSibling === card.root
+                && card.original.classList.contains(FOLDED) === card.folded
+                && sameQuote(readParagraph(card.original, false), card.expected);
+        });
 }
 
 function controlsVisible(view) {
     const style = view.mesText.ownerDocument.defaultView;
     return visible(view.originalButton)
         && style.getComputedStyle(view.originalButton).pointerEvents !== 'none'
-        && view.cards.every(card => card.folded
-            ? visible(card.button) && style.getComputedStyle(card.button).pointerEvents !== 'none'
-                && style.getComputedStyle(card.original).display === 'none'
-            : visible(card.original) && !visible(card.root));
+        && view.cards.every(card => {
+            if (!card.original) {
+                return view.showOriginal
+                    ? !visible(card.root)
+                    : visible(card.button) && style.getComputedStyle(card.button).pointerEvents !== 'none';
+            }
+            return card.folded
+                ? visible(card.button) && style.getComputedStyle(card.button).pointerEvents !== 'none'
+                    && style.getComputedStyle(card.original).display === 'none'
+                : visible(card.original) && !visible(card.root);
+        });
 }
 
 function toggleOriginal(view) {
@@ -260,7 +306,7 @@ function toggleOriginal(view) {
     for (const card of view.cards) {
         setExpanded(card, false);
         card.root.hidden = showOriginal;
-        setFolded(card, !showOriginal);
+        if (card.original) setFolded(card, !showOriginal);
     }
     view.showOriginal = showOriginal;
     view.originalButton.textContent = showOriginal ? 'โต้ตอบ' : 'ต้นฉบับ';
@@ -356,7 +402,7 @@ export function disposeImmersive(mesText) {
     views.delete(mesText);
     view.originalButton.remove();
     for (const card of view.cards) {
-        if (card.folded) setFolded(card, false);
+        if (card.original && card.folded) setFolded(card, false);
         if (!card.panel.hidden) setExpanded(card, false);
         card.root.remove();
     }
@@ -501,8 +547,12 @@ export function reconcileImmersive(mesText, snapshot, plan) {
         view.originalButton.dataset.hudTheme = nextTheme;
         views.set(mesText, view);
         for (const card of view.cards) {
-            card.original.after(card.root);
-            setFolded(card, true);
+            if (card.original) {
+                card.original.after(card.root);
+                setFolded(card, true);
+            } else {
+                mesText.append(card.root);
+            }
         }
         mesText.append(view.originalButton);
         if (controlsVisible(view)) attachView(view);
@@ -510,4 +560,311 @@ export function reconcileImmersive(mesText, snapshot, plan) {
     } catch {
         disposeImmersive(mesText);
     }
+}
+
+const FX_VISUAL_ATOM_TAGS = new Set(['IMG', 'SVG', 'VIDEO', 'AUDIO', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED']);
+
+function isFxSkippedElement(el, skipFxMasked = false) {
+    return shouldSkipFxEl(el) || (skipFxMasked && Boolean(el?.classList?.contains('cad-fx-masked')));
+}
+
+function hasNonSkippedBlockDescendant(el, skipFxMasked = false) {
+    for (const child of el.childNodes || []) {
+        if (child.nodeType !== 1 || isFxSkippedElement(child, skipFxMasked)) continue;
+        const tag = (child.tagName || '').toUpperCase();
+        if (FX_BLOCK_TAGS.has(tag)) return true;
+        if (hasNonSkippedBlockDescendant(child, skipFxMasked)) return true;
+    }
+    return false;
+}
+
+function hasVisibleVisualAtom(el) {
+    for (const child of el.childNodes || []) {
+        if (child.nodeType !== 1 || isFxSkippedElement(child)) continue;
+        if (child.classList?.contains('cad-fx-masked')) continue;
+        const tag = (child.tagName || '').toUpperCase();
+        if (FX_VISUAL_ATOM_TAGS.has(tag)) return true;
+        if (hasVisibleVisualAtom(child)) return true;
+    }
+    return false;
+}
+
+function collectFxContainers(root, skipFxMasked = false) {
+    const containers = [];
+    const walk = parent => {
+        let inlineRun = [];
+        const flushInline = () => {
+            if (inlineRun.length) {
+                containers.push({ owner: null, nodes: inlineRun });
+                inlineRun = [];
+            }
+        };
+        for (const child of parent.childNodes || []) {
+            if (child.nodeType === 1) {
+                if (isFxSkippedElement(child, skipFxMasked)) {
+                    flushInline();
+                    continue;
+                }
+                const tag = (child.tagName || '').toUpperCase();
+                if (FX_BLOCK_TAGS.has(tag)) {
+                    flushInline();
+                    if (hasNonSkippedBlockDescendant(child, skipFxMasked)) {
+                        walk(child);
+                    } else {
+                        containers.push({ owner: child, nodes: [...(child.childNodes || [])] });
+                    }
+                    continue;
+                }
+            }
+            inlineRun.push(child);
+        }
+        flushInline();
+    };
+    walk(root);
+    return containers;
+}
+
+function buildFxLogicalLines(nodes, skipFxMasked = false) {
+    const lines = [];
+    let current = { segments: [], text: '', brBefore: null, brAfter: null, trailingBreak: null };
+    const pushLine = () => {
+        lines.push(current);
+        current = { segments: [], text: '', brBefore: null, brAfter: null, trailingBreak: null };
+    };
+    const visit = node => {
+        if (!node) return;
+        if (node.nodeType === 3) {
+            const data = node.nodeValue || '';
+            let pos = 0;
+            while (pos < data.length) {
+                const nlIdx = data.indexOf('\n', pos);
+                if (nlIdx === -1) {
+                    const part = data.slice(pos);
+                    current.segments.push({ node, start: pos, end: data.length });
+                    current.text += part;
+                    pos = data.length;
+                } else {
+                    const contentEnd = nlIdx > pos && data[nlIdx - 1] === '\r' ? nlIdx - 1 : nlIdx;
+                    if (contentEnd > pos) {
+                        current.segments.push({ node, start: pos, end: contentEnd });
+                        current.text += data.slice(pos, contentEnd);
+                    }
+                    current.trailingBreak = { node, start: contentEnd, end: nlIdx + 1 };
+                    pushLine();
+                    pos = nlIdx + 1;
+                }
+            }
+            return;
+        }
+        if (node.nodeType !== 1 || isFxSkippedElement(node, skipFxMasked)) return;
+        const tag = (node.tagName || '').toUpperCase();
+        if (tag === 'BR') {
+            current.brAfter = node;
+            pushLine();
+            current.brBefore = node;
+            return;
+        }
+        for (const child of node.childNodes || []) {
+            visit(child);
+        }
+    };
+    for (const node of nodes) visit(node);
+    if (current.segments.length || current.text || current.brBefore || current.brAfter || current.trailingBreak) {
+        lines.push(current);
+    }
+    return lines;
+}
+
+function isFxEmptyInlineElement(el) {
+    for (const child of el.childNodes || []) {
+        if (child.nodeType === 3) {
+            if ((child.nodeValue || '').trim()) return false;
+        } else if (child.nodeType === 1) {
+            if (isFxSkippedElement(child) || child.classList?.contains('cad-fx-masked')) continue;
+            const tag = (child.tagName || '').toUpperCase();
+            if (tag === 'BR') continue;
+            if (FX_VISUAL_ATOM_TAGS.has(tag)) return false;
+            if (!isFxEmptyInlineElement(child)) return false;
+        }
+    }
+    return true;
+}
+
+function applyTextSlices(node, ranges) {
+    if (!ranges.length) return null;
+    const original = node.nodeValue || '';
+    const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const [s, e] of sorted) {
+        if (s >= e) continue;
+        if (!merged.length || s > merged[merged.length - 1][1]) merged.push([s, e]);
+        else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], e);
+    }
+    if (!merged.length) return null;
+    let out = '';
+    let cursor = 0;
+    for (const [s, e] of merged) {
+        if (s > cursor) out += original.slice(cursor, s);
+        cursor = e;
+    }
+    if (cursor < original.length) out += original.slice(cursor);
+    if (out === original) return null;
+    node.nodeValue = out;
+    return { original, masked: out };
+}
+
+function collectFxLinesWithMatches(root, { streaming = false, skipFxMasked = false } = {}) {
+    const containers = collectFxContainers(root, skipFxMasked);
+    const allLines = [];
+    for (const container of containers) {
+        const lines = buildFxLogicalLines(container.nodes, skipFxMasked);
+        for (const line of lines) {
+            allLines.push({ container, line, matched: false });
+        }
+    }
+    if (!allLines.length) return { allLines, hasMatch: false };
+
+    let lastNonEmptyIdx = -1;
+    for (let i = 0; i < allLines.length; i++) {
+        if (allLines[i].line.text.trim()) lastNonEmptyIdx = i;
+    }
+
+    let hasMatch = false;
+    for (let i = 0; i < allLines.length; i++) {
+        const entry = allLines[i];
+        const t = entry.line.text;
+        if (FX1_LINE_START_RE.test(t)
+            || (streaming && i === lastNonEmptyIdx && FX1_PARTIAL_PREFIX_RE.test(t))) {
+            entry.matched = true;
+            hasMatch = true;
+        }
+    }
+    return { allLines, hasMatch };
+}
+
+/** Restore reversible fx1 DOM masks previously applied inside `mesTextEl`. */
+export function clearFxMasks(mesTextEl) {
+    if (!mesTextEl) return;
+    const saved = fxMasks.get(mesTextEl);
+    if (!saved) return;
+    fxMasks.delete(mesTextEl);
+    for (const el of saved.elements) {
+        el.classList?.remove('cad-fx-masked');
+    }
+    for (const [node, rec] of saved.textEdits) {
+        if (node.nodeValue === rec.masked) {
+            node.nodeValue = rec.original;
+        }
+    }
+}
+
+/**
+ * Synchronously and reversibly hide reserved `::cadfx1|...` lines (and trailing
+ * partial prefixes while `streaming` is true) inside `mesTextEl`.
+ * Leaves neighboring Thai prose untouched and never mutates raw chat state.
+ */
+export function maskFxInElement(mesTextEl, { streaming = false, rawText = '' } = {}) {
+    if (!mesTextEl) return false;
+    const streamFlag = Boolean(streaming);
+    const rawKey = String(rawText ?? '');
+    const saved = fxMasks.get(mesTextEl);
+    if (!streamFlag && rawKey && saved && !saved.streaming && saved.rawText === rawKey) {
+        const elementsValid = [...saved.elements].every(el => el.isConnected && el.classList?.contains('cad-fx-masked'));
+        const textEditsValid = elementsValid
+            && [...saved.textEdits].every(([node, rec]) => node.isConnected && node.nodeValue === rec.masked);
+        if (textEditsValid) {
+            const visibleCheck = collectFxLinesWithMatches(mesTextEl, { streaming: false, skipFxMasked: true });
+            if (!visibleCheck.hasMatch) return true;
+        }
+    }
+
+    clearFxMasks(mesTextEl);
+    if (!streamFlag && rawKey) {
+        const plan = analyzeFxMaskTargets(rawKey, { streaming: false });
+        if (!plan.hasAny) return false;
+    }
+
+    const { allLines, hasMatch } = collectFxLinesWithMatches(mesTextEl, { streaming: streamFlag, skipFxMasked: false });
+    if (!hasMatch) return false;
+
+    const elements = new Set();
+    const textEdits = new Map();
+    const hideElement = el => {
+        if (!el || el === mesTextEl || el.classList?.contains('cad-fx-masked')) return;
+        el.classList?.add('cad-fx-masked');
+        elements.add(el);
+    };
+
+    const byContainer = new Map();
+    for (const entry of allLines) {
+        if (!byContainer.has(entry.container)) byContainer.set(entry.container, []);
+        byContainer.get(entry.container).push(entry);
+    }
+
+    for (const [container, entries] of byContainer) {
+        const matchedEntries = entries.filter(e => e.matched);
+        if (!matchedEntries.length) continue;
+
+        const nonEmptyCount = entries.filter(e => e.line.text.trim()).length;
+        const canHideWholeOwner = Boolean(
+            container.owner
+            && matchedEntries.length === nonEmptyCount
+            && !hasVisibleVisualAtom(container.owner),
+        );
+        if (canHideWholeOwner) {
+            hideElement(container.owner);
+            continue;
+        }
+
+        const sliceMap = new Map();
+        const addSlice = (node, start, end) => {
+            if (!node || start >= end) return;
+            if (!sliceMap.has(node)) sliceMap.set(node, []);
+            sliceMap.get(node).push([start, end]);
+        };
+
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            if (!entry.matched) continue;
+            for (const seg of entry.line.segments) {
+                addSlice(seg.node, seg.start, seg.end);
+            }
+            if (entry.line.trailingBreak) {
+                addSlice(entry.line.trailingBreak.node, entry.line.trailingBreak.start, entry.line.trailingBreak.end);
+            } else if (entry.line.brAfter) {
+                hideElement(entry.line.brAfter);
+            } else {
+                let runStart = i;
+                while (runStart > 0 && entries[runStart - 1].matched) runStart--;
+                const prev = runStart > 0 ? entries[runStart - 1] : null;
+                if (prev && prev.line.trailingBreak) {
+                    addSlice(prev.line.trailingBreak.node, prev.line.trailingBreak.start, prev.line.trailingBreak.end);
+                } else if (entries[runStart].line.brBefore) {
+                    hideElement(entries[runStart].line.brBefore);
+                }
+            }
+        }
+
+        const editedNodes = [];
+        for (const [node, ranges] of sliceMap) {
+            const rec = applyTextSlices(node, ranges);
+            if (rec) {
+                textEdits.set(node, rec);
+                editedNodes.push(node);
+            }
+        }
+
+        for (const node of editedNodes) {
+            let parent = node.parentElement;
+            while (parent && parent !== mesTextEl && parent !== container.owner) {
+                if (isFxEmptyInlineElement(parent)) hideElement(parent);
+                else break;
+                parent = parent.parentElement;
+            }
+        }
+    }
+
+    if (!elements.size && !textEdits.size) return false;
+    fxMasks.set(mesTextEl, { elements, textEdits, streaming: streamFlag, rawText: rawKey });
+    return true;
 }

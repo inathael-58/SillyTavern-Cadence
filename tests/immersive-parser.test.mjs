@@ -316,3 +316,23 @@ test('F04: duplicates prefer Auto over fx1 (including NFC and spoken prose); dis
     assert.ok(stripFxLines(win).includes(thought));
     assert.ok(!stripFxLines(win).includes('::cadfx1|'));
 });
+
+test('F03 (IS-06): rejects same-line duplicate <hud> or <cad_cue> blocks after fx1 while allowing one of each in order', () => {
+    const dupHud = 'เขาหยุด\n::cadfx1|T|ธาม|ลับ::\n<hud>loc: A</hud><hud>loc: B</hud>';
+    const dupHudPlan = parse(dupHud);
+    assert.deepEqual(dupHudPlan.items, []);
+    assert.deepEqual(dupHudPlan.reasons, ['invalid_fx']);
+
+    const dupCue = 'เขาหยุด\n::cadfx1|T|ธาม|ลับ::\n<cad_cue>A|ก้าว|รอ</cad_cue><cad_cue>A|ถอย|คุม</cad_cue>';
+    const dupCuePlan = parse(dupCue);
+    assert.deepEqual(dupCuePlan.items, []);
+    assert.deepEqual(dupCuePlan.reasons, ['invalid_fx']);
+
+    const orderedPair = 'เขาหยุด\n::cadfx1|T|ธาม|ลับ::\n<hud>loc: สถานี</hud><cad_cue>A|ถาม|รอ</cad_cue>';
+    const orderedPlan = parse(orderedPair);
+    assert.equal(orderedPlan.items.length, 1);
+    assert.equal(orderedPlan.items[0].source, 'fx1');
+    assert.equal(orderedPlan.items[0].text, 'ลับ');
+    assert.deepEqual(orderedPlan.reasons, []);
+});
+

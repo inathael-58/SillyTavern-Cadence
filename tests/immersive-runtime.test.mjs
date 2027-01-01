@@ -13,7 +13,8 @@ import {
     resolveParentScopeValue,
 } from '../lib.js';
 import { SENTINEL_A, SENTINEL_C, buildProviderPreset } from '../prompts.js';
-import { disposeImmersive } from '../immersive-view.js';
+import { disposeImmersive, maskFxInElement, clearFxMasks } from '../immersive-view.js';
+import { parseImmersive, resolveFxHostSupport, DEFAULT_FX_HOST_CERTIFICATION } from '../immersive.js';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -294,7 +295,7 @@ function createFakeDom(docRef) {
         }
         querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
         getClientRects() {
-            if (this.hidden || this.classList.contains('cad-hud-masked')) return [];
+            if (this.hidden || this.classList.contains('cad-hud-masked') || this.classList.contains('cad-fx-masked')) return [];
             if (this.localName === 'p' && this.classList.contains('cad-imm-folded')
                 && this.nextSibling?.classList?.contains('cad-imm') && !this.nextSibling.hidden) return [];
             return [{ width: 120, height: 44, top: 0, bottom: 44, left: 0, right: 120 }];
@@ -551,6 +552,7 @@ async function createRuntimeHarness({
     globalThis.getComputedStyle = el => {
         const hidden = el.hidden
             || el.classList.contains('cad-hud-masked')
+            || el.classList.contains('cad-fx-masked')
             || (el.localName === 'p' && el.classList.contains('cad-imm-folded')
                 && el.nextSibling?.classList?.contains('cad-imm') && !el.nextSibling.hidden);
         return {
@@ -1194,3 +1196,387 @@ test('Review regressions: self-owned observer mutations, PERSONA_CHANGED/speaker
     assert.equal(mesText.querySelector('.cad-imm'), null, 'thought card click under camera mode disposes instead of expanding');
     assert.equal(card.querySelector('.cad-imm-panel').textContent, '');
 });
+
+function buildDomFromRawWithBr(doc, raw, { splitFxSpans = false } = {}) {
+    const mesText = doc.createElement('div');
+    mesText.className = 'mes_text';
+    const blocks = String(raw).split(/\r?\n[ \t]*\r?\n/);
+    for (const block of blocks) {
+        const p = doc.createElement('p');
+        const lines = block.split(/\r?\n/);
+        lines.forEach((line, idx) => {
+            if (idx > 0) p.append(doc.createElement('br'));
+            if (splitFxSpans && line.startsWith('::cad')) {
+                const s1 = doc.createElement('span');
+                s1.textContent = line.slice(0, Math.max(1, Math.floor(line.length / 2)));
+                const s2 = doc.createElement('span');
+                s2.textContent = line.slice(Math.max(1, Math.floor(line.length / 2)));
+                p.append(s1, s2);
+            } else {
+                p.append(doc.createTextNode(line));
+            }
+        });
+        mesText.append(p);
+    }
+    return mesText;
+}
+
+function visibleTextIgnoringMasked(node) {
+    if (!node) return '';
+    if (node.nodeType === 3) return node.nodeValue || '';
+    if (node.nodeType !== 1) return '';
+    if (node.hidden || node.classList?.contains('cad-fx-masked') || node.classList?.contains('cad-hud-masked')) return '';
+    if (node.tagName === 'BR') return '\n';
+    return (node.childNodes || []).map(visibleTextIgnoringMasked).join('');
+}
+
+test('F06: masks every character prefix of B01/B02/B03/B05/B06, recovers ::cadence/::cad, handles split spans, and stays idempotent', async t => {
+    const casesJson = JSON.parse(read('docs/immersive/cases.json'));
+    const streamSamples = [
+        ...['B01', 'B02', 'B03', 'B05', 'B06'].map(id => {
+            const raw = casesJson.fx1.find(c => c.id === id).raw;
+            return { id, raw, isReserved: true };
+        }),
+        { id: 'cadence-word', raw: 'เขาหันมอง\n::cadence', isReserved: false },
+        { id: 'cad-eof', raw: 'เขาหันมอง\n::cad', isReserved: false },
+    ];
+
+    const h = await createRuntimeHarness({ chat: [{ name: 'ริน', is_user: true, mes: 'เริ่ม' }] });
+    t.after(h.cleanup);
+
+    // 1. Direct synchronous maskFxInElement test across every prefix & DOM layout
+    for (const sample of streamSamples) {
+        for (const splitFxSpans of [false, true]) {
+            for (let len = 1; len <= sample.raw.length; len++) {
+                const prefix = sample.raw.slice(0, len);
+                const el = buildDomFromRawWithBr(h.doc, prefix, { splitFxSpans });
+                h.chatEl.append(el);
+                maskFxInElement(el, { streaming: true, rawText: prefix });
+                const vis = visibleTextIgnoringMasked(el);
+                assert.ok(!vis.includes('::cadfx1|'), `${sample.id} split=${splitFxSpans} len=${len} leaked ::cadfx1|`);
+                const lastLine = prefix.split(/\r?\n/).at(-1);
+                if (/^[ \t]{0,3}:(?::(?:c(?:a(?:d(?:f(?:x(?:1)?)?)?)?)?)?)?$/.test(lastLine)) {
+                    assert.equal(vis.includes(lastLine.trim()), false, `${sample.id} split=${splitFxSpans} len=${len} leaked partial prefix`);
+                }
+                if (sample.id === 'cadence-word' && prefix.endsWith('::cade')) {
+                    assert.ok(vis.includes('::cade'), 'non-matching ::cade prefix must reappear immediately');
+                }
+                el.remove();
+            }
+            if (!sample.isReserved) {
+                const elEnd = buildDomFromRawWithBr(h.doc, sample.raw, { splitFxSpans });
+                h.chatEl.append(elEnd);
+                maskFxInElement(elEnd, { streaming: true, rawText: sample.raw });
+                maskFxInElement(elEnd, { streaming: false, rawText: sample.raw });
+                const visEnd = visibleTextIgnoringMasked(elEnd);
+                assert.ok(visEnd.includes(sample.raw.split('\n')[1]), `${sample.id} must be restored when stream ends`);
+                elEnd.remove();
+            }
+        }
+    }
+
+    // 2. Idempotent no-op check on repeated maskFxInElement call on an already-masked mixed block
+    const b01 = casesJson.fx1.find(c => c.id === 'B01').raw;
+    const mixedEl = buildDomFromRawWithBr(h.doc, b01, { splitFxSpans: true });
+    h.chatEl.append(mixedEl);
+    assert.equal(maskFxInElement(mixedEl, { streaming: false, rawText: b01 }), true);
+    const snapshotHtml = visibleTextIgnoringMasked(mixedEl);
+    const nodeRef = mixedEl.querySelector('p').childNodes[0];
+    let writes = 0;
+    const origDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(nodeRef), 'nodeValue');
+    Object.defineProperty(nodeRef, 'nodeValue', {
+        get() { return origDesc.get.call(this); },
+        set(v) { writes++; origDesc.set.call(this, v); },
+        configurable: true,
+    });
+    assert.equal(maskFxInElement(mixedEl, { streaming: false, rawText: b01 }), true);
+    assert.equal(writes, 0, 'repeated maskFxInElement call must perform zero DOM writes');
+    assert.equal(visibleTextIgnoringMasked(mixedEl), snapshotHtml);
+    mixedEl.remove();
+
+    // 3. Runtime STREAM_TOKEN_RECEIVED + GENERATION_ENDED + Tauri prepareContent/didCommitContent
+    let registeredParticipant = null;
+    const tauriSurface = {
+        isManagedOwnershipRequired: () => true,
+        registerParticipant(p) { registeredParticipant = p; return () => {}; },
+    };
+    const ht = await createRuntimeHarness({
+        chat: [{ name: 'ริน', is_user: true, mes: 'เริ่ม' }, { name: 'ธาม', role: 'assistant', mes: '', swipe_id: 0 }],
+        tauriSurface,
+    });
+    t.after(ht.cleanup);
+    assert.ok(registeredParticipant, 'Tauri participant must register');
+    ht.eventSource.emit(ht.eventTypes.GENERATION_STARTED, 'normal', {}, false);
+    const row = ht.doc.createElement('div');
+    row.className = 'mes';
+    row.setAttribute('mesid', '1');
+    const mt = ht.doc.createElement('div');
+    mt.className = 'mes_text';
+    row.append(mt);
+    ht.chatEl.append(row);
+
+    for (let len = 1; len <= b01.length; len++) {
+        const prefix = b01.slice(0, len);
+        ht.stContext.chat[1].mes = prefix;
+        const fresh = buildDomFromRawWithBr(ht.doc, prefix, { splitFxSpans: true });
+        mt.replaceChildren(...fresh.childNodes);
+        registeredParticipant.prepareContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+        const visBeforeEvent = visibleTextIgnoringMasked(mt);
+        assert.ok(!visBeforeEvent.includes('::cadfx1|'), `tauri prepareContent leaked ::cadfx1| at len=${len}`);
+        const lastLine = prefix.split(/\r?\n/).at(-1);
+        if (/^[ \t]{0,3}:(?::(?:c(?:a(?:d(?:f(?:x(?:1)?)?)?)?)?)?)?$/.test(lastLine)) {
+            assert.equal(visBeforeEvent.includes(lastLine.trim()), false, `tauri prepareContent leaked partial prefix at len=${len}`);
+        }
+        ht.eventSource.emit(ht.eventTypes.STREAM_TOKEN_RECEIVED, prefix);
+        assert.ok(!visibleTextIgnoringMasked(mt).includes('::cadfx1|'), `tauri stream leaked at len=${len}`);
+    }
+    ht.eventSource.emit(ht.eventTypes.GENERATION_ENDED);
+    registeredParticipant.didCommitContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+    ht.flushRaf(4);
+    assert.ok(!visibleTextIgnoringMasked(mt).includes('::cadfx1|'));
+    assert.equal(ht.stContext.chat[1].mes, b01);
+
+    // 4. PR #87 blocking race: prepareContent fires BEFORE STREAM_TOKEN_RECEIVED with empty/stale liveStreamRaw and chat[1].mes
+    ht.eventSource.emit(ht.eventTypes.GENERATION_STARTED, 'normal', {}, false);
+    for (const raceCase of [
+        { name: 'first token colon', staleRaw: '', domRaw: ':' },
+        { name: 'first token ::cad', staleRaw: '', domRaw: '::cad' },
+        { name: 'boundary into :', staleRaw: 'เขาหยุด\n', domRaw: 'เขาหยุด\n:' },
+        { name: 'boundary into full fx1', staleRaw: 'เขาหยุด\n', domRaw: 'เขาหยุด\n::cadfx1|T|ธาม|ลับ::' },
+    ]) {
+        ht.stContext.chat[1].mes = raceCase.staleRaw;
+        if (raceCase.staleRaw) ht.eventSource.emit(ht.eventTypes.STREAM_TOKEN_RECEIVED, raceCase.staleRaw);
+        const freshRace = buildDomFromRawWithBr(ht.doc, raceCase.domRaw, { splitFxSpans: true });
+        mt.replaceChildren(...freshRace.childNodes);
+        registeredParticipant.prepareContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+        const visRace = visibleTextIgnoringMasked(mt);
+        assert.ok(!visRace.includes('::cadfx1|'), `race ${raceCase.name} leaked ::cadfx1|`);
+        const tail = raceCase.domRaw.split(/\r?\n/).at(-1);
+        assert.ok(!visRace.includes(tail), `race ${raceCase.name} leaked "${tail}" before STREAM_TOKEN_RECEIVED`);
+    }
+    ht.eventSource.emit(ht.eventTypes.GENERATION_ENDED);
+
+    // 5. Empty rawText mutation inside an already-masked <p> (::cad -> ::cadence) recovers immediately
+    const mutEl = h.doc.createElement('div');
+    mutEl.className = 'mes_text';
+    const mutP = h.doc.createElement('p');
+    const mutText = h.doc.createTextNode('::cad');
+    mutP.append(mutText);
+    mutEl.append(mutP);
+    h.chatEl.append(mutEl);
+    assert.equal(maskFxInElement(mutEl, { streaming: true, rawText: '' }), true);
+    assert.equal(mutP.classList.contains('cad-fx-masked'), true);
+    mutText.nodeValue = '::cadence';
+    assert.equal(maskFxInElement(mutEl, { streaming: true, rawText: '' }), false);
+    assert.equal(mutP.classList.contains('cad-fx-masked'), false, 'non-matching ::cadence inside previously masked <p> must reappear');
+    mutEl.remove();
+
+    // 6. Two consecutive trailing ::cadfx1| lines in one <p> leave no dangling <br> or \n
+    const brConsec = buildDomFromRawWithBr(h.doc, 'เขาหันมอง\n::cadfx1|T|ธาม|หนึ่ง::\n::cadfx1|T|ธาม|สอง::');
+    h.chatEl.append(brConsec);
+    assert.equal(maskFxInElement(brConsec, { streaming: false }), true);
+    assert.equal(visibleTextIgnoringMasked(brConsec), 'เขาหันมอง');
+    brConsec.remove();
+
+    const nlConsec = h.doc.createElement('div');
+    nlConsec.className = 'mes_text';
+    const nlP = h.doc.createElement('p');
+    nlP.append(h.doc.createTextNode('เขาหันมอง\n::cadfx1|T|ธาม|หนึ่ง::\n::cadfx1|T|ธาม|สอง::'));
+    nlConsec.append(nlP);
+    h.chatEl.append(nlConsec);
+    assert.equal(maskFxInElement(nlConsec, { streaming: false }), true);
+    assert.equal(visibleTextIgnoringMasked(nlConsec), 'เขาหันมอง');
+    nlConsec.remove();
+
+    // 7. Recycled .mes_text node reused for a user/system row clears stale cad-fx-masked state
+    const recycleRow = ht.doc.createElement('div');
+    recycleRow.className = 'mes';
+    recycleRow.setAttribute('mesid', '2');
+    const recycleMt = buildDomFromRawWithBr(ht.doc, '::cadfx1|T|ธาม|ลับ::');
+    recycleMt.className = 'mes_text';
+    recycleRow.append(recycleMt);
+    ht.chatEl.append(recycleRow);
+    ht.stContext.chat[2] = { name: 'ธาม', role: 'assistant', mes: '::cadfx1|T|ธาม|ลับ::', swipe_id: 0 };
+    registeredParticipant.prepareContent({ content: recycleMt, mesid: 2, isUser: false, isSystem: false });
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), true);
+    // Reuse DOM node for a system message (and user row via maskChatNow)
+    ht.stContext.chat[2] = { name: 'System', is_system: true, mes: '::cadfx1|T|ธาม|ตัวอย่าง::' };
+    registeredParticipant.prepareContent({ content: recycleMt, mesid: 2, isUser: false, isSystem: true });
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), false, 'recycled system row must clear stale cad-fx-masked');
+    ht.stContext.chat[2] = { name: 'ธาม', role: 'assistant', mes: '::cadfx1|T|ธาม|ลับ::', swipe_id: 0 };
+    registeredParticipant.prepareContent({ content: recycleMt, mesid: 2, isUser: false, isSystem: false });
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), true);
+    ht.stContext.chat[2] = { name: 'ริน', is_user: true, mes: '::cadfx1|T|ธาม|ผู้ใช้::' };
+    recycleRow.setAttribute('is_system', 'true');
+    globalThis.Cadence.maskChatNow();
+    assert.equal(recycleMt.querySelector('p').classList.contains('cad-fx-masked'), false, 'recycled user/system row via maskChatNow must clear stale cad-fx-masked');
+});
+
+test('F10: Auto -> ต้นฉบับ -> Off -> Standby -> Edit keeps reserved fx1 line hidden and raw chat[i].mes exact', async t => {
+    const casesJson = JSON.parse(read('docs/immersive/cases.json'));
+    const b25 = casesJson.fx1.find(c => c.id === 'B25').raw;
+    const chat = [
+        { name: 'ริน', is_user: true, mes: 'เริ่ม' },
+        { name: 'ธาม', role: 'assistant', mes: b25, swipe_id: 0 },
+    ];
+    const h = await createRuntimeHarness({ chat });
+    t.after(h.cleanup);
+
+    const row = h.doc.createElement('div');
+    row.className = 'mes';
+    row.setAttribute('mesid', '1');
+    const mesText = buildDomFromRawWithBr(h.doc, b25);
+    mesText.className = 'mes_text';
+    row.append(mesText);
+    h.chatEl.append(row);
+
+    h.eventSource.emit(h.eventTypes.MESSAGE_RENDERED, 1);
+    h.flushRaf(4);
+    assert.ok(mesText.querySelectorAll('.cad-imm').length >= 1, 'Auto mode should mount B25 cards');
+    assert.ok(!visibleTextIgnoringMasked(mesText).includes('::cadfx1|'), 'reserved line must be hidden in Auto');
+
+    // ต้นฉบับ hides cards while keeping reserved line hidden
+    const origBtn = mesText.querySelector('.cad-imm-original');
+    origBtn.click();
+    assert.equal(origBtn.textContent, 'โต้ตอบ');
+    assert.ok(mesText.querySelectorAll('.cad-imm').every(c => c.hidden));
+    assert.ok(!visibleTextIgnoringMasked(mesText).includes('::cadfx1|'), 'reserved line must stay hidden under ต้นฉบับ');
+
+    // Off disposes buttons while keeping reserved line hidden
+    h.stContext.extensionSettings.cadence.global.immersiveMode = 'off';
+    h.eventSource.emit(h.eventTypes.SETTINGS_UPDATED);
+    await new Promise(r => setTimeout(r, 220));
+    h.flushRaf(4);
+    assert.equal(mesText.querySelector('.cad-imm'), null);
+    assert.equal(mesText.querySelector('.cad-imm-original'), null);
+    assert.ok(!visibleTextIgnoringMasked(mesText).includes('::cadfx1|'), 'reserved line must stay hidden under Off');
+
+    // Standby (non-Cadence preset) keeps buttons gone, reserved line hidden, and yields prompt
+    const nonCadence = {
+        preset_settings_openai: 'Other Preset',
+        prompts: [{ identifier: 'main', content: 'Normal RP' }],
+        prompt_order: [{ character_id: 100001, order: [{ identifier: 'main', enabled: true }] }],
+    };
+    h.stContext.chatCompletionSettings = nonCadence;
+    h.stContext.oai_settings = nonCadence;
+    h.eventSource.emit(h.eventTypes.OAI_PRESET_CHANGED_AFTER);
+    h.flushRaf(4);
+    assert.equal(mesText.querySelector('.cad-imm'), null);
+    assert.ok(!visibleTextIgnoringMasked(mesText).includes('::cadfx1|'), 'reserved line must stay hidden in Standby');
+    const msgs = [{ role: 'user', content: 'ต่อ' }, { role: 'assistant', content: b25 }];
+    const beforeStandby = JSON.stringify(msgs);
+    h.eventSource.emit(h.eventTypes.CHAT_COMPLETION_PROMPT_READY, { chat: msgs });
+    assert.equal(JSON.stringify(msgs), beforeStandby, 'Standby must not mutate prompt messages');
+
+    // Edit preserves raw chat[1].mes verbatim and unmasks inline editor target
+    const editArea = h.doc.createElement('textarea');
+    editArea.className = 'edit_textarea';
+    row.append(editArea);
+    globalThis.Cadence.maskChatNow();
+    assert.equal(chat[1].mes, b25, 'raw chat[1].mes must remain verbatim');
+    assert.ok(mesText.textContent.includes('::cadfx1|'), 'Edit mode must unmask raw DOM text');
+});
+
+test('F11: resolveFxHostSupport enforces default uncertified false, refuses tauri-dom fallback, remounts stream, and blocks cross-Swipe B leaks', async t => {
+    // 1. DEFAULT_FX_HOST_CERTIFICATION is all false
+    assert.deepEqual(DEFAULT_FX_HOST_CERTIFICATION, { 'st-dom': false, 'tauri-managed': false, 'tauri-dom': false });
+    assert.equal(
+        resolveFxHostSupport({
+            tauriSurface: { isTauriTavern: false, managedOwnershipRequired: false },
+            hasSillyTavernContext: true,
+            hasChatRoot: true,
+            observerConnected: true,
+            presetFxReady: true,
+        }).reason,
+        'host_unverified',
+    );
+    assert.equal(
+        resolveFxHostSupport({
+            tauriSurface: { isTauriTavern: true, managedOwnershipRequired: true },
+            chatSurfaceRegistered: true,
+            hasChatRoot: true,
+            observerConnected: true,
+            presetFxReady: true,
+            certification: { ...DEFAULT_FX_HOST_CERTIFICATION, 'tauri-managed': true },
+        }).supported,
+        true,
+    );
+    assert.equal(
+        resolveFxHostSupport({
+            tauriSurface: { isTauriTavern: true, managedOwnershipRequired: false },
+            hasChatRoot: true,
+            observerConnected: true,
+            presetFxReady: true,
+            certification: { ...DEFAULT_FX_HOST_CERTIFICATION, 'tauri-dom': true },
+        }).path,
+        'tauri-dom',
+    );
+    // tauri-managed failure MUST NOT fall back to tauri-dom
+    const failedManaged = resolveFxHostSupport({
+        tauriSurface: { isTauriTavern: true, managedOwnershipRequired: true },
+        chatSurfaceRegistered: false,
+        hasChatRoot: true,
+        observerConnected: true,
+        presetFxReady: true,
+        certification: { 'st-dom': true, 'tauri-managed': true, 'tauri-dom': true },
+    });
+    assert.equal(failedManaged.supported, false);
+    assert.equal(failedManaged.path, 'tauri-managed');
+    assert.equal(failedManaged.reason, 'chat_surface_unregistered');
+
+    // 2. Single participant registration across activate() + init(), remount during stream, and zero cross-Swipe B leakage
+    let registerCalls = 0;
+    let participant = null;
+    const tauriSurface = {
+        isManagedOwnershipRequired: () => true,
+        registerParticipant(p) { registerCalls++; participant = p; return () => {}; },
+    };
+    const casesJson = JSON.parse(read('docs/immersive/cases.json'));
+    const b01 = casesJson.fx1.find(c => c.id === 'B01').raw;
+    const nonB = 'ธามเพียงยิ้มบางๆ แล้วหันกลับไปมองชานชาลา';
+    const chat = [
+        { name: 'ริน', is_user: true, mes: 'เริ่ม' },
+        { name: 'ธาม', role: 'assistant', mes: b01, swipe_id: 0, swipes: [b01, nonB] },
+    ];
+    const h = await createRuntimeHarness({ chat, tauriSurface });
+    t.after(h.cleanup);
+    h.mod.activate();
+    assert.equal(registerCalls, 1, 'cadence/hud-mask participant must register only once');
+    assert.equal(globalThis.Cadence.getFxCapability().supported, false, 'default host remains uncertified');
+
+    const row = h.doc.createElement('div');
+    row.className = 'mes';
+    row.setAttribute('mesid', '1');
+    const mt = buildDomFromRawWithBr(h.doc, b01);
+    mt.className = 'mes_text';
+    row.append(mt);
+    h.chatEl.append(row);
+
+    // Mount B01 card
+    participant.prepareContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+    participant.didCommitContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+    h.flushRaf(4);
+    assert.equal(mt.querySelectorAll('.cad-imm').length, 1);
+
+    // Swipe to non-B -> no cross-Swipe B thought card leaks
+    chat[1].swipe_id = 1;
+    chat[1].mes = nonB;
+    const freshNonB = buildDomFromRawWithBr(h.doc, nonB);
+    mt.replaceChildren(...freshNonB.childNodes);
+    h.eventSource.emit(h.eventTypes.MESSAGE_SWIPED, 1);
+    h.flushRaf(4);
+    assert.equal(mt.querySelector('.cad-imm'), null, 'B thought card must not leak into non-B swipe');
+
+    // Remount during stream masks partial prefix synchronously
+    const partial = 'เขาหันมอง\n::cadfx1|T|ธาม|';
+    h.eventSource.emit(h.eventTypes.GENERATION_STARTED, 'normal', {}, false);
+    chat[1].mes = partial;
+    const remount = buildDomFromRawWithBr(h.doc, partial);
+    mt.replaceChildren(...remount.childNodes);
+    h.eventSource.emit(h.eventTypes.STREAM_TOKEN_RECEIVED, partial);
+    participant.prepareContent({ content: mt, mesid: 1, isUser: false, isSystem: false });
+    assert.ok(!visibleTextIgnoringMasked(mt).includes('::cadfx1|'));
+    h.eventSource.emit(h.eventTypes.GENERATION_ENDED);
+    clearFxMasks(mt);
+});
+

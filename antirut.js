@@ -6,6 +6,7 @@
  */
 
 import { stripThinkingBlocks, HUD_FINAL_HIDE_RE } from './hud.js';
+import { stripFxLines } from './immersive.js';
 
 export const ANTIRUT_RULES = Object.freeze([
     {
@@ -59,9 +60,9 @@ const WHY_CLAUSE_RE = /(?:^|[\n"“「『.!?！？…])\s*(?:แล้ว\s*)?(?
 const NARRATIVE_TELL_RE = /(?:เริ่ม|กำลัง|ลงมือ|หยุด|จึง|กลับมา|ก็|เคย|จะ)\s*$/;
 const WAITING_END_RE = /(รอฟัง|รอคำตอบ|รอคอย|ส่งสายตารอ|เฝ้ารอคำตอบ|รอการตอบรับ|รอให้[^\n]{0,20}(?:พูด|ตอบ))/;
 
-/** Strips <think>, <hud>, and <cad_cue> blocks to analyze only visible story prose. */
+/** Strips <think>, <hud>, <cad_cue>, and reserved fx1 lines to analyze only visible story prose. */
 export function cleanProseForRut(raw) {
-    return stripThinkingBlocks(raw)
+    return stripThinkingBlocks(stripFxLines(raw))
         .replace(HUD_FINAL_HIDE_RE, '')
         .trim();
 }
