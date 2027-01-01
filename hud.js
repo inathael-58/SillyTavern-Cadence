@@ -1155,6 +1155,7 @@ export function createChatSurfaceHudParticipant({
     getRawText,
     shouldSkip,
     maskElement,
+    onCommit,
     id = CHAT_SURFACE_PARTICIPANT_ID,
 } = {}) {
     const runSyncMask = payload => {
@@ -1177,6 +1178,9 @@ export function createChatSurfaceHudParticipant({
         },
         didCommitContent(payload) {
             runSyncMask(payload);
+            if (typeof onCommit === 'function' && payload && typeof payload === 'object' && payload.content) {
+                onCommit(payload.content, payload);
+            }
         },
     };
 }
@@ -1186,6 +1190,7 @@ export function registerChatSurfaceHudParticipant({
     getRawText,
     shouldSkip,
     maskElement,
+    onCommit,
     id = CHAT_SURFACE_PARTICIPANT_ID,
 } = {}) {
     const detected = detectTauriChatSurface(win);
@@ -1227,6 +1232,7 @@ export function registerChatSurfaceHudParticipant({
         getRawText,
         shouldSkip,
         maskElement,
+        onCommit,
         id,
     });
 

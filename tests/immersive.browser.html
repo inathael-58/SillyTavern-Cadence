@@ -375,6 +375,88 @@ function malformedSpeaker() {
     }
 }
 
+function s03() {
+    const raw = cases.get('A01').raw;
+    const view = sample(raw);
+    view.reconcile();
+    const cards = view.cards();
+    const btn = cards[0].querySelector('button');
+    const panel = cards[0].querySelector('.cad-imm-panel');
+    check(btn.getAttribute('aria-expanded') === 'false' && panel.hidden && panel.textContent === '',
+        'S03 collapsed panel has no spoiler text');
+    check(!String(btn.getAttribute('aria-label') || '').includes(view.plan.items[0].text)
+        && !String(btn.getAttribute('title') || '').includes(view.plan.items[0].text),
+    'S03 collapsed control attributes omit spoilers');
+
+    btn.focus();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    check(document.activeElement === btn && btn.getAttribute('aria-expanded') === 'true' && !panel.hidden,
+        'S03 Enter opens panel and keeps focus');
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    check(document.activeElement === btn && btn.getAttribute('aria-expanded') === 'false' && panel.textContent === '',
+        'S03 Escape closes panel and keeps focus');
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    check(btn.getAttribute('aria-expanded') === 'true' && !panel.hidden, 'S03 Space opens panel');
+
+    document.body.classList.add('reduced-motion');
+    try {
+        const panelStyle = getComputedStyle(panel);
+        const btnStyle = getComputedStyle(btn);
+        check(panelStyle.animationName === 'none' && btnStyle.transitionDuration === '0s',
+            'S03 body.reduced-motion disables animations and transitions');
+    } finally {
+        document.body.classList.remove('reduced-motion');
+    }
+}
+
+function s04() {
+    const samples = [
+        {
+            name: 'A01',
+            view: sample(cases.get('A01').raw),
+            mapItems: items => items.map(item => item.kind === 'thought' ? { ...item, speaker: 'ก'.repeat(48) } : item),
+        },
+        {
+            name: 'letter',
+            view: sample('ในจดหมายเขียนว่า “ข้อความทดสอบภาษาไทยยาวๆ ที่ไม่มีช่องว่างมากนักเพื่อให้ตัดบรรทัดได้สวยงามบนหน้าจอกว้าง 320px โดยไม่ล้นแนวนอน”'),
+            mapItems: items => items,
+        },
+    ];
+    for (const entry of samples) entry.view.mesText.style.inlineSize = 'min(100%, 320px)';
+    const themes = ['clean', 'fantasy', 'oriental', 'romcom', 'gothic'];
+    const prevScheme = document.documentElement.dataset.cadScheme;
+    try {
+        for (const scheme of ['light', 'dark']) {
+            document.documentElement.dataset.cadScheme = scheme;
+            for (const theme of themes) {
+                for (const { name, view, mapItems } of samples) {
+                    const items = mapItems(view.plan.items);
+                    reconcileImmersive(view.mesText, { ...view.snapshot, theme }, { ...view.plan, items });
+                    const cards = view.cards();
+                    const expectedMin = name === 'A01' ? 2 : 1;
+                    check(cards.length >= expectedMin, `S04 renders ${name} cards for ${theme}/${scheme}`);
+                    if (theme === 'clean' && scheme === 'light') cards[0].querySelector('button').click();
+                    check(cards[0].dataset.state === 'open', `S04 switching ${name} to ${theme}/${scheme} preserves open state`);
+                    for (const card of cards) {
+                        check(card.dataset.hudTheme === theme, `S04 sets dataset.hudTheme=${theme} for ${name}`);
+                        const btn = card.querySelector('button');
+                        const rect = btn.getBoundingClientRect();
+                        check(rect.width >= 44 && rect.height >= 44, `S04 tap target >= 44px for ${name} ${theme}/${scheme}`);
+                    }
+                    const origBtn = view.originalButton();
+                    const origRect = origBtn.getBoundingClientRect();
+                    check(origRect.width >= 44 && origRect.height >= 44, `S04 original button >= 44px for ${name} ${theme}/${scheme}`);
+                    check(view.mesText.scrollWidth <= view.mesText.clientWidth + 1,
+                        `S04 zero horizontal overflow at 320px for ${name} ${theme}/${scheme}`);
+                }
+            }
+        }
+    } finally {
+        if (prevScheme === undefined) delete document.documentElement.dataset.cadScheme;
+        else document.documentElement.dataset.cadScheme = prevScheme;
+    }
+}
+
 function run() {
     results.replaceChildren();
     let passed = 0;
@@ -385,6 +467,8 @@ function run() {
         ['D04 · เรียกซ้ำและกู้คืน', d04],
         ['สีธีมและจอแคบ', paletteAndNarrowLayout],
         ['ชื่อผู้พูดผิดรูปแบบและการคืนต้นฉบับ', malformedSpeaker],
+        ['S03 · คีย์บอร์ดและลดการเคลื่อนไหว', s03],
+        ['S04 · 5 ธีม สว่าง/มืด บนจอ 320px', s04],
     ];
     for (const [name, test] of tests) {
         try {

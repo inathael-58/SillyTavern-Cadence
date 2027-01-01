@@ -3862,7 +3862,7 @@ ul.cad-greeting-notice {
     color: var(--cad-accent-text);
 }
 
-/* Immersive Auto prototype. Keep prose visible if a host removes its card. */
+/* Immersive Auto (Phase A). Keep prose visible if a host removes its card. */
 .mes_text > p.cad-imm-folded:has(+ .cad-imm:not([hidden])),
 .mes_text > .cad-imm[hidden],
 .mes_text > .cad-imm > .cad-imm-panel[hidden] {
@@ -3870,30 +3870,288 @@ ul.cad-greeting-notice {
 }
 
 .mes_text > .cad-imm {
+    display: block;
     min-inline-size: 0;
     max-inline-size: min(100%, 26rem);
-    margin-block: 0.4rem;
+    margin-block: 0.45rem;
+    box-sizing: border-box;
+    font: inherit;
 }
 
 .mes_text > .cad-imm > button,
 .mes_text > button.cad-imm-original {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     min-inline-size: 44px;
     min-block-size: 44px;
     max-inline-size: 100%;
-    padding-inline: 0.7rem;
+    padding: 0.5rem 0.78rem;
     font: inherit;
+    line-height: 1.45;
+    text-align: start;
     box-sizing: border-box;
-    color: var(--cad-p-fg, var(--SmartThemeBodyColor, inherit));
-    background-color: var(--cad-p-surface, var(--SmartThemeBlurTintColor, transparent));
-    border: 1px solid var(--cad-p-line, var(--SmartThemeBorderColor, currentColor));
+    color: var(--cad-imm-fg, var(--cad-p-fg, var(--SmartThemeBodyColor, currentColor)));
+    background-color: var(--cad-imm-surface, var(--cad-p-surface, var(--SmartThemeBlurTintColor, transparent)));
+    border: 1px solid var(--cad-imm-line, var(--cad-p-line, var(--SmartThemeBorderColor, currentColor)));
     border-radius: 0.6rem;
     cursor: pointer;
     white-space: normal;
     overflow-wrap: anywhere;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.mes_text > button.cad-imm-original {
+    margin-block: 0.35rem 0.15rem;
+    padding-inline: 0.75rem;
+    font-size: 0.9em;
+    border-radius: 999px;
+}
+
+.mes_text > .cad-imm > button:focus-visible,
+.mes_text > button.cad-imm-original:focus-visible {
+    outline: 2px solid var(--cad-imm-accent, var(--cad-p-accent, currentColor));
+    outline-offset: 2px;
+}
+
+.mes_text > .cad-imm > button > .cad-imm-icon,
+.mes_text > .cad-imm > button > .cad-imm-cue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--cad-imm-accent-text, var(--cad-p-accent-text, var(--cad-imm-accent, var(--cad-p-accent, currentColor))));
+}
+
+.mes_text > .cad-imm > button > .cad-imm-icon svg,
+.mes_text > .cad-imm > button > .cad-imm-cue svg {
+    display: block;
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+}
+
+.mes_text > .cad-imm > button > .cad-imm-label {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.mes_text > .cad-imm[data-state="open"] > button > .cad-imm-cue svg {
+    transform: rotate(180deg);
+}
+
+.mes_text > .cad-imm > button > .cad-imm-cue svg {
+    transition: transform 180ms ease;
 }
 
 .mes_text > .cad-imm > .cad-imm-panel {
-    margin-block: 0.35rem;
+    margin-block: 0.35rem 0.15rem;
+    padding: 0.65rem 0.85rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    box-sizing: border-box;
+    color: var(--cad-imm-fg, var(--cad-p-fg, var(--SmartThemeBodyColor, currentColor)));
+    background-color: var(--cad-imm-surface2, var(--cad-p-surface2, var(--cad-imm-surface, var(--cad-p-surface, var(--SmartThemeBlurTintColor, transparent)))));
+    border: 1px solid var(--cad-imm-line, var(--cad-p-line, var(--SmartThemeBorderColor, currentColor)));
+    border-radius: 0.65rem;
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/* Kind silhouettes: thought bubble, sealed envelope, rail ticket stub */
+.mes_text > .cad-imm[data-kind="thought"] > button {
+    border-radius: 1.25rem 1.25rem 1.25rem 0.35rem;
+}
+
+.mes_text > .cad-imm[data-kind="thought"] > .cad-imm-panel {
+    border-radius: 0.35rem 1rem 1rem 1rem;
+    border-inline-start: 3px solid var(--cad-imm-accent, var(--cad-p-accent, currentColor));
+    font-style: italic;
+}
+
+.mes_text > .cad-imm[data-kind="thought"][data-state="open"] > .cad-imm-panel {
+    animation: cad-imm-thought-in 150ms ease both;
+}
+
+.mes_text > .cad-imm[data-kind="letter"] > button {
+    border-radius: 0.45rem;
+    border-block-start: 3px solid var(--cad-imm-accent, var(--cad-p-accent, currentColor));
+}
+
+.mes_text > .cad-imm[data-kind="letter"] > .cad-imm-panel {
+    border-radius: 0.35rem;
+    border-block-start: 2px solid var(--cad-imm-accent, var(--cad-p-accent, currentColor));
+    padding-block: 0.78rem;
+}
+
+.mes_text > .cad-imm[data-kind="letter"][data-state="open"] > .cad-imm-panel {
+    animation: cad-imm-letter-in 220ms ease both;
+    transform-origin: top center;
+}
+
+.mes_text > .cad-imm[data-kind="ticket"] > button {
+    border-radius: 0.5rem;
+    border-inline-start: 4px solid var(--cad-imm-accent, var(--cad-p-accent, currentColor));
+}
+
+.mes_text > .cad-imm[data-kind="ticket"] > button > .cad-imm-cue {
+    padding-inline-start: 0.45rem;
+    border-inline-start: 1px dashed var(--cad-imm-line, var(--cad-p-line, var(--SmartThemeBorderColor, currentColor)));
+}
+
+.mes_text > .cad-imm[data-kind="ticket"] > .cad-imm-panel {
+    border-radius: 0.45rem;
+    border-inline: 2px dashed var(--cad-imm-accent, var(--cad-p-accent, currentColor));
+    padding-inline: 0.9rem;
+}
+
+.mes_text > .cad-imm[data-kind="ticket"][data-state="open"] > .cad-imm-panel {
+    animation: cad-imm-ticket-in 240ms ease both;
+    transform-origin: center;
+}
+
+/* Theme palettes (light & dark schemes matching the 5 HUD themes) */
+html[data-cad-scheme="light"] .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="oriental"] {
+    --cad-imm-surface: #f5f0e5;
+    --cad-imm-surface2: #f8f4ea;
+    --cad-imm-fg: #26211d;
+    --cad-imm-muted: #6e6255;
+    --cad-imm-line: #b8a386;
+    --cad-imm-accent: #a83328;
+    --cad-imm-accent-text: #942a20;
+    --cad-imm-on-accent: #fdfaf4;
+}
+
+html:not([data-cad-scheme="light"]) .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="oriental"] {
+    --cad-imm-surface: #18171a;
+    --cad-imm-surface2: #222026;
+    --cad-imm-fg: #f0e9dc;
+    --cad-imm-muted: #bfb4a2;
+    --cad-imm-line: #9a8668;
+    --cad-imm-accent: #e05d4d;
+    --cad-imm-accent-text: #eb7667;
+    --cad-imm-on-accent: #fffaf4;
+}
+
+html[data-cad-scheme="light"] .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="romcom"] {
+    --cad-imm-surface: #fff9f5;
+    --cad-imm-surface2: #fffefe;
+    --cad-imm-fg: #4a3533;
+    --cad-imm-muted: #8c6e6b;
+    --cad-imm-line: #eabec4;
+    --cad-imm-accent: #d46273;
+    --cad-imm-accent-text: #b84a5b;
+    --cad-imm-on-accent: #ffffff;
+}
+
+html:not([data-cad-scheme="light"]) .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="romcom"] {
+    --cad-imm-surface: #231c26;
+    --cad-imm-surface2: #2e2533;
+    --cad-imm-fg: #f7edf2;
+    --cad-imm-muted: #cbb4c2;
+    --cad-imm-line: #946c84;
+    --cad-imm-accent: #ec879a;
+    --cad-imm-accent-text: #f3a1b1;
+    --cad-imm-on-accent: #20151c;
+}
+
+html[data-cad-scheme="light"] .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="fantasy"] {
+    --cad-imm-surface: #f4ecd9;
+    --cad-imm-surface2: #fbf6ea;
+    --cad-imm-fg: #2b2117;
+    --cad-imm-muted: #6e5940;
+    --cad-imm-line: #b48d46;
+    --cad-imm-accent: #8c621d;
+    --cad-imm-accent-text: #7a5418;
+    --cad-imm-on-accent: #fffdf6;
+}
+
+html:not([data-cad-scheme="light"]) .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="fantasy"] {
+    --cad-imm-surface: #1d1814;
+    --cad-imm-surface2: #26201a;
+    --cad-imm-fg: #f3e9d8;
+    --cad-imm-muted: #c2b298;
+    --cad-imm-line: #b69659;
+    --cad-imm-accent: #dfb968;
+    --cad-imm-accent-text: #ecd086;
+    --cad-imm-on-accent: #1a140e;
+}
+
+html[data-cad-scheme="light"] .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="gothic"] {
+    --cad-imm-surface: #f1edea;
+    --cad-imm-surface2: #f8f5f2;
+    --cad-imm-fg: #211a22;
+    --cad-imm-muted: #655966;
+    --cad-imm-line: #8a7885;
+    --cad-imm-accent: #8f2d46;
+    --cad-imm-accent-text: #7b233a;
+    --cad-imm-on-accent: #fff8fa;
+}
+
+html:not([data-cad-scheme="light"]) .mes_text > :is(.cad-imm, .cad-imm-original)[data-hud-theme="gothic"] {
+    --cad-imm-surface: #15121a;
+    --cad-imm-surface2: #1b1722;
+    --cad-imm-fg: #f3ecf2;
+    --cad-imm-muted: #b3a4b0;
+    --cad-imm-line: #c7b4be;
+    --cad-imm-accent: #b8425e;
+    --cad-imm-accent-text: #dc6884;
+    --cad-imm-on-accent: #fff7f9;
+}
+
+/* Theme craft flourishes inside chat without overflowing narrow screens */
+.mes_text > .cad-imm[data-hud-theme="oriental"] > button,
+.mes_text > .cad-imm[data-hud-theme="oriental"] > .cad-imm-panel {
+    border-radius: 0.25rem;
+}
+
+.mes_text > .cad-imm[data-hud-theme="romcom"] > button {
+    border-style: dashed;
+}
+
+.mes_text > .cad-imm[data-hud-theme="romcom"] > .cad-imm-panel {
+    border-style: dashed;
+    border-radius: 0.9rem;
+}
+
+.mes_text > .cad-imm[data-hud-theme="fantasy"] > .cad-imm-panel {
+    box-shadow: inset 0 0 0 2px var(--cad-imm-surface2), inset 0 0 0 3px var(--cad-imm-line);
+}
+
+.mes_text > .cad-imm[data-hud-theme="gothic"] > button,
+.mes_text > .cad-imm[data-hud-theme="gothic"] > .cad-imm-panel {
+    border-radius: 0.25rem;
+}
+
+@keyframes cad-imm-thought-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cad-imm-letter-in {
+    from { opacity: 0; transform: scaleY(0.92); }
+    to { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes cad-imm-ticket-in {
+    from { opacity: 0; transform: rotateX(-20deg); }
+    to { opacity: 1; transform: rotateX(0); }
+}
+
+body.reduced-motion .mes_text > .cad-imm,
+body.reduced-motion .mes_text > .cad-imm *,
+body.reduced-motion .mes_text > button.cad-imm-original {
+    animation: none !important;
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mes_text > .cad-imm,
+    .mes_text > .cad-imm *,
+    .mes_text > button.cad-imm-original {
+        animation: none !important;
+        transition: none !important;
+    }
 }

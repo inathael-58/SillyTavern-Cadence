@@ -1,12 +1,38 @@
 import { readImmersiveQuote } from './immersive.js';
+import { sanitizeHudTheme } from './hud-themes.js';
 
 const FOLDED = 'cad-imm-folded';
 const OCCLUDED = '[hidden], [inert], [aria-hidden="true"], .cad-hud-masked';
 const IDENTITY_KEYS = ['chatId', 'botKey', 'mesid', 'messageRef', 'raw', 'epoch', 'mode', 'allowThought'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
 const LABELS = Object.freeze({
     thought: ['เสียงในใจ', 'พับเสียงในใจ'],
     letter: ['เปิดจดหมาย', 'พับจดหมาย'],
     ticket: ['พลิกตั๋ว', 'พลิกตั๋วกลับ'],
+});
+const ICON_SHAPES = Object.freeze({
+    thought: [
+        ['path', { d: 'M7 15h9.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 7.2 7.5 3.2 3.2 0 0 0 7 15Z' }],
+        ['circle', { cx: '6', cy: '18.5', r: '1.2' }],
+        ['circle', { cx: '3.5', cy: '21', r: '0.8' }],
+    ],
+    letter: [
+        ['rect', { x: '2.5', y: '5.5', width: '19', height: '13', rx: '2' }],
+        ['path', { d: 'M3.5 6.5 12 13l8.5-6.5' }],
+        ['circle', { cx: '12', cy: '13', r: '1.6', fill: 'currentColor', stroke: 'none' }],
+    ],
+    ticket: [
+        ['path', { d: 'M4 6.5h16a1.5 1.5 0 0 1 1.5 1.5v2a2 2 0 0 0 0 4v2a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 16v-2a2 2 0 0 0 0-4V8A1.5 1.5 0 0 1 4 6.5Z' }],
+        ['path', { d: 'M14.5 7v10', 'stroke-dasharray': '2 2' }],
+    ],
+});
+const CUE_SHAPES = Object.freeze({
+    thought: [['path', { d: 'm6 9 6 6 6-6' }]],
+    letter: [['path', { d: 'm6 9 6 6 6-6' }]],
+    ticket: [
+        ['path', { d: 'M7 7h10l-2.5-2.5' }],
+        ['path', { d: 'M17 17H7l2.5 2.5' }],
+    ],
 });
 const views = new WeakMap();
 const delegates = new WeakMap();
@@ -90,21 +116,66 @@ function currentChat(mesText, snapshot) {
     return row.closest('#chat');
 }
 
+function sameSnapshotIdentity(prevSnapshot, nextSnapshot) {
+    return IDENTITY_KEYS.every(key => prevSnapshot[key] === nextSnapshot[key])
+        && (prevSnapshot.swipe_id ?? 0) === (nextSnapshot.swipe_id ?? 0)
+        && (prevSnapshot.bareHudSig ?? '') === (nextSnapshot.bareHudSig ?? '')
+        && (prevSnapshot.speaker ?? '') === (nextSnapshot.speaker ?? '')
+        && (prevSnapshot.player ?? '') === (nextSnapshot.player ?? '');
+}
+
 function createButton(doc, text) {
     const button = doc.createElement('button');
     button.type = 'button';
-    button.textContent = text;
+    if (text !== undefined) button.textContent = text;
     return button;
 }
 
-function createCard(doc, target) {
+function createIconSvg(doc, shapes) {
+    if (typeof doc.createElementNS !== 'function') return null;
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    for (const [tag, attrs] of shapes) {
+        const el = doc.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        svg.append(el);
+    }
+    return svg;
+}
+
+function createCard(doc, target, theme) {
     const { item } = target;
     const root = doc.createElement('div');
     root.className = 'cad-imm';
+    root.dataset.kind = item.kind;
+    root.dataset.hudTheme = theme;
+    root.dataset.state = 'closed';
     const [closedLabel, openLabel] = LABELS[item.kind];
     const speaker = item.kind === 'thought' ? ` · ${item.speaker}` : '';
     const closed = closedLabel + speaker;
-    const button = createButton(doc, closed);
+    const button = createButton(doc);
+    button.className = 'cad-imm-btn';
+    const iconWrap = doc.createElement('span');
+    iconWrap.className = 'cad-imm-icon';
+    iconWrap.setAttribute('aria-hidden', 'true');
+    const iconSvg = createIconSvg(doc, ICON_SHAPES[item.kind]);
+    if (iconSvg) iconWrap.append(iconSvg);
+    const label = doc.createElement('span');
+    label.className = 'cad-imm-label';
+    label.textContent = closed;
+    const cueWrap = doc.createElement('span');
+    cueWrap.className = 'cad-imm-cue';
+    cueWrap.setAttribute('aria-hidden', 'true');
+    const cueSvg = createIconSvg(doc, CUE_SHAPES[item.kind]);
+    if (cueSvg) cueWrap.append(cueSvg);
+    button.append(iconWrap, label, cueWrap);
     const panel = doc.createElement('div');
     panel.className = 'cad-imm-panel';
     do {
@@ -114,14 +185,28 @@ function createCard(doc, target) {
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', panel.id);
     root.append(button, panel);
-    return { ...target, root, button, panel, closed, open: openLabel + speaker, folded: false };
+    return { ...target, root, button, label, panel, closed, open: openLabel + speaker, folded: false };
 }
 
-function setExpanded(card, expanded) {
+function nudgeScrollIntoView(chat, panel) {
+    if (!chat || !(chat.scrollHeight > chat.clientHeight)) return;
+    if (typeof panel.getBoundingClientRect !== 'function' || typeof chat.getBoundingClientRect !== 'function') return;
+    const panelRect = panel.getBoundingClientRect();
+    const chatRect = chat.getBoundingClientRect();
+    const overflow = panelRect.bottom - chatRect.bottom;
+    if (overflow <= 0) return;
+    const maxNudge = Math.max(0, panelRect.top - chatRect.top);
+    const delta = Math.min(overflow + 12, maxNudge);
+    if (delta > 0) chat.scrollTop += delta;
+}
+
+function setExpanded(card, expanded, chat = null) {
     card.panel.textContent = expanded ? card.item.text : '';
     card.panel.hidden = !expanded;
+    card.root.dataset.state = expanded ? 'open' : 'closed';
     card.button.setAttribute('aria-expanded', String(expanded));
-    card.button.textContent = expanded ? card.open : card.closed;
+    card.label.textContent = expanded ? card.open : card.closed;
+    if (expanded) nudgeScrollIntoView(chat, card.panel);
 }
 
 function setFolded(card, folded) {
@@ -139,13 +224,21 @@ function setFolded(card, folded) {
     card.folded = folded;
 }
 
+function applyThemeToView(view, theme) {
+    const nextTheme = sanitizeHudTheme(theme);
+    view.originalButton.dataset.hudTheme = nextTheme;
+    for (const card of view.cards) card.root.dataset.hudTheme = nextTheme;
+    view.snapshot.theme = nextTheme;
+}
+
 function intact(view) {
     const { mesText, originalButton } = view;
     return originalButton.parentNode === mesText && originalButton.classList.contains('cad-imm-original')
         && view.cards.every(card => (
             card.original.parentNode === mesText && card.original.nextSibling === card.root
             && card.root.classList.contains('cad-imm')
-            && card.button.parentNode === card.root && card.panel.parentNode === card.root
+            && card.button.parentNode === card.root && card.label.parentNode === card.button
+            && card.panel.parentNode === card.root
             && card.original.classList.contains(FOLDED) === card.folded
             && card.root.hidden === view.showOriginal
             && sameQuote(readParagraph(card.original, false), card.expected)
@@ -195,8 +288,31 @@ function runControl(event, controls, run) {
 }
 
 function activate({ view, card }) {
-    if (card) setExpanded(card, card.panel.hidden);
+    if (card) setExpanded(card, card.panel.hidden, view.chat);
     else toggleOriginal(view);
+}
+
+function makeWeakRef(value) {
+    return typeof WeakRef === 'function' ? new WeakRef(value) : { deref: () => value };
+}
+
+function releaseDelegateIfEmpty(chat, delegate) {
+    if (!delegate || delegate.refs.size > 0) return;
+    chat.removeEventListener('click', delegate.click);
+    chat.removeEventListener('keydown', delegate.keydown);
+    delegates.delete(chat);
+}
+
+function pruneDetachedViews(chat, delegate) {
+    for (const ref of [...delegate.refs]) {
+        const view = ref.deref();
+        if (!view) {
+            delegate.refs.delete(ref);
+        } else if (!view.mesText.isConnected) {
+            disposeImmersive(view.mesText);
+        }
+    }
+    releaseDelegateIfEmpty(chat, delegate);
 }
 
 function attachView(view) {
@@ -219,15 +335,18 @@ function attachView(view) {
                 else setExpanded(control.card, false);
             });
         };
-        delegate = { controls, click, keydown, count: 0 };
+        delegate = { controls, refs: new Set(), click, keydown };
         delegates.set(view.chat, delegate);
         view.chat.addEventListener('click', click);
         view.chat.addEventListener('keydown', keydown);
     }
     delegate.controls.set(view.originalButton, { view });
     for (const card of view.cards) delegate.controls.set(card.button, { view, card });
-    delegate.count++;
+    const ref = makeWeakRef(view);
+    view.ref = ref;
+    delegate.refs.add(ref);
     view.delegate = delegate;
+    pruneDetachedViews(view.chat, delegate);
 }
 
 /** Restore the original nodes and remove the controls owned by this view. */
@@ -244,17 +363,99 @@ export function disposeImmersive(mesText) {
 
     const delegate = view.delegate;
     if (!delegate) return;
+    if (view.ref) delegate.refs.delete(view.ref);
     delegate.controls.delete(view.originalButton);
     for (const card of view.cards) delegate.controls.delete(card.button);
-    if (--delegate.count === 0) {
-        view.chat.removeEventListener('click', delegate.click);
-        view.chat.removeEventListener('keydown', delegate.keydown);
-        delegates.delete(view.chat);
+    releaseDelegateIfEmpty(view.chat, delegate);
+}
+
+/** Dispose every immersive view mounted at or inside `root` (including detached rows bound to `root`). */
+export function disposeImmersiveTree(root) {
+    if (!root) return;
+    const delegate = delegates.get(root);
+    if (delegate) {
+        for (const ref of [...delegate.refs]) {
+            const view = ref.deref();
+            if (view) disposeImmersive(view.mesText);
+        }
+        delegate.refs.clear();
+        releaseDelegateIfEmpty(root, delegate);
+    }
+    if (root.classList?.contains('mes_text')) disposeImmersive(root);
+    const nodes = root.querySelectorAll?.('.mes_text');
+    if (!nodes) return;
+    for (const node of nodes) disposeImmersive(node);
+}
+
+/** Prune dead WeakRefs and disconnected immersive views bound to `root`. */
+export function pruneDetachedImmersive(root) {
+    if (!root) return;
+    const delegate = delegates.get(root);
+    if (delegate) pruneDetachedViews(root, delegate);
+}
+
+/** Dispose a view immediately if its snapshot no longer matches the timeline row. */
+export function disposeImmersiveIfMismatched(mesText, mesid, messageRef) {
+    const view = views.get(mesText);
+    if (!view) return;
+    const speaker = typeof messageRef?.name === 'string' ? messageRef.name : '';
+    if (view.snapshot.mesid !== mesid
+        || view.snapshot.messageRef !== messageRef
+        || view.snapshot.raw !== messageRef?.mes
+        || (view.snapshot.swipe_id ?? 0) !== (messageRef?.swipe_id ?? 0)
+        || (view.snapshot.speaker !== undefined && view.snapshot.speaker !== speaker)) {
+        disposeImmersive(mesText);
     }
 }
 
+/** Return true when `node` belongs to an immersive control or card subtree. */
+export function isImmersiveNode(node) {
+    if (!node) return false;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    return Boolean(el?.closest?.('.cad-imm, .cad-imm-original'));
+}
+
+/** Return true when a folded prose paragraph lacks a live sibling card owned by the active view. */
+export function hasOrphanedFoldedParagraph(mesText) {
+    if (!mesText?.children) return false;
+    const view = views.get(mesText);
+    for (const child of mesText.children) {
+        if (child.localName !== 'p' && child.tagName !== 'P') continue;
+        if (!child.classList?.contains(FOLDED)) continue;
+        const next = child.nextSibling;
+        const owned = Boolean(view && next && next.classList?.contains('cad-imm')
+            && view.cards.some(card => card.original === child && card.root === next));
+        if (!owned) return true;
+    }
+    return false;
+}
+
 /**
- * Install the Auto prototype after the host commits and masks the message.
+ * Fast path for unchanged mounted rows: updates theme in place without re-parsing
+ * raw text. Returns true when handled (either kept valid or disposed on theme conflict).
+ */
+export function syncImmersiveIfUnchanged(mesText, snapshot) {
+    const previous = views.get(mesText);
+    if (!previous) return false;
+    const chat = currentChat(mesText, snapshot);
+    if (!chat || previous.chat !== chat || !sameSnapshotIdentity(previous.snapshot, snapshot)) return false;
+    if (!intact(previous)) return false;
+
+    const nextTheme = sanitizeHudTheme(snapshot.theme);
+    const prevTheme = sanitizeHudTheme(previous.snapshot.theme);
+    if (nextTheme !== prevTheme) {
+        applyThemeToView(previous, nextTheme);
+        if (!controlsVisible(previous)) {
+            disposeImmersive(mesText);
+            return true;
+        }
+    }
+    previous.snapshot.isCurrent = snapshot.isCurrent;
+    return true;
+}
+
+/**
+ * Install the Auto cards after the host commits and masks the message.
  * The caller provides a snapshot from the current timeline. isCurrent,
  * when supplied, rechecks chat identity and epoch at interaction time.
  */
@@ -267,17 +468,23 @@ export function reconcileImmersive(mesText, snapshot, plan) {
             return;
         }
 
+        const nextTheme = sanitizeHudTheme(snapshot.theme);
         const items = JSON.stringify(plan.items);
         if (previous?.chat === chat && previous.items === items
-            && IDENTITY_KEYS.every(key => previous.snapshot[key] === snapshot[key])
-            && (previous.snapshot.swipe_id ?? 0) === (snapshot.swipe_id ?? 0)) {
-            if (!intact(previous)
-                || (previous.snapshot.theme !== snapshot.theme && !controlsVisible(previous))) {
+            && sameSnapshotIdentity(previous.snapshot, snapshot)) {
+            if (!intact(previous)) {
                 disposeImmersive(mesText);
-            } else {
-                previous.snapshot.theme = snapshot.theme;
-                previous.snapshot.isCurrent = snapshot.isCurrent;
+                return;
             }
+            const prevTheme = sanitizeHudTheme(previous.snapshot.theme);
+            if (prevTheme !== nextTheme) {
+                applyThemeToView(previous, nextTheme);
+                if (!controlsVisible(previous)) {
+                    disposeImmersive(mesText);
+                    return;
+                }
+            }
+            previous.snapshot.isCurrent = snapshot.isCurrent;
             return;
         }
         disposeImmersive(mesText);
@@ -286,11 +493,12 @@ export function reconcileImmersive(mesText, snapshot, plan) {
         const targets = selectTargets(mesText, snapshot, plan.items);
         if (!targets.length) return;
         const view = {
-            chat, mesText, items, snapshot: { ...snapshot }, showOriginal: false,
-            cards: targets.map(target => createCard(doc, target)),
+            chat, mesText, items, snapshot: { ...snapshot, theme: nextTheme }, showOriginal: false,
+            cards: targets.map(target => createCard(doc, target, nextTheme)),
             originalButton: createButton(doc, 'ต้นฉบับ'),
         };
         view.originalButton.className = 'cad-imm-original';
+        view.originalButton.dataset.hudTheme = nextTheme;
         views.set(mesText, view);
         for (const card of view.cards) {
             card.original.after(card.root);
