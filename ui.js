@@ -2430,13 +2430,17 @@ function renderRhythmTab(body, data) {
 
     const inheritLabel = activeScope === 'chat' ? 'ตามบอท' : 'ตามค่าทั่วไป';
     const fxPreview = resolved.effective.immersiveMode === 'immersive' ? H.getFxPreview?.(resolved) : null;
-    const fxReason = FX_PREVIEW_REASONS[fxPreview?.reason];
+    const fxPresetUnready = fxPreview?.presetReady === false;
+    const fxHostUnready = fxPreview?.hostSupported === false;
+    const fxReason = FX_PREVIEW_REASONS[fxPresetUnready ? 'preset_unready' : fxHostUnready ? 'host_unready' : fxPreview?.reason];
     const rows = TOGGLE_DEFS.map(def => {
         if (def.key === 'hudTheme') return '';
-        const effRaw = resolved.raw[def.key];
-        const fxAutoFallback = def.key === 'immersiveMode'
-            && ['preset_unready', 'host_unready'].includes(fxPreview?.reason);
-        const effLabel = optionLabel(def.key, fxAutoFallback ? 'auto' : effRaw);
+        let effRaw = resolved.raw[def.key];
+        if (def.key === 'immersiveMode' && fxPreview) {
+            if (fxPresetUnready || fxHostUnready) effRaw = 'auto';
+            else if (!fxPreview.singleChat) effRaw = 'off';
+        }
+        const effLabel = optionLabel(def.key, effRaw);
         const src = resolved.sources[def.key];
         const displayVal = resolveScopeDisplayValue(def.key, {
             scope: activeScope,
@@ -2470,7 +2474,7 @@ function renderRhythmTab(body, data) {
                 </div>
                 ${def.key === 'immersiveMode' && fxReason ? `
                     <small class="cad-hint">${esc(fxReason)}</small>
-                    ${fxPreview.reason === 'preset_unready' ? '<button type="button" class="menu_button cad-btn" id="cad_fx_export_preset">ไปที่หน้าส่งออกพรีเซต</button>' : ''}
+                    ${fxPresetUnready ? '<button type="button" class="menu_button cad-btn" id="cad_fx_export_preset">ไปที่หน้าส่งออกพรีเซต</button>' : ''}
                 ` : ''}
             </div>
         `;

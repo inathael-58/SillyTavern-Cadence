@@ -294,7 +294,7 @@ function getFxTurnContext(resolved, genType, chatForTurn, preset) {
     return {
         enabled: getSettings().enabled,
         mode,
-        singleChat: Boolean(String(c.getCurrentChatId?.() ?? '').trim() && bot.key && !bot.isGroup),
+        singleChat: Boolean(String(c.getCurrentChatId?.() ?? '').trim() && bot.key && !bot.isGroup && !c.groupId),
         speaker: c.name2 || bot.char?.name,
         player: c.name1,
         lastUserMessage,
@@ -1713,7 +1713,8 @@ function resolveImmersiveRoundConfig() {
     const bot = currentBotInfo();
     if (!chatId || !bot.key || bot.isGroup || c.groupId) return { active: false };
     const { resolved, hud } = getCurrentResolved({ includeHudState: false });
-    if (resolved.effective.immersiveMode === 'off') return { active: false };
+    const mode = resolved.effective.immersiveMode;
+    if (mode !== 'auto' && mode !== 'immersive') return { active: false };
     const bareHudKeys = hud.schema.enabled && hud.schema.keys.length ? hud.schema.keys : null;
     return {
         active: true,
@@ -1748,7 +1749,8 @@ function isImmersiveSnapshotCurrent(snapshot, el) {
         chat: chatMeta?.toggles,
         modelName: currentModelName(),
     });
-    if (resolved.effective.immersiveMode === 'off') return false;
+    const mode = resolved.effective.immersiveMode;
+    if (mode !== 'auto' && mode !== 'immersive') return false;
     if (snapshot.allowThought && resolved.effective.writingStyle === 'camera') return false;
     const chat = Array.isArray(c.chat) ? c.chat : [];
     const msg = chat[snapshot.mesid];
@@ -2716,7 +2718,13 @@ function init() {
         getRecentMessages: () => (Array.isArray(ctx().chat) ? ctx().chat : []),
         getFxPreview: resolved => {
             const turn = getFxTurnContext(resolved, 'normal', sliceChatForCurrentTurn(ctx().chat, 'normal'));
-            return { directive: buildFxDirective(turn), reason: getFxTurnReason(turn) };
+            return {
+                directive: buildFxDirective(turn),
+                reason: getFxTurnReason(turn),
+                presetReady: turn.presetReady,
+                hostSupported: turn.hostSupported,
+                singleChat: turn.singleChat,
+            };
         },
         getPresetStatus,
         getBeatMode,

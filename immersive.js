@@ -602,7 +602,8 @@ export function getFxTurnReason({
     if (!hostSupported) return 'host_unready';
     if (!FX_TURN_TYPES.has(genType)) return 'generation_ineligible';
     if (hasTurnOverride) return 'turn_override';
-    const previousReply = chatForTurn.findLast(message => message && !message.is_user && !message.is_system
+    const history = Array.isArray(chatForTurn) ? chatForTurn : [];
+    const previousReply = history.findLast(message => message && !message.is_user && !message.is_system
         && (!message.role || message.role === 'assistant'));
     if (typeof previousReply?.mes === 'string' && previousReply.mes.split(/\r?\n/).some(line => RESERVED_LINE.test(line))) {
         return 'previous_fx';
