@@ -600,6 +600,7 @@ export function mountSettings() {
             const key = e.target.getAttribute('data-cad-global');
             H.getSettings().global[key] = e.target.value;
             H.saveSettings();
+            H.syncImmersive?.();
             refreshUI();
         });
     });
@@ -681,6 +682,7 @@ export function mountSettings() {
             Object.assign(s, parsed);
             H.saveSettings();
             H.renderLauncher();
+            H.syncImmersive?.();
             syncSamplingEditor();
             refreshUI();
             globalThis.toastr?.success('นำเข้าการตั้งค่า Cadence แล้ว', 'Cadence', { timeOut: 2200 });
@@ -2352,6 +2354,7 @@ function setLayerToggleValue(key, value) {
         cm.toggles[key] = value;
         H.saveChatMeta();
     }
+    H.syncImmersive?.();
     refreshUI();
 }
 
@@ -2362,6 +2365,15 @@ function sourceBadge(src) {
 }
 
 // ───────────────────────── Tab 1: Rhythm ─────────────────────────
+
+const FX_PREVIEW_REASONS = {
+    chat_ineligible: 'เสียงในใจเสริมใช้ได้ในแชทตัวต่อตัวที่ระบุผู้พูดได้และมีข้อความผู้เล่น',
+    preset_unready: 'กำลังใช้อัตโนมัติ พรีเซตนี้ยังซ่อนรายละเอียดเสริมไม่ได้',
+    host_unready: 'กำลังใช้อัตโนมัติ โฮสต์นี้ยังไม่มีผลยืนยันการซ่อนระหว่างสตรีม',
+    turn_override: 'พักเสียงในใจเสริมเพื่อใช้คำสั่งเฉพาะของเทิร์นนี้',
+    previous_fx: 'พักเสียงในใจเสริมหนึ่งเทิร์นหลังคำตอบที่มีข้อมูลเสริม',
+    thought_disabled: 'สไตล์ปัจจุบันงดแสดงเสียงในใจ',
+};
 
 function renderRhythmTab(body, data) {
     const { s, botEntry, chatMeta, resolved, world, beatMode, hud, hudState } = data;
@@ -2417,9 +2429,17 @@ function renderRhythmTab(body, data) {
     `;
 
     const inheritLabel = activeScope === 'chat' ? 'ตามบอท' : 'ตามค่าทั่วไป';
+    const fxPreview = resolved.effective.immersiveMode === 'immersive' ? H.getFxPreview?.(resolved) : null;
+    const fxPresetUnready = fxPreview?.presetReady === false;
+    const fxHostUnready = fxPreview?.hostSupported === false;
+    const fxReason = FX_PREVIEW_REASONS[fxPresetUnready ? 'preset_unready' : fxHostUnready ? 'host_unready' : fxPreview?.reason];
     const rows = TOGGLE_DEFS.map(def => {
         if (def.key === 'hudTheme') return '';
-        const effRaw = resolved.raw[def.key];
+        let effRaw = resolved.raw[def.key];
+        if (def.key === 'immersiveMode' && fxPreview) {
+            if (fxPresetUnready || fxHostUnready) effRaw = 'auto';
+            else if (!fxPreview.singleChat) effRaw = 'off';
+        }
         const effLabel = optionLabel(def.key, effRaw);
         const src = resolved.sources[def.key];
         const displayVal = resolveScopeDisplayValue(def.key, {
@@ -2452,6 +2472,10 @@ function renderRhythmTab(body, data) {
                     <small class="cad-hint">${esc(activeDesc || def.hint)}</small>
                     <span class="cad-pill cad-pill-muted">ใช้จริง: ${esc(effLabel)} (${esc(sourceBadge(src))})</span>
                 </div>
+                ${def.key === 'immersiveMode' && fxReason ? `
+                    <small class="cad-hint">${esc(fxReason)}</small>
+                    ${fxPresetUnready ? '<button type="button" class="menu_button cad-btn" id="cad_fx_export_preset">ไปที่หน้าส่งออกพรีเซต</button>' : ''}
+                ` : ''}
             </div>
         `;
     }).join('');
@@ -2465,7 +2489,8 @@ function renderRhythmTab(body, data) {
             thinkingHygiene: s.thinkingHygiene,
             hudSchema: hud.schema,
         });
-        const hudStateBlock = hud.schema.enabled ? formatCurrentSceneState(hudState, hud.schema) : '';
+        const fxDirective = fxPreview?.directive || '';
+        const hudStateBlock = formatCurrentSceneState(hudState, hud.schema, { fxDirective });
         const extraBlocks = antiRut.nudge ? [antiRut.nudge] : [];
         const adultFrameActive = resolved.effective.adultFrame === 'on'
             || (resolved.effective.adultFrame === 'auto' && (beatMode === 'drive' || beatMode === 'lust'));
@@ -2474,6 +2499,7 @@ function renderRhythmTab(body, data) {
             beatMode,
             hudStateBlock,
             hudSchema: hud.schema,
+            fxDirective,
             extraBlocks,
             thinkingHygiene: s.thinkingHygiene,
             applyAntiClinicalGuard: deepCraftActive || Boolean(adaptive?.applyAntiClinicalGuard),
@@ -2520,6 +2546,11 @@ function renderRhythmTab(body, data) {
         sel.value = getLayerToggleValue(def.key, data);
         sel.addEventListener('change', e => setLayerToggleValue(def.key, e.target.value));
     }
+
+    body.querySelector('#cad_fx_export_preset')?.addEventListener('click', () => {
+        closeOverlay();
+        openSettingsToPresetExport();
+    });
 
     body.querySelector('#cad_toggle_preview_btn')?.addEventListener('click', e => {
         e.preventDefault();
@@ -3180,7 +3211,7 @@ async function applyPreflightResult({ bot, targetScope, hasManualMatrix }) {
         protagonist_hooks: String(r.world_fabric?.protagonist_hooks ?? '').trim(),
     });
 
-    const { courtRegister, ...otherToggles } = r.toggles;
+    const { courtRegister, immersiveMode: _ignoreImmersive, ...otherToggles } = r.toggles;
     const pickRegister = courtRegister && (preflightState.pickRegister ?? !hasManualMatrix);
     const speechMatrix = courtRegister === 'off' ? '' : sanitizeSpeechMatrix(r.speech_matrix);
     const entry = targetScope === 'chat' ? H.getChatMeta({ create: true }) : H.getBotEntry(bot.key, { create: true });
@@ -3199,6 +3230,7 @@ async function applyPreflightResult({ bot, targetScope, hasManualMatrix }) {
         ? H.applyCardTagChanges(r.tags, []) : undefined;
     await Promise.all([saveWorld, saveTags]);
 
+    H.syncImmersive?.();
     H.emitPreflightSaved?.(bot.key);
     return entry;
 }
@@ -3843,6 +3875,7 @@ function saveScopeHudState({ bundle = undefined, custom = undefined, clearToInhe
         }
         H.saveChatMeta();
     }
+    H.syncImmersive?.();
     refreshUI();
 }
 
@@ -4270,6 +4303,7 @@ function renderHudTab(body, data) {
             entry.hudForceEnable = checked;
             H.saveSettings();
         }
+        H.syncImmersive?.();
         refreshUI();
     });
 

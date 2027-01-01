@@ -131,7 +131,7 @@ test('modified templates obey prompt hygiene', () => {
     }
 });
 
-test('v0.5.29 release metadata agrees and the Universal preset stays at v0.4', () => {
+test('v0.5.29 release metadata agrees and the Universal preset is v0.5', () => {
     const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
     assert.equal(VERSION, '0.5.29');
     for (const file of ['manifest.json', 'package.json']) assert.equal(JSON.parse(read(file)).version, VERSION);
@@ -140,6 +140,6 @@ test('v0.5.29 release metadata agrees and the Universal preset stays at v0.4', (
     assert.ok(handoff.includes(`version **${VERSION}**`));
     assert.ok(handoff.includes(`version: "${VERSION}"`));
     assert.match(handoff, /## Latest changes \(newest first\)\n\n- [^\n]*\(#80\) \(0\.5\.29\)\./);
-    assert.equal(UNIVERSAL_PRESET_NAME, 'Cadence v0.4');
-    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.4.json');
+    assert.equal(UNIVERSAL_PRESET_NAME, 'Cadence v0.5');
+    assert.equal(UNIVERSAL_PRESET_FILENAME, 'Cadence v0.5.json');
 });

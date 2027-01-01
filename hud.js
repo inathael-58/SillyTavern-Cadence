@@ -236,11 +236,15 @@ function canonicalHudKey(key) {
  * Finds an unwrapped HUD suffix outside reasoning. The body offsets refer to the
  * original text. Optional strip offsets also include a matching pair of fences.
  */
+const FX1_RESERVED_LINE_RE = /^[ \t]{0,3}::cadfx1\|[^\r\n]*(?:\r?\n|$)/gm;
+
 export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, streaming = false } = {}) {
     if (!Array.isArray(allowedKeys) || !allowedKeys.length) return null;
     const raw = String(text ?? '');
-    // Blank reasoning at the same offsets so consumers can slice the original message.
-    const visible = raw.replace(THINK_BLOCK_RE, block => block.replace(/[^\r\n]/g, ' '));
+    // Blank reasoning and reserved fx1 lines at the same offsets so consumers can slice the original message.
+    const visible = raw
+        .replace(THINK_BLOCK_RE, block => block.replace(/[^\r\n]/g, ' '))
+        .replace(FX1_RESERVED_LINE_RE, line => line.replace(/[^\r\n]/g, ' '));
     if (HUD_TAG_RE.test(visible)) return null;
 
     const allowed = new Set(allowedKeys.map(canonicalHudKey));
@@ -312,7 +316,7 @@ export function extractBareTrailingHud(text, { allowedKeys = BUILTIN_HUD_KEYS, s
  * Tolerates unclosed tags and uses a validated bare suffix when the wrapper is absent.
  */
 export function extractHudRaw(text, { allowedKeys } = {}) {
-    const visible = stripThinkingBlocks(text);
+    const visible = stripThinkingBlocks(text).replace(FX1_RESERVED_LINE_RE, '');
     const re = /(?:<|&lt;)hud\b[^>&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
     let lastMatch = null;
     for (const match of visible.matchAll(re)) lastMatch = match;
@@ -685,7 +689,7 @@ function buildHudExample(keys) {
  * Formats the single folded [Current Scene State] snapshot for Zone C,
  * plus a 1-line syntax anchor so models never forget <hud> when Zone B tags are stripped.
  */
-export function formatCurrentSceneState(folded, schema) {
+export function formatCurrentSceneState(folded, schema, { fxDirective = '' } = {}) {
     if (!schema?.enabled || !schema.keys.length) return '';
 
     const rows = [];
@@ -742,7 +746,9 @@ export function formatCurrentSceneState(folded, schema) {
     const directive = schema.cueEnabled
         ? 'output updated <hud>...</hud> after any other trailing blocks and before <cad_cue>'
         : 'append updated <hud>...</hud> at the end after any other trailing blocks';
-    const requirement = `(Required every reply outside reasoning: ${directive} using keys: ${schema.keys.join(', ')})`;
+    const requirement = fxDirective
+        ? `(Required every reply outside reasoning: follow the final output instructions using keys: ${schema.keys.join(', ')})`
+        : `(Required every reply outside reasoning: ${directive} using keys: ${schema.keys.join(', ')})`;
     if (!rows.length) return `[Current Scene State]\n(No state recorded yet: establish the initial state.)\n${requirement}`;
 
     const missingKeys = schema.keys.filter(key => !recordedKeys.has(key));
@@ -756,19 +762,22 @@ export function formatCurrentSceneState(folded, schema) {
  * Zone C tail contract requiring active blocks on every reply in output order.
  * Emits zero <hud> text when status keys are inactive or Auto-Yielded.
  */
-export function buildHudZoneCReminder(schema) {
-    if (!schema?.enabled) return '';
-    const hasStatusHud = Array.isArray(schema.keys) && schema.keys.length > 0;
-    const hasCue = Boolean(schema.cueEnabled);
-    if (!hasStatusHud && !hasCue) return '';
+export function buildHudZoneCReminder(schema, { fxDirective = '' } = {}) {
+    const hasStatusHud = schema?.enabled && Array.isArray(schema.keys) && schema.keys.length > 0;
+    const hasCue = schema?.enabled && Boolean(schema.cueEnabled);
+    const heading = fxDirective ? `[Output Format]\n${fxDirective}` : '[Output Format]';
+    if (!hasStatusHud && !hasCue) return fxDirective ? heading : '';
 
-    const heading = '[Output Format]';
+    const fxPlacement = 'after prose and optional T';
     const cue = "Last: <cad_cue>...</cad_cue> (4 lines in the story's language: A|Move|Subtext x3, W|Event|Subtext x1).";
-    if (!hasStatusHud) return `${heading}\nRequired on EVERY reply after any other trailing blocks. ${cue}`;
+    if (!hasStatusHud) {
+        const placement = fxDirective ? fxPlacement : 'after any other trailing blocks';
+        return `${heading}\nRequired on EVERY reply ${placement}. ${cue}`;
+    }
 
     const hud = 'Always output <hud>...</hud> with all active keys (never omit <hud>; never output bare key: value lines):';
     const example = buildHudExample(schema.keys);
-    const placement = 'after any other trailing blocks (e.g. character thoughts)';
+    const placement = fxDirective ? fxPlacement : 'after any other trailing blocks (e.g. character thoughts)';
     if (!hasCue) return `${heading}\nRequired on EVERY reply ${placement}. ${hud}\n${example}`;
 
     return `${heading}\nRequired on EVERY reply, in exact order ${placement}:\n1. ${hud}\n${example}\n2. ${cue}`;
@@ -789,7 +798,7 @@ export function maskHudTextForDisplay(text, { streaming = false } = {}) {
  * Also accepts a validated bare HUD suffix when bareHudKeys is configured.
  */
 export function extractHudMaskLines(rawText, { streaming = false, bareHudKeys = null } = {}) {
-    const visible = stripThinkingBlocks(rawText);
+    const visible = stripThinkingBlocks(rawText).replace(FX1_RESERVED_LINE_RE, '');
     const hudRe = /(?:<|&lt;)hud\b[^>\&]*(?:>|&gt;)([\s\S]*?)(?:(?:<|&lt;)\/hud(?:>|&gt;)|$)/gi;
 
     let lastHud = null;
@@ -964,7 +973,7 @@ export function parseSceneCuesFromText(rawText, { requireClosed = false } = {}) 
     const empty = { actions: [], wildcard: null, closed: false, hasTag: false, count: 0 };
     try {
         if (typeof rawText !== 'string' || !rawText) return empty;
-        const visible = stripThinkingBlocks(rawText);
+        const visible = stripThinkingBlocks(rawText).replace(FX1_RESERVED_LINE_RE, '');
         const re = /(?:<|&lt;)cad_cue\b[^>\&]*(?:>|&gt;)([\s\S]*?)((?:<|&lt;)\/cad_cue(?:>|&gt;)|$)/gi;
 
         let lastBody = null;
@@ -1096,10 +1105,15 @@ export function detectBuiltinHudEngine({ char, chat } = {}) {
         }
     }
     if (Array.isArray(chat) && chat.length) {
-        // Check greeting and last 2 messages
-        samples.push(chat[0]?.mes);
-        if (chat.length > 1) samples.push(chat[chat.length - 1]?.mes);
-        if (chat.length > 2) samples.push(chat[chat.length - 2]?.mes);
+        // Check greeting and last 2 messages (strip reserved fx1 lines on assistant messages)
+        const sanitizeMsg = msg => {
+            const mes = typeof msg?.mes === 'string' ? msg.mes : '';
+            if (!mes) return '';
+            return (!msg.is_user && !msg.is_system) ? mes.replace(FX1_RESERVED_LINE_RE, '') : mes;
+        };
+        samples.push(sanitizeMsg(chat[0]));
+        if (chat.length > 1) samples.push(sanitizeMsg(chat[chat.length - 1]));
+        if (chat.length > 2) samples.push(sanitizeMsg(chat[chat.length - 2]));
     }
 
     const joined = samples.filter(Boolean).join('\n');
@@ -1155,6 +1169,7 @@ export function createChatSurfaceHudParticipant({
     getRawText,
     shouldSkip,
     maskElement,
+    onCommit,
     id = CHAT_SURFACE_PARTICIPANT_ID,
 } = {}) {
     const runSyncMask = payload => {
@@ -1177,6 +1192,9 @@ export function createChatSurfaceHudParticipant({
         },
         didCommitContent(payload) {
             runSyncMask(payload);
+            if (typeof onCommit === 'function' && payload && typeof payload === 'object' && payload.content) {
+                onCommit(payload.content, payload);
+            }
         },
     };
 }
@@ -1186,6 +1204,7 @@ export function registerChatSurfaceHudParticipant({
     getRawText,
     shouldSkip,
     maskElement,
+    onCommit,
     id = CHAT_SURFACE_PARTICIPANT_ID,
 } = {}) {
     const detected = detectTauriChatSurface(win);
@@ -1227,6 +1246,7 @@ export function registerChatSurfaceHudParticipant({
         getRawText,
         shouldSkip,
         maskElement,
+        onCommit,
         id,
     });
 
