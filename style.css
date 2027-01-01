@@ -3882,9 +3882,10 @@ ul.cad-greeting-notice {
     max-inline-size: 100%;
     padding-inline: 0.7rem;
     font: inherit;
-    color: var(--cad-p-text, inherit);
-    background-color: var(--cad-p-surface, transparent);
-    border: 1px solid var(--cad-p-border, currentColor);
+    box-sizing: border-box;
+    color: var(--cad-p-fg, var(--SmartThemeBodyColor, inherit));
+    background-color: var(--cad-p-surface, var(--SmartThemeBlurTintColor, transparent));
+    border: 1px solid var(--cad-p-line, var(--SmartThemeBorderColor, currentColor));
     border-radius: 0.6rem;
     cursor: pointer;
     white-space: normal;

@@ -63,6 +63,7 @@ function selectTargets(mesText, snapshot, items) {
         if (item.source !== 'auto' || !Object.hasOwn(LABELS, item.kind)
             || !Number.isInteger(item.start) || !Number.isInteger(item.end)
             || item.start < 0 || item.end <= item.start || item.end > snapshot.raw.length) continue;
+        if (item.kind === 'thought' && (typeof item.speaker !== 'string' || !item.speaker.trim())) continue;
 
         const expected = readImmersiveQuote(snapshot.raw.slice(item.start, item.end));
         if (!expected || expected.text !== item.text) continue;
